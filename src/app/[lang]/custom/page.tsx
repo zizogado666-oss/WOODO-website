@@ -31,7 +31,7 @@ export default async function Custom({ params }: PageProps<"/[lang]/custom">) {
         <ol className="grid gap-px overflow-hidden bg-ink/10 sm:grid-cols-2 lg:grid-cols-4">
           {t.steps.map((s, i) => (
             <li key={i} className="bg-paper py-8 pe-6 sm:ps-6 lg:first:ps-0">
-              <p className="font-display text-[14px] text-oak">{(i + 1).toLocaleString(lang === "ar" ? "ar-EG" : "en")}</p>
+              <p className="font-display text-[14px] text-oak-ink">{(i + 1).toLocaleString(lang === "ar" ? "ar-EG" : "en")}</p>
               <h2 className="mt-3 font-display text-[22px]">{s.t[lang]}</h2>
               <p className="mt-2 text-[15px] text-mute">{s.d[lang]}</p>
             </li>

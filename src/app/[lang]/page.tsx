@@ -122,7 +122,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
             <Image src="/images/dovetail.jpg" alt={lang === "ar" ? "وصلة ذيل الحمامة بين الجوز والبلوط" : "Hand-cut dovetail joint between walnut and oak"} fill sizes="(min-width:768px) 50vw, 100vw" className="object-cover" />
           </div>
           <div className="flex flex-col justify-center px-6 py-20 md:px-16 lg:px-24">
-            <Reveal><Label>{copy.craftLabel[lang]}</Label>
+            <Reveal><Label dark>{copy.craftLabel[lang]}</Label>
               <h2 className="mt-4 font-display text-[36px] leading-[1.08] font-light md:text-[56px]">{copy.craftTitle[lang]}</h2>
               <p className="mt-6 max-w-md text-[17px] leading-relaxed text-paper/70">{copy.craftBody[lang]}</p></Reveal>
             <ul className="mt-14 space-y-8">

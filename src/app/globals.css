@@ -9,6 +9,7 @@
   --color-walnut: #3e2b1f;
   --color-night: #17130f;
   --color-oak: #b5814f;
+  --color-oak-ink: #85552b; /* oak darkened to 5:1 for small text on paper */
   --font-display: var(--font-alexandria), var(--font-plex-ar), system-ui, sans-serif;
   --font-sans: var(--font-inter), var(--font-plex-ar), system-ui, sans-serif;
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);

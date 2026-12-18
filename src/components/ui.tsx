@@ -12,8 +12,8 @@ type V = keyof typeof styles;
 export const Button = ({ v = "dark", className = "", ...p }: ComponentProps<typeof Link> & { v?: V }) => <Link className={`${base} ${styles[v]} ${className}`} {...p} />;
 export const ExtButton = ({ v = "dark", className = "", ...p }: ComponentProps<"a"> & { v?: V }) => <a target="_blank" rel="noopener" className={`${base} ${styles[v]} ${className}`} {...p} />;
 
-export const Label = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
-  <p className={`text-[13px] font-medium text-oak ${className}`}>{children}</p>
+export const Label = ({ children, className = "", dark = false }: { children: ReactNode; className?: string; dark?: boolean }) => (
+  <p className={`text-[13px] font-medium ${dark ? "text-oak" : "text-oak-ink"} ${className}`}>{children}</p>
 );
 
 export const Arrow = () => <span aria-hidden className="inline-block transition-transform duration-300 group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1">→</span>;

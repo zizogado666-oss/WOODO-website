@@ -17,13 +17,13 @@ export default function Footer({ lang }: { lang: Lang }) {
             </p>
           </div>
           <div>
-            <h2 className="text-[13px] text-paper/45">{ar ? "تصفح" : "Explore"}</h2>
+            <h2 className="text-[13px] text-paper/60">{ar ? "تصفح" : "Explore"}</h2>
             <ul className="mt-5 space-y-3 text-[15px]">
               {nav.map((n) => <li key={n.href}><Link className="hover:text-paper" href={`/${lang}${n.href}`}>{n.label[lang]}</Link></li>)}
             </ul>
           </div>
           <div>
-            <h2 className="text-[13px] text-paper/45">{ar ? "تواصل" : "Contact"}</h2>
+            <h2 className="text-[13px] text-paper/60">{ar ? "تواصل" : "Contact"}</h2>
             <ul className="mt-5 space-y-3 text-[15px]">
               <li><a className="hover:text-paper" href={waLink(ar ? "مرحبًا وودو" : "Hello WOODO")} target="_blank" rel="noopener">WhatsApp</a></li>
               <li><a className="hover:text-paper" dir="ltr" href={`tel:${site.phone.replace(/\s/g, "")}`}>{site.phone}</a></li>
@@ -32,13 +32,13 @@ export default function Footer({ lang }: { lang: Lang }) {
             </ul>
           </div>
           <div>
-            <h2 className="text-[13px] text-paper/45">{ar ? "تابعنا" : "Follow"}</h2>
+            <h2 className="text-[13px] text-paper/60">{ar ? "تابعنا" : "Follow"}</h2>
             {site.socials.length ? (
               <ul className="mt-5 space-y-3 text-[15px]">{site.socials.map((s) => <li key={s.href}><a className="hover:text-paper" href={s.href} target="_blank" rel="noopener">{s.label}</a></li>)}</ul>
             ) : <p className="mt-5 text-[15px] text-paper/60">{ar ? "حساباتنا على إنستجرام وتيك توك قريبًا." : "Instagram and TikTok coming soon."}</p>}
           </div>
         </div>
-        <div className="mt-20 flex flex-col gap-3 border-t border-paper/10 pt-8 text-[13px] text-paper/45 md:flex-row md:justify-between">
+        <div className="mt-20 flex flex-col gap-3 border-t border-paper/10 pt-8 text-[13px] text-paper/60 md:flex-row md:justify-between">
           <p>© {new Date().getFullYear()} WOODO. {ui.rights[lang]}</p>
           <p>{ui.photoNote[lang]}</p>
         </div>

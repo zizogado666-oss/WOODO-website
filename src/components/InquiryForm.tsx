@@ -116,7 +116,7 @@ export default function InquiryForm({ lang, kind }: { lang: Lang; kind: "custom"
 
       <div className="md:col-span-2">
         <label className={lab} htmlFor="desc">{kind === "custom" ? t("desc") : t("message")} *</label>
-        {kind === "custom" && <p className="mt-1 text-[13px] text-mute/80">{t("descHint")}</p>}
+        {kind === "custom" && <p className="mt-1 text-[13px] text-mute">{t("descHint")}</p>}
         <textarea id="desc" name="desc" rows={4} className={`${input} resize-y`} {...aria("desc")} />{err("desc")}
       </div>
 
@@ -149,7 +149,7 @@ export default function InquiryForm({ lang, kind }: { lang: Lang; kind: "custom"
         </div>
         <div className="md:col-span-2">
           <p className={lab}>{t("refs")}</p>
-          <p className="mt-1 text-[13px] text-mute/80">{t("refsHint")}</p>
+          <p className="mt-1 text-[13px] text-mute">{t("refsHint")}</p>
           <label className="mt-4 inline-flex min-h-11 cursor-pointer items-center rounded-full border border-dashed border-ink/30 px-5 text-[14px] hover:border-ink focus-within:outline-2 focus-within:outline-oak">
             {t("choose")}
             <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { files.forEach((f) => URL.revokeObjectURL(f.url)); setFiles([...(e.target.files ?? [])].slice(0, 8).map((f) => ({ name: f.name, url: URL.createObjectURL(f) }))); }} />
