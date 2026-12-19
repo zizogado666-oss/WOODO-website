@@ -1,14 +1,8 @@
-"use client";
-import { useEffect, useRef, type ElementType, type ReactNode } from "react";
+import type { CSSProperties, ElementType, ReactNode } from "react";
 
-export default function Reveal({ as: Tag = "div", delay = 0, className = "", children }: { as?: ElementType; delay?: number; className?: string; children: ReactNode }) {
-  const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { el.classList.add("in"); io.disconnect(); } }, { rootMargin: "0px 0px -8% 0px" });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-  return <Tag ref={ref} className={`reveal ${className}`} style={delay ? { transitionDelay: `${delay}ms` } : undefined}>{children}</Tag>;
+type Kind = "fade" | "img" | "line" | "words";
+/** Marks an element for the scroll reveal; RevealObserver adds `.in` when it enters the viewport. */
+export default function Reveal({ as: Tag = "div", delay = 0, kind = "fade", className = "", style, children, ...rest }:
+  { as?: ElementType; delay?: number; kind?: Kind; className?: string; style?: CSSProperties; children?: ReactNode } & Record<string, unknown>) {
+  return <Tag data-reveal={kind === "fade" ? "" : kind} className={className} style={{ ...style, ...(delay ? { "--d": `${delay}ms` } : {}) }} {...rest}>{children}</Tag>;
 }

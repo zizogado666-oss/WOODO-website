@@ -21,6 +21,8 @@ export const ui = {
   askWa: { en: "Ask on WhatsApp", ar: "اسأل عبر واتساب" },
   explore: { en: "Explore the collection", ar: "اكتشف المجموعة" },
   view: { en: "View piece", ar: "عرض القطعة" },
+  look: { en: "View", ar: "عرض" },
+  drag: { en: "Drag", ar: "اسحب" },
   viewAll: { en: "View all pieces", ar: "عرض كل القطع" },
   viewProject: { en: "View project", ar: "عرض المشروع" },
   priceSoon: { en: "Price announced at launch", ar: "يُعلن السعر عند الإطلاق" },

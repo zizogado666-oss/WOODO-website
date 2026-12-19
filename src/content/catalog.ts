@@ -138,6 +138,36 @@ export const products: Product[] = [
   },
 ];
 
+
+// Close-up and in-room photographs for each piece (generated placeholders until the photoshoot).
+const gallery: Record<string, [L, L]> = {
+  "arch-bookcase": [{ en: "Close-up of the walnut arch and its rounded edge", ar: "لقطة قريبة لقوس الجوز وحافته المستديرة" }, { en: "Qantara Bookcase in a calm living room", ar: "مكتبة قنطرة في غرفة معيشة هادئة" }],
+  "fluted-sideboard": [{ en: "Fluted oak doors catching side light", ar: "أبواب بلوط مضلعة تلتقط الضوء الجانبي" }, { en: "Nil Sideboard in a dining room", ar: "بوفيه نيل في غرفة طعام" }],
+  "ledge-shelf": [{ en: "The oak lip and eased edge of the shelf", ar: "حافة رف البلوط وطرفه الناعم" }, { en: "Three Raff shelves in a kitchen nook", ar: "ثلاثة أرفف رَف في ركن المطبخ" }],
+  "studio-desk": [{ en: "Rounded walnut edge and recessed drawer pull", ar: "حافة جوز مستديرة ومقبض درج غائر" }, { en: "Atelier Desk in a quiet home study", ar: "مكتب أتيليه في غرفة مكتب منزلية هادئة" }],
+  "oak-meeting-table": [{ en: "Where the oak leg meets the thick top", ar: "التقاء رجل البلوط بالسطح السميك" }, { en: "Majlis Table in a meeting room", ar: "طاولة مجلس في غرفة اجتماعات" }],
+  "walnut-tray-bowl": [{ en: "Turned walnut bowl resting on the tray", ar: "طبق جوز مخروط على الصينية" }, { en: "Sufra set with figs and coffee", ar: "طقم سُفرة مع التين والقهوة" }],
+  "arch-mirror": [{ en: "Carved lattice on the walnut frame", ar: "زخرفة مشربية على إطار الجوز" }, { en: "Mashrabiya Mirror in an entrance hall", ar: "مرآة مشربية في مدخل البيت" }],
+  "terrace-bench": [{ en: "Slats and joinery of the bench", ar: "شرائح ووصلات الدكة" }, { en: "Sahel Bench on a coastal terrace", ar: "دكة الساحل على تراس مطل على البحر" }],
+};
+for (const p of products) {
+  const g = gallery[p.slug];
+  if (g) p.images.push({ src: `/images/${p.slug}-detail.jpg`, alt: g[0] }, { src: `/images/${p.slug}-room.jpg`, alt: g[1] });
+}
+
+export type Wood = "walnut" | "oak";
+export const woods: { id: Wood; label: L; swatch: string; note: L }[] = [
+  { id: "walnut", label: { en: "Walnut", ar: "جوز" }, swatch: "/images/swatch-walnut.jpg", note: { en: "Deep brown, finely figured", ar: "بني داكن بعروق ناعمة" } },
+  { id: "oak", label: { en: "Oak", ar: "بلوط" }, swatch: "/images/swatch-oak.jpg", note: { en: "Light, calm, straight grain", ar: "فاتح وهادئ بعروق مستقيمة" } },
+];
+export const finishes: { id: "oil" | "painted"; label: L; swatch: string; note: L }[] = [
+  { id: "oil", label: { en: "Natural oil", ar: "زيت طبيعي" }, swatch: "", note: { en: "Shows the grain. Our recommendation.", ar: "يُظهر عروق الخشب. اختيارنا المفضل." } },
+  { id: "painted", label: { en: "Painted", ar: "مدهون" }, swatch: "/images/swatch-painted.jpg", note: { en: "In a WOODO colour, chosen with you", ar: "بأحد ألوان وودو، نختاره معك" } },
+];
+/** Woods a piece can be requested in (outdoor pieces use a dedicated hardwood, still to be confirmed). */
+export const woodsFor = (p: Product): Wood[] => (p.category === "outdoor" ? [] : ["walnut", "oak"]);
+export const mainWood = (p: Product): Wood => (/walnut/i.test(p.materials.en) ? "walnut" : "oak");
+
 export type Project = {
   slug: string;
   title: L;

@@ -36,7 +36,7 @@ const T = {
 const woods = [{ en: "Walnut", ar: "جوز" }, { en: "Oak", ar: "بلوط" }, { en: "Plywood & veneer", ar: "أبلكاش وقشرة" }, { en: "Not sure, advise me", ar: "لست متأكدًا، انصحوني" }];
 const finishes = [{ en: "Natural oil", ar: "زيت طبيعي" }, { en: "Painted", ar: "دهان" }, { en: "Not sure, advise me", ar: "لست متأكدًا، انصحوني" }];
 
-const input = "mt-2 block w-full rounded-none border-0 border-b border-ink/20 bg-transparent px-0 py-3 text-[16px] outline-none transition-colors placeholder:text-mute/60 focus:border-ink focus-visible:outline-none aria-[invalid=true]:border-red-700";
+const input = "mt-2 block w-full rounded-none border-0 border-b border-ink/20 bg-transparent px-0 py-4 text-[18px] font-light outline-none transition-colors placeholder:text-mute/60 focus:border-ink focus-visible:outline-none aria-[invalid=true]:border-red-700";
 const lab = "text-[14px] text-mute";
 
 export default function InquiryForm({ lang, kind }: { lang: Lang; kind: "custom" | "contact" }) {
@@ -83,10 +83,10 @@ export default function InquiryForm({ lang, kind }: { lang: Lang; kind: "custom"
 
   if (sent) return (
     <div className="border-t border-ink pt-10" role="status">
-      <h2 className="font-display text-[28px] font-light md:text-[36px]">{t("doneT")}</h2>
+      <h2 className="display text-[clamp(32px,4vw,56px)]">{t("doneT")}</h2>
       <p className="mt-4 max-w-lg text-[16px] leading-relaxed text-mute">{t("doneD")}</p>
       <div className="mt-8 flex flex-wrap gap-3">
-        <a href={sent.wa} target="_blank" rel="noopener" className="inline-flex min-h-[52px] items-center gap-2.5 rounded-full bg-ink px-7 text-[15px] font-medium text-paper hover:bg-walnut"><WaIcon /> {t("reopen")}</a>
+        <a href={sent.wa} target="_blank" rel="noopener" className="btn inline-flex min-h-[52px] items-center gap-2.5 rounded-full bg-ink px-7 text-[15px] font-medium text-paper [--fill:var(--color-walnut)]"><WaIcon /> {t("reopen")}</a>
         <button type="button" onClick={() => setSent(null)} className="min-h-[52px] rounded-full border border-ink/25 px-7 text-[15px] hover:border-ink">{t("edit")}</button>
       </div>
       <a href={sent.mail} className="mt-6 inline-block text-[14px] underline underline-offset-4">{t("orEmail")}</a>
@@ -164,7 +164,7 @@ export default function InquiryForm({ lang, kind }: { lang: Lang; kind: "custom"
       </>}
 
       <div className="md:col-span-2 flex flex-col gap-4 sm:flex-row sm:items-center">
-        <button type="submit" className="inline-flex min-h-[52px] items-center justify-center gap-2.5 rounded-full bg-ink px-8 text-[15px] font-medium text-paper transition-colors hover:bg-walnut"><WaIcon /> {t("send")}</button>
+        <button type="submit" className="btn inline-flex min-h-[58px] items-center justify-center gap-2.5 rounded-full bg-ink px-9 text-[15px] font-medium text-paper [--fill:var(--color-walnut)]"><WaIcon /> {t("send")}</button>
         <p className="text-[13px] text-mute">{ar ? "نستخدم بياناتك للرد عليك فقط." : "We only use your details to reply to you."}</p>
       </div>
     </form>
