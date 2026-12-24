@@ -18,7 +18,7 @@ export type Product = {
   materials: L;
   finish: L;
   images: { src: string; alt: L }[];
-  price?: number; // EGP. Leave undefined until confirmed: the site shows "announced at launch".
+  price?: number; // EGP. Leave undefined until confirmed: the site shows "Price on request".
   dimensions?: L; // e.g. "W 90 × D 35 × H 190 cm"
   featured?: boolean;
 };
@@ -131,7 +131,7 @@ export const products: Product[] = [
       en: "A slatted bench for terraces and gardens, with clean lines and gaps that let rain run off and air move through.",
       ar: "دكة من الشرائح للتراسات والحدائق، بخطوط نظيفة وفراغات تسمح بتصريف المطر ومرور الهواء.",
     },
-    materials: { en: "Outdoor-grade hardwood (to be confirmed)", ar: "خشب صلب مخصص للخارج (يُحدد لاحقًا)" },
+    materials: { en: "Outdoor-grade hardwood, chosen with you", ar: "خشب صلب مخصص للخارج، نختاره معك" },
     finish: { en: "UV-resistant exterior oil", ar: "زيت خارجي مقاوم للأشعة فوق البنفسجية" },
     images: [{ src: "/images/terrace-bench.jpg", alt: { en: "Slatted hardwood bench on a sunlit limestone terrace", ar: "دكة خشبية على تراس من الحجر الجيري تحت الشمس" } }],
     featured: true,
@@ -146,13 +146,13 @@ const gallery: Record<string, [L, L]> = {
   "ledge-shelf": [{ en: "The oak lip and eased edge of the shelf", ar: "حافة رف البلوط وطرفه الناعم" }, { en: "Three Raff shelves in a kitchen nook", ar: "ثلاثة أرفف رَف في ركن المطبخ" }],
   "studio-desk": [{ en: "Rounded walnut edge and recessed drawer pull", ar: "حافة جوز مستديرة ومقبض درج غائر" }, { en: "Atelier Desk in a quiet home study", ar: "مكتب أتيليه في غرفة مكتب منزلية هادئة" }],
   "oak-meeting-table": [{ en: "Where the oak leg meets the thick top", ar: "التقاء رجل البلوط بالسطح السميك" }, { en: "Majlis Table in a meeting room", ar: "طاولة مجلس في غرفة اجتماعات" }],
-  "walnut-tray-bowl": [{ en: "Turned walnut bowl resting on the tray", ar: "طبق جوز مخروط على الصينية" }, { en: "Sufra set with figs and coffee", ar: "طقم سُفرة مع التين والقهوة" }],
+  "walnut-tray-bowl": [{ en: "Turned walnut bowl resting on the tray", ar: "طبق جوز مخروط على الصينية" }, { en: "Sufra set with coffee and figs", ar: "طقم سُفرة مع القهوة والتين" }],
   "arch-mirror": [{ en: "Carved lattice on the walnut frame", ar: "زخرفة مشربية على إطار الجوز" }, { en: "Mashrabiya Mirror in an entrance hall", ar: "مرآة مشربية في مدخل البيت" }],
-  "terrace-bench": [{ en: "Slats and joinery of the bench", ar: "شرائح ووصلات الدكة" }, { en: "Sahel Bench on a coastal terrace", ar: "دكة الساحل على تراس مطل على البحر" }],
+  "terrace-bench": [{ en: "Slats and joinery of the bench", ar: "شرائح ووصلات الدكة" }, { en: "Sahel Bench on a terrace by the sea", ar: "دكة الساحل على تراس مطل على البحر" }],
 };
 for (const p of products) {
   const g = gallery[p.slug];
-  if (g) p.images.push({ src: `/images/${p.slug}-detail.jpg`, alt: g[0] }, { src: `/images/${p.slug}-room.jpg`, alt: g[1] });
+  if (g) p.images.push({ src: `/images/${p.slug}-detail.jpg`, alt: g[0] }, { src: `/images/${p.slug}-setting.jpg`, alt: g[1] });
 }
 
 export type Wood = "walnut" | "oak";
@@ -167,6 +167,31 @@ export const finishes: { id: "oil" | "painted"; label: L; swatch: string; note: 
 /** Woods a piece can be requested in (outdoor pieces use a dedicated hardwood, still to be confirmed). */
 export const woodsFor = (p: Product): Wood[] => (p.category === "outdoor" ? [] : ["walnut", "oak"]);
 export const mainWood = (p: Product): Wood => (/walnut/i.test(p.materials.en) ? "walnut" : "oak");
+
+export type Room = "living" | "dining" | "study" | "kitchen" | "entrance" | "terrace";
+/** Rooms, the piece shown in each photograph, and where it stands in the frame (% from the left and top). */
+export const rooms: { id: Room; label: L; piece: string; x: number; y: number }[] = [
+  { id: "living", label: { en: "Living room", ar: "غرفة المعيشة" }, piece: "arch-bookcase", x: 54, y: 42 },
+  { id: "dining", label: { en: "Dining room", ar: "غرفة الطعام" }, piece: "fluted-sideboard", x: 62, y: 62 },
+  { id: "study", label: { en: "Study", ar: "المكتب" }, piece: "studio-desk", x: 62, y: 47 },
+  { id: "kitchen", label: { en: "Kitchen", ar: "المطبخ" }, piece: "ledge-shelf", x: 58, y: 44 },
+  { id: "entrance", label: { en: "Entrance", ar: "المدخل" }, piece: "arch-mirror", x: 66, y: 50 },
+  { id: "terrace", label: { en: "Terrace", ar: "التراس" }, piece: "terrace-bench", x: 48, y: 54 },
+];
+const inRooms: Record<string, Room[]> = {
+  "arch-bookcase": ["living", "study"], "fluted-sideboard": ["dining", "living", "entrance"], "ledge-shelf": ["kitchen", "living", "study"],
+  "studio-desk": ["study"], "oak-meeting-table": ["dining", "study"], "walnut-tray-bowl": ["dining", "living", "kitchen"],
+  "arch-mirror": ["entrance", "living"], "terrace-bench": ["terrace"],
+};
+export const roomsFor = (p: Product): Room[] => inRooms[p.slug] ?? [];
+
+/** Pieces that can be redrawn at another size in the design studio, with a sensible starting point (cm). Not product dimensions. */
+export const studioStart: Record<string, string> = {
+  "arch-bookcase": "t=shelf&top=arch&w=90&h=210&d=35&n=4&wood=walnut",
+  "fluted-sideboard": "t=side&w=180&h=75&d=45&n=4&wood=oak",
+  "studio-desk": "t=table&w=140&h=75&d=65&wood=walnut",
+  "oak-meeting-table": "t=table&w=220&h=75&d=95&wood=oak",
+};
 
 export type Project = {
   slug: string;

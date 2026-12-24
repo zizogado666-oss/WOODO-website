@@ -9,9 +9,14 @@ export const other = (lang: Lang): Lang => (lang === "en" ? "ar" : "en");
 
 export const nav: { href: string; label: L }[] = [
   { href: "/collection", label: { en: "Collection", ar: "المجموعة" } },
+  { href: "/studio", label: { en: "Design studio", ar: "استوديو التصميم" } },
   { href: "/projects", label: { en: "Projects", ar: "المشاريع" } },
   { href: "/custom", label: { en: "Custom orders", ar: "طلبات خاصة" } },
   { href: "/about", label: { en: "About", ar: "عن وودو" } },
+];
+/** Reached from the header button, the footer and search rather than the main menu. */
+export const nav2: { href: string; label: L }[] = [
+  { href: "/consultation", label: { en: "Book a consultation", ar: "احجز استشارة" } },
   { href: "/contact", label: { en: "Contact", ar: "تواصل معنا" } },
 ];
 
@@ -21,21 +26,19 @@ export const ui = {
   askWa: { en: "Ask on WhatsApp", ar: "اسأل عبر واتساب" },
   explore: { en: "Explore the collection", ar: "اكتشف المجموعة" },
   view: { en: "View piece", ar: "عرض القطعة" },
-  look: { en: "View", ar: "عرض" },
-  drag: { en: "Drag", ar: "اسحب" },
   viewAll: { en: "View all pieces", ar: "عرض كل القطع" },
   viewProject: { en: "View project", ar: "عرض المشروع" },
-  priceSoon: { en: "Price announced at launch", ar: "يُعلن السعر عند الإطلاق" },
+  priceSoon: { en: "Price on request", ar: "السعر عند الطلب" },
   all: { en: "All", ar: "الكل" },
   menu: { en: "Menu", ar: "القائمة" },
   close: { en: "Close", ar: "إغلاق" },
   sample: {
-    en: "Sample collection. Final pieces, dimensions and prices will be confirmed before launch.",
-    ar: "مجموعة تجريبية. سيتم تأكيد القطع النهائية والمقاسات والأسعار قبل الإطلاق.",
+    en: "Dimensions, price and delivery date are confirmed with you before you order.",
+    ar: "نؤكد معك المقاسات والسعر وموعد التسليم قبل الطلب.",
   },
   photoNote: {
-    en: "Imagery is AI-generated for illustration until our photoshoot.",
-    ar: "الصور مُولَّدة بالذكاء الاصطناعي للتوضيح حتى جلسة التصوير الخاصة بنا.",
+    en: "Pictures are AI-generated illustrations of our designs, not photographs of finished pieces.",
+    ar: "الصور توضيحية لتصميماتنا مُولَّدة بالذكاء الاصطناعي، وليست صورًا لقطع منفذة.",
   },
   concept: { en: "Concept project", ar: "مشروع تصوري" },
   startCustom: { en: "Start a custom order", ar: "ابدأ طلبًا خاصًا" },

@@ -8,7 +8,7 @@ export const WaIcon = ({ className = "h-5 w-5" }: { className?: string }) => (
 export default function WhatsAppFab({ lang }: { lang: Lang }) {
   return (
     <a href={waLink(lang === "ar" ? "مرحبًا وودو" : "Hello WOODO")} target="_blank" rel="noopener" aria-label={ui.orderWa[lang]}
-      className="wa-fab fixed bottom-5 end-5 z-40 grid h-14 w-14 place-items-center rounded-full bg-ink text-paper shadow-[0_10px_30px_-10px_rgba(0,0,0,.5)] transition-transform hover:scale-105 md:hidden">
+      className="wa-fab fixed bottom-5 end-5 z-40 grid h-14 w-14 place-items-center bg-ink text-paper md:hidden">
       <WaIcon className="h-6 w-6" />
     </a>
   );

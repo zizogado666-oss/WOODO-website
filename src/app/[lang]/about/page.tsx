@@ -1,24 +1,27 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import type { Lang } from "@/lib/i18n";
+import { ui, type Lang } from "@/lib/i18n";
 import Reveal from "@/components/Reveal";
 import Words from "@/components/motion/Words";
 import Page from "@/components/motion/Page";
-import { Button, Container, Label, Marquee, Media } from "@/components/ui";
+import { Button, Container, h2, Media, TextLink } from "@/components/ui";
 
 const t = {
   label: { en: "About WOODO", ar: "عن وودو" },
-  title: { en: "Built on one idea: *make it properly.*", ar: "قائمة على فكرة واحدة: *أن نصنعها كما ينبغي.*" },
-  intro: { en: "WOODO designs and makes furniture in solid walnut and oak for people who would rather buy once and keep it for life.", ar: "تصمم وودو وتصنع أثاثًا من خشب الجوز والبلوط الصلب لمن يفضّل أن يشتري مرة واحدة ويحتفظ بها مدى الحياة." },
-  storyLabel: { en: "Our story", ar: "قصتنا" },
-  storyNote: { en: "The founder's story will be written here before launch.", ar: "ستُكتب قصة المؤسس هنا قبل الإطلاق." },
-  story: { en: "WOODO exists for people who want furniture with the weight, warmth and finish of real wood: pieces made close to home, built to be used every day and kept for decades.", ar: "وُجدت وودو لمن يريد أثاثًا له ثقل الخشب الحقيقي ودفؤه وتشطيبه: قطع تُصنع قريبًا من البيت، لتُستخدم كل يوم وتبقى لعقود." },
-  valuesLabel: { en: "What we believe", ar: "ما نؤمن به" },
-  values: [
-    { t: { en: "Fewer, better things", ar: "أشياء أقل، وأفضل" }, d: { en: "A focused collection we can make well, every time.", ar: "مجموعة مركزة نستطيع صنعها جيدًا في كل مرة." } },
-    { t: { en: "Materials that age well", ar: "خامات تزداد جمالًا مع الوقت" }, d: { en: "Walnut and oak deepen in colour and gain character with use.", ar: "يزداد لون الجوز والبلوط عمقًا ويكتسب طابعًا مع الاستخدام." } },
-    { t: { en: "Made close to home", ar: "صُنع قريبًا من البيت" }, d: { en: "Designed and built in Cairo, so we can stand behind every piece.", ar: "تصميم وتصنيع في القاهرة، لنقف خلف كل قطعة." } },
-    { t: { en: "Straight talk", ar: "حديث مباشر" }, d: { en: "Clear prices, clear delivery dates and a real person on WhatsApp.", ar: "أسعار واضحة، ومواعيد تسليم واضحة، وشخص حقيقي على واتساب." } },
+  title: { en: "Furniture made properly, in Cairo", ar: "أثاث يُصنع كما ينبغي، في القاهرة" },
+  intro: { en: "WOODO designs and makes furniture in walnut and oak for people who would rather buy once and keep it for life.", ar: "تصمم وودو وتصنع أثاثًا من خشب الجوز والبلوط لمن يفضّل أن يشتري مرة واحدة ويحتفظ بها مدى الحياة." },
+  story: { en: "Good furniture should have the weight, warmth and finish of real wood, be made close to home, and be used every day without anyone being precious about it.", ar: "الأثاث الجيد له ثقل الخشب الحقيقي ودفؤه وتشطيبه، ويُصنع قريبًا من البيت، ويُستخدم كل يوم بلا قلق." },
+  make: { en: "How a piece is made", ar: "كيف تُصنع القطعة" },
+  steps: [
+    { img: "/images/swatch-walnut.jpg", t: { en: "Choosing the board", ar: "اختيار اللوح" }, d: { en: "Solid walnut and oak where strength and touch matter. Quality plywood and real veneer for wide panels, because they stay flat.", ar: "الجوز والبلوط الصلب حيث تهم المتانة والملمس، والأبلكاش الجيد والقشرة الطبيعية للألواح العريضة لأنها تبقى مستوية." } },
+    { img: "/images/dovetail.jpg", t: { en: "Cutting the joints", ar: "قطع الوصلات" }, d: { en: "Joints are there to carry weight. A dovetail, for example, locks two boards so they cannot pull apart.", ar: "الوصلات موجودة لتحمل الوزن. وصلة ذيل الحمامة مثلًا تربط لوحين فلا ينفصلان." } },
+    { img: "/images/studio-desk-detail.jpg", t: { en: "Finishing by hand", ar: "التشطيب باليد" }, d: { en: "Edges are eased and surfaces sanded through finer and finer grits, then oiled so the grain shows, or painted if you prefer.", ar: "تُنعّم الحواف وتُصنفر الأسطح بدرجات أدق فأدق، ثم تُزيّت لتظهر العروق، أو تُدهن إذا كنت تفضل." } },
+  ],
+  promise: { en: "What to expect from us", ar: "ما تتوقعه منا" },
+  promises: [
+    { t: { en: "Clear before you commit", ar: "كل شيء واضح قبل أن تلتزم" }, d: { en: "Size, timber, price and delivery date are agreed in writing on WhatsApp before we cut anything.", ar: "نتفق كتابةً على واتساب على المقاس والخشب والسعر وموعد التسليم قبل أن نقطع أي شيء." } },
+    { t: { en: "Straight to us", ar: "معنا مباشرة" }, d: { en: "You deal with WOODO directly on WhatsApp, from the first idea to delivery.", ar: "تتعامل مع وودو مباشرة عبر واتساب، من أول فكرة حتى التسليم." } },
+    { t: { en: "Honest about materials", ar: "صراحة في الخامات" }, d: { en: "If a part is veneer or plywood, we say so and explain why it is the better choice there.", ar: "إذا كان جزء من القشرة أو الأبلكاش نقول ذلك ونوضح لماذا هو الخيار الأفضل هناك." } },
   ],
 };
 
@@ -32,57 +35,51 @@ export default async function About({ params }: PageProps<"/[lang]/about">) {
   const ar = lang === "ar";
   return (
     <Page>
-      <section className="relative h-[100svh] min-h-[620px] overflow-hidden bg-night text-paper">
+      <section className="on-dark relative h-svh min-h-[620px] overflow-hidden bg-night text-paper">
         <div className="hero-out absolute inset-0">
-          <div className="hero-mask absolute inset-0">
-            <Image src="/images/workshop.jpg" alt={ar ? "ورشة نجارة بأدوات يدوية وألواح خشب" : "Woodworking workshop with hand tools and timber boards"} fill priority sizes="100vw" className="object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-t from-night/90 via-night/30 to-night/40" />
-          </div>
+          <Image src="/images/workshop.jpg" alt={ar ? "ورشة نجارة بأدوات يدوية وألواح خشب" : "Woodworking workshop with hand tools and timber boards"} fill priority sizes="100vw" className="object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-t from-night/90 via-night/35 to-night/40" />
         </div>
-        <Container className="relative flex h-full flex-col justify-end pb-12 md:pb-16">
-          <p className="rise eyebrow text-paper/75" style={{ "--d": "250ms" } as React.CSSProperties}>{t.label[lang]}</p>
-          <Words as="h1" mode="load" delay={300} text={t.title[lang]} className="display mt-5 block max-w-[13ch] text-[clamp(48px,8.4vw,148px)]" />
-          <p className="rise mt-10 max-w-xl border-t border-paper/20 pt-8 text-[17px] leading-relaxed text-paper/80 md:text-[19px]" style={{ "--d": "800ms" } as React.CSSProperties}>{t.intro[lang]}</p>
+        <Container className="relative grid h-full content-end items-end gap-x-10 gap-y-5 pb-10 md:grid-cols-12 md:pb-16">
+          <Words as="h1" mode="load" delay={150} text={t.title[lang]} className="display block text-[clamp(44px,7vw,120px)] md:col-span-8" />
+          <p className="rise text-[17px] leading-relaxed text-paper/90 md:col-span-4 md:text-[19px]" style={{ "--d": "450ms" } as React.CSSProperties}>{t.intro[lang]}</p>
         </Container>
       </section>
 
-      <Container className="grid gap-12 py-28 md:grid-cols-12 md:py-44">
-        <div className="md:col-span-3"><Reveal><Label n="01">{t.storyLabel[lang]}</Label></Reveal></div>
-        <div className="md:col-span-8 md:col-start-5">
-          <Words as="p" mode="lit" text={t.story[lang]} className="display block text-[clamp(28px,3.6vw,60px)] leading-[1.12]" />
-          <Reveal as="p" className="mt-10 inline-block rounded-full border border-dashed border-oak-ink/50 px-4 py-2 text-[13px] text-oak-ink">{t.storyNote[lang]}</Reveal>
-        </div>
+      <Container className="py-24 md:py-44">
+        <Words as="p" mode="lit" text={t.story[lang]} className="display block max-w-[24em] text-[clamp(28px,4.2vw,70px)] leading-[1.1]" />
       </Container>
 
-      <Container className="grid gap-5 pb-28 md:grid-cols-12 md:pb-44">
-        <Media src="/images/dovetail.jpg" alt={ar ? "وصلة ذيل الحمامة بين الجوز والبلوط" : "Hand-cut dovetail joint between walnut and oak"} sizes="(min-width:768px) 58vw, 100vw" ratio="4/3" plx className="md:col-span-7" />
-        <Media src="/images/arch-bookcase-detail.jpg" alt={ar ? "لقطة قريبة لقوس الجوز" : "Close-up of a walnut arch"} sizes="(min-width:768px) 33vw, 100vw" ratio="3/4" arch delay={150} className="md:col-span-4 md:col-start-9 md:mt-40" />
+      <Container className="pb-24 md:pb-40">
+        <Words as="h2" text={t.make[lang]} className={h2} />
+        <ol className="mt-10 grid gap-x-6 gap-y-12 md:mt-16 md:grid-cols-3">
+          {t.steps.map((s, i) => (
+            <li key={s.img}>
+              <Media src={s.img} alt="" sizes="(min-width:768px) 32vw, 100vw" ratio="4/5" delay={i * 100} />
+              <h3 className="mt-5 font-display text-[26px] leading-tight">{s.t[lang]}</h3>
+              <p className="mt-2 max-w-[42ch] text-[16px] leading-relaxed text-mute">{s.d[lang]}</p>
+            </li>
+          ))}
+        </ol>
       </Container>
 
-      <section className="grain relative overflow-hidden bg-night text-paper">
-        <Container className="relative py-28 md:py-40">
-          <Reveal><Label n="02" dark>{t.valuesLabel[lang]}</Label></Reveal>
-          <ol className="mt-14">
-            {t.values.map((v, i) => (
-              <li key={i} className="relative grid gap-4 py-10 md:grid-cols-12 md:py-14">
-                <Reveal kind="line" delay={i * 80} className="absolute inset-x-0 top-0 h-px bg-paper/20" aria-hidden />
-                <Reveal as="span" delay={i * 80} className="font-display text-[44px] leading-none font-light text-oak md:col-span-2 md:text-[64px]">{String(i + 1).padStart(2, "0")}</Reveal>
-                <Reveal as="h2" delay={i * 80 + 60} className="display text-[clamp(32px,3.6vw,60px)] md:col-span-6">{v.t[lang]}</Reveal>
-                <Reveal as="p" delay={i * 80 + 120} className="text-[16px] leading-relaxed text-paper/65 md:col-span-4 md:pt-4">{v.d[lang]}</Reveal>
-              </li>
+      <section className="on-dark bg-walnut text-paper">
+        <Container className="grid gap-x-10 gap-y-10 py-24 md:grid-cols-12 md:py-36">
+          <Words as="h2" text={t.promise[lang]} className={`${h2} md:col-span-5`} />
+          <dl className="md:col-span-6 md:col-start-7">
+            {t.promises.map((v) => (
+              <Reveal key={v.t.en} className="border-t border-paper/30 py-7">
+                <dt className="font-display text-[26px] leading-tight">{v.t[lang]}</dt>
+                <dd className="mt-2 max-w-[52ch] text-[17px] leading-relaxed text-paper/85">{v.d[lang]}</dd>
+              </Reveal>
             ))}
-          </ol>
+          </dl>
         </Container>
       </section>
 
-      <Marquee items={ar ? ["الجوز", "البلوط", "صُنع في القاهرة", "للحياة اليومية"] : ["Walnut", "Oak", "Made in Cairo", "For everyday life"]} className="border-b border-ink/10 py-7 font-display text-[clamp(28px,4vw,60px)] font-light" />
-
-      <Container className="grid items-end gap-12 py-28 md:grid-cols-12 md:py-44">
-        <Words as="h2" text={ar ? "انظر *ما نصنعه.*" : "See what *we make.*"} className="display block text-[clamp(48px,7vw,120px)] md:col-span-7" />
-        <Reveal className="flex flex-wrap gap-3 md:col-span-5 md:justify-end">
-          <Button href={`/${lang}/collection`}>{ar ? "اكتشف المجموعة" : "Explore the collection"}</Button>
-          <Button href={`/${lang}/contact`} v="line">{ar ? "تواصل معنا" : "Contact us"}</Button>
-        </Reveal>
+      <Container className="flex flex-wrap items-center gap-x-9 gap-y-4 py-20 md:py-28">
+        <Button href={`/${lang}/collection`}>{ui.explore[lang]}</Button>
+        <TextLink href={`/${lang}/consultation`}>{ar ? "احجز استشارة" : "Book a consultation"}</TextLink>
       </Container>
     </Page>
   );

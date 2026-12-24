@@ -1,284 +1,141 @@
 import type { CSSProperties } from "react";
-import Image from "next/image";
+import { getImageProps } from "next/image";
 import Link from "next/link";
-import { products, projects } from "@/content/catalog";
+import { productBySlug, projects } from "@/content/catalog";
 import { ui, type Lang } from "@/lib/i18n";
-import { site, waLink } from "@/lib/site";
+import { site } from "@/lib/site";
 import ProductCard from "@/components/ProductCard";
 import Reveal from "@/components/Reveal";
 import Words from "@/components/motion/Words";
 import Page from "@/components/motion/Page";
-import Families from "@/components/home/Families";
-import { Arrow, Button, Container, ExtButton, Label, Marquee, Media, TextLink } from "@/components/ui";
-import { WaIcon } from "@/components/WhatsAppFab";
+import Assembly from "@/components/home/Assembly";
+import Rooms from "@/components/home/Rooms";
+import Timber from "@/components/home/Timber";
+import { Arrow, Button, Container, h2, Media, TextLink } from "@/components/ui";
+import Image from "next/image";
 
 const copy = {
-  heroTitle: { en: "Wood, *made* to be lived with.", ar: "خشبٌ *صُنع* ليبقى معك." },
-  heroSub: { en: "Solid walnut and oak furniture, designed and made in Cairo for homes, offices and terraces across Egypt.", ar: "أثاث من خشب الجوز والبلوط الصلب، يُصمم ويُصنع في القاهرة للبيوت والمكاتب والتراسات في جميع أنحاء مصر." },
-  scroll: { en: "Scroll", ar: "مرّر" },
-  intro: { en: "We make few things, and we make them *properly:* honest materials, quiet forms and joinery you can feel with your hand.", ar: "نصنع قطعًا قليلة، ونصنعها *كما ينبغي:* خامات صادقة، وأشكال هادئة، ووصلات تشعر بإتقانها بيدك." },
-  facts: [
-    { k: { en: "Made in", ar: "صُنع في" }, v: { en: "Cairo", ar: "القاهرة" } },
-    { k: { en: "Woods", ar: "الأخشاب" }, v: { en: "Walnut & oak", ar: "جوز وبلوط" } },
-    { k: { en: "Delivery", ar: "التوصيل" }, v: { en: "Across Egypt", ar: "لكل مصر" } },
+  heroTitle: { en: "Wood, made to be lived with", ar: "خشبٌ صُنع ليبقى معك" },
+  heroSub: { en: "Furniture in walnut and oak, designed and made in Cairo. Choose a piece, or draw one to fit your wall.", ar: "أثاث من الجوز والبلوط، يُصمم ويُصنع في القاهرة. اختر قطعة، أو ارسم واحدة على مقاس حائطك." },
+  heroAlt: { en: "Arched walnut bookcase alone against a plaster wall in low sun", ar: "مكتبة جوز مقوسة أمام حائط من الجص تحت ضوء شمس منخفض" },
+  idea: { en: "We make a small number of things and take our time over them. Real timber, plain shapes, and joints you can run a thumb across without finding the edge.", ar: "نصنع عددًا قليلًا من القطع ونأخذ وقتنا في كل منها. خشب حقيقي، وأشكال بسيطة، ووصلات تمر عليها بإصبعك فلا تجد لها حافة." },
+  about: { en: "How we work", ar: "كيف نعمل" },
+  pieces: { en: "Pieces to start with", ar: "قطع تبدأ بها" },
+  ways: { en: "Three ways to order", ar: "ثلاث طرق للطلب" },
+  way: [
+    { href: "/collection", t: { en: "Choose from the collection", ar: "اختر من المجموعة" }, d: { en: "Pick the piece, the timber and the finish.", ar: "اختر القطعة ونوع الخشب والتشطيب." } },
+    { href: "/studio", t: { en: "Design it to your size", ar: "صمّمها على مقاسك" }, d: { en: "Set the measurements in 3D and send us the drawing.", ar: "حدد المقاسات في عرض ثلاثي الأبعاد وأرسل لنا الرسم." } },
+    { href: "/custom", t: { en: "Bring us something new", ar: "اعرض علينا فكرة جديدة" }, d: { en: "Describe it, add pictures, and we reply with ideas and a price.", ar: "صفها وأضف صورًا، ونرد عليك بأفكار وسعر." } },
   ],
-  cats: { en: "The collection", ar: "المجموعة" },
-  catsTitle: { en: "Four families, *one* way of making.", ar: "أربع عائلات، وطريقة *واحدة* في الصنع." },
-  featured: { en: "Selected pieces", ar: "قطع مختارة" },
-  featuredTitle: { en: "Objects for *a lifetime* of use.", ar: "قطع تُستخدم *مدى الحياة.*" },
-  craftLabel: { en: "Craft", ar: "الحِرفة" },
-  craftTitle: { en: "Every joint is *a promise.*", ar: "كل وصلة *وعدٌ* بالبقاء." },
-  craftBody: { en: "We cut, fit and finish each piece with the patience solid wood asks for. The details you rarely see are the reason it lasts.", ar: "نقطع ونجمع ونشطّب كل قطعة بالصبر الذي يحتاجه الخشب الصلب. التفاصيل التي نادرًا ما تراها هي سبب بقائها." },
-  craft: [
-    { t: { en: "Solid wood first", ar: "الخشب الصلب أولًا" }, d: { en: "Walnut and oak where it matters, quality plywood and veneer where it is the smarter choice.", ar: "الجوز والبلوط حيث يهم، والأبلكاش والقشرة عالية الجودة حيث تكون الخيار الأذكى." } },
-    { t: { en: "Honest joinery", ar: "وصلات صادقة" }, d: { en: "Joints designed to carry load for decades, not just to look good on day one.", ar: "وصلات مصممة لتحمل الأوزان لعقود، لا لتبدو جميلة في اليوم الأول فقط." } },
-    { t: { en: "Finished by hand", ar: "تشطيب يدوي" }, d: { en: "Sanded through the grits and sealed by hand, so the grain feels as good as it looks.", ar: "صنفرة متدرجة وتشطيب باليد، ليكون ملمس العروق جميلًا كمنظرها." } },
-  ],
-  matLabel: { en: "Materials", ar: "الخامات" },
-  matTitle: { en: "Chosen for character, and for *what lasts.*", ar: "خامات مختارة لطابعها، ولقدرتها *على البقاء.*" },
-  mats: [
-    { t: { en: "Walnut", ar: "الجوز" }, img: "/images/swatch-walnut.jpg", d: { en: "Deep, chocolate-brown and finely figured. Our choice for statement pieces.", ar: "بني داكن بعروق ناعمة مميزة. اختيارنا للقطع الأساسية." } },
-    { t: { en: "Oak", ar: "البلوط" }, img: "/images/swatch-oak.jpg", d: { en: "Light, strong and calm, with a grain that brightens any room.", ar: "فاتح وقوي وهادئ، بعروق تضيء أي غرفة." } },
-    { t: { en: "Plywood & veneer", ar: "الأبلكاش والقشرة" }, img: "/images/materials.jpg", d: { en: "Stable and precise for large panels, faced in real wood veneer.", ar: "ثابت ودقيق للألواح الكبيرة، ومكسو بقشرة خشب طبيعي." } },
-  ],
-  marquee: { en: ["Walnut", "Oak", "Designed in Cairo", "Made by hand", "Delivered across Egypt"], ar: ["الجوز", "البلوط", "تصميم قاهري", "صُنع باليد", "توصيل لكل مصر"] },
-  projLabel: { en: "Projects", ar: "المشاريع" },
-  projTitle: { en: "Rooms we imagine *filling.*", ar: "مساحات نتخيل *أن نملأها.*" },
-  projNote: { en: "Concept projects shown for illustration. Our completed work will appear here.", ar: "مشاريع تصورية للتوضيح. ستظهر أعمالنا المنفذة هنا." },
-  whyLabel: { en: "Why WOODO", ar: "لماذا وودو" },
-  why: [
-    { t: { en: "Made in Cairo", ar: "صُنع في القاهرة" }, d: { en: "Designed and built locally, with every piece checked before it leaves.", ar: "تصميم وتصنيع محلي، وكل قطعة تُفحص قبل خروجها." } },
-    { t: { en: "Delivered across Egypt", ar: "توصيل لكل مصر" }, d: { en: "From Cairo to the coast. Your delivery date is confirmed with your order.", ar: "من القاهرة إلى الساحل. يتم تأكيد موعد التسليم مع طلبك." } },
-    { t: { en: "Order in one message", ar: "اطلب برسالة واحدة" }, d: { en: "Talk to us directly on WhatsApp. No call centres, no forms that go nowhere.", ar: "تحدث معنا مباشرة على واتساب. بلا مراكز اتصال ولا نماذج بلا رد." } },
-    { t: { en: "Made to your size", ar: "على مقاسك" }, d: { en: "Need it wider, taller or in another wood? Ask for a custom version.", ar: "تحتاجها أعرض أو أطول أو بخشب آخر؟ اطلب نسخة خاصة." } },
-  ],
-  ctaLabel: { en: "Start a conversation", ar: "ابدأ الحديث" },
-  ctaTitle: { en: "Tell us what you *have in mind.*", ar: "أخبرنا بما *تفكر فيه.*" },
-  ctaBody: { en: "A piece from the collection, a change in size, or something entirely new. We reply on WhatsApp.", ar: "قطعة من المجموعة، أو تعديل في المقاس، أو شيء جديد تمامًا. نرد عليك عبر واتساب." },
+  projects: { en: "Whole rooms, too", ar: "وغرف كاملة أيضًا" },
+  projectsD: { en: "Fitted shelving, receptions and café seating. These four are concepts that show the kind of work we take on.", ar: "أرفف مدمجة ومكاتب استقبال وجلسات مقاهٍ. هذه الأربعة تصورات توضح نوع الأعمال التي ننفذها." },
+  talk: { en: "Bring a photo of the wall and a rough width", ar: "أحضر صورة للحائط وعرضًا تقريبيًا" },
+  talkD: { en: "That is enough for a first conversation. Pick a time and we will call you, for a single shelf or a full fit-out.", ar: "هذا يكفي لبداية الحديث. اختر موعدًا وسنتصل بك، سواء لرف واحد أو لتجهيز كامل." },
+  talkB: { en: "Book a consultation", ar: "احجز استشارة" },
 };
-
 const d = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
 
 export default async function Home({ params }: PageProps<"/[lang]">) {
   const lang = (await params).lang as Lang;
-  const ar = lang === "ar";
-  const featured = products.filter((p) => p.featured);
+  const [side, desk, tray, bench] = ["fluted-sideboard", "studio-desk", "walnut-tray-bowl", "terrace-bench"].map((s) => productBySlug(s)!);
   const jsonLd = {
     "@context": "https://schema.org", "@type": "FurnitureStore", name: "WOODO", url: `${site.url}/${lang}`,
-    image: `${site.url}/images/hero.jpg`, telephone: site.phone, email: site.email,
+    image: `${site.url}/images/hero-arch.jpg`, telephone: site.phone, email: site.email,
     address: { "@type": "PostalAddress", addressLocality: "Cairo", addressCountry: "EG" }, areaServed: "EG",
   };
+  // Two crops of the same scene: wide for desktop, tall for phones.
+  const base = { alt: copy.heroAlt[lang], sizes: "100vw", quality: 75, priority: true };
+  const { props: wide } = getImageProps({ ...base, src: "/images/hero-arch.jpg", width: 1536, height: 864 });
+  const { props: { srcSet: tall, ...img } } = getImageProps({ ...base, src: "/images/hero-arch-tall.jpg", width: 864, height: 1536 });
   return (
     <Page>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
-      {/* 01 Hero: the image opens out of an arch */}
-      <section className="relative h-[100svh] min-h-[640px] overflow-hidden bg-night text-paper">
-        <div className="hero-out absolute inset-0">
-          <div className="hero-mask absolute inset-0">
-            <Image src="/images/hero.jpg" alt={ar ? "مكتبة جوز مفتوحة وبوفيه من البلوط في شقة هادئة" : "Walnut open shelving and an oak sideboard in a calm apartment"} fill priority sizes="100vw" className="object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-t from-night/85 via-night/25 to-night/40" />
+      <section className="on-dark relative h-svh min-h-[620px] overflow-hidden bg-night text-paper">
+        <div className="hero-out absolute inset-0 rtl:-scale-x-100">
+          <div className="hero-img absolute inset-0">
+            <picture>
+              <source media="(min-aspect-ratio: 1/1)" srcSet={wide.srcSet} sizes="100vw" />
+              {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
+              <img {...img} srcSet={tall} className="h-full w-full object-cover object-[50%_20%] lg:object-center" />
+            </picture>
+            <div className="absolute inset-0 bg-gradient-to-t from-night/85 via-night/25 via-45% to-night/25 lg:bg-gradient-to-r lg:from-night/70 lg:via-night/25 lg:via-50% lg:to-transparent" />
           </div>
         </div>
-        <Container className="relative flex h-full flex-col justify-end pb-10 md:pb-14">
-          <p className="rise eyebrow text-paper/75" style={d(300)}>{ar ? "وودو · القاهرة" : "WOODO · Cairo"}</p>
-          <Words as="h1" mode="load" delay={350} text={copy.heroTitle[lang]} className="display mt-5 block max-w-[12ch] text-[clamp(52px,10.5vw,180px)]" />
-          <div className="mt-10 grid items-end gap-8 border-t border-paper/20 pt-8 md:grid-cols-12">
-            <p className="rise text-[16px] leading-relaxed text-paper/80 md:col-span-5 md:text-[18px]" style={d(800)}>{copy.heroSub[lang]}</p>
-            <div className="rise flex flex-wrap gap-3 md:col-span-5 md:col-start-8 md:justify-end" style={d(950)}>
-              <Button href={`/${lang}/collection`} v="light">{ui.explore[lang]} <Arrow /></Button>
-              <ExtButton href={waLink(ar ? "مرحبًا وودو، أود الاستفسار عن قطعة" : "Hello WOODO, I'd like to ask about a piece")} v="lineLight"><WaIcon /> {ui.orderWa[lang]}</ExtButton>
-            </div>
+        <Container className="relative flex h-full flex-col justify-end pb-8 lg:justify-center lg:pt-20 lg:pb-0">
+          <Words as="h1" mode="load" delay={700} text={copy.heroTitle[lang]} className="display block max-w-[8.4em] text-[clamp(46px,7.4vw,136px)] lg:max-w-[5.6em]" />
+          <p className="rise mt-5 max-w-[40ch] text-[17px] leading-relaxed text-paper/90 lg:mt-9 lg:text-[19px]" style={d(950)}>{copy.heroSub[lang]}</p>
+          <div className="rise mt-6 flex flex-wrap items-center gap-x-8 gap-y-2 lg:mt-10" style={d(1050)}>
+            <Button href={`/${lang}/collection`} v="light">{ui.explore[lang]}</Button>
+            <TextLink href={`/${lang}/studio`}>{copy.way[1].t[lang]}</TextLink>
           </div>
         </Container>
-        <div className="rise absolute top-1/2 end-5 hidden -translate-y-1/2 flex-col items-center gap-3 md:end-10 lg:flex xl:end-14" style={d(1200)} aria-hidden>
-          <span className="eyebrow text-paper/60 [writing-mode:vertical-rl]">{copy.scroll[lang]}</span>
-          <span className="relative h-16 w-px overflow-hidden bg-paper/20"><span className="absolute inset-x-0 top-0 h-1/2 animate-[scrollcue_2.2s_var(--ease-in-out)_infinite] bg-paper" /></span>
+      </section>
+
+      <Container className="grid gap-x-10 gap-y-12 py-24 md:grid-cols-12 md:py-40">
+        <Media src="/images/arch-bookcase-detail.jpg" alt={productBySlug("arch-bookcase")!.images[1].alt[lang]} sizes="(min-width:768px) 32vw, 70vw" ratio="4/5" plx className="w-[70%] md:col-span-4 md:w-auto" />
+        <div className="flex flex-col justify-end md:col-span-7 md:col-start-6">
+          <Words as="p" mode="lit" text={copy.idea[lang]} className="display block text-[clamp(28px,3.5vw,58px)] leading-[1.1]" />
+          <Reveal className="mt-8"><TextLink href={`/${lang}/about`}>{copy.about[lang]}</TextLink></Reveal>
         </div>
-      </section>
+      </Container>
 
-      {/* 02 Manifesto: words light up as you read */}
-      <section className="relative">
-        <Container className="grid gap-14 py-28 md:grid-cols-12 md:py-48">
-          <div className="md:col-span-3"><Reveal><Label n="01">{ar ? "البيان" : "Manifesto"}</Label></Reveal></div>
-          <div className="md:col-span-9">
-            <Words as="p" mode="lit" text={copy.intro[lang]} className="display block text-[clamp(32px,4.6vw,76px)] leading-[1.08]" />
-            <div className="mt-16 grid grid-cols-3 gap-4 border-t border-ink/15 pt-8 md:mt-24 md:gap-10">
-              {copy.facts.map((f, i) => (
-                <Reveal key={i} delay={i * 100}>
-                  <p className="eyebrow text-mute">{f.k[lang]}</p>
-                  <p className="mt-3 font-display text-[clamp(18px,2.2vw,30px)] font-light">{f.v[lang]}</p>
-                </Reveal>
-              ))}
-            </div>
-          </div>
+      <Rooms lang={lang} />
+
+      <Container className="py-24 md:py-40">
+        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-3">
+          <Words as="h2" text={copy.pieces[lang]} className={h2} />
+          <TextLink href={`/${lang}/collection`}>{ui.viewAll[lang]}</TextLink>
+        </div>
+        <div className="mt-10 grid items-end gap-x-6 gap-y-14 md:mt-16 md:grid-cols-12 md:gap-y-24">
+          <Reveal className="md:col-span-7"><ProductCard p={side} lang={lang} wide ratio="4/3" sizes="(min-width:768px) 58vw, 100vw" /></Reveal>
+          <Reveal delay={100} className="md:col-span-4 md:col-start-9"><ProductCard p={desk} lang={lang} sizes="(min-width:768px) 32vw, 100vw" /></Reveal>
+          <Reveal className="md:col-span-4"><ProductCard p={tray} lang={lang} sizes="(min-width:768px) 32vw, 100vw" /></Reveal>
+          <Reveal delay={100} className="md:col-span-7 md:col-start-6"><ProductCard p={bench} lang={lang} wide ratio="4/3" sizes="(min-width:768px) 58vw, 100vw" /></Reveal>
+        </div>
+      </Container>
+
+      <Assembly lang={lang} />
+      <Timber lang={lang} />
+
+      <Container className="grid gap-x-10 gap-y-8 py-24 md:grid-cols-12 md:py-40">
+        <Words as="h2" text={copy.ways[lang]} className={`${h2} md:col-span-4`} />
+        <ul className="md:col-span-8">
+          {copy.way.map((w) => (
+            <li key={w.href} className="border-t border-ink/20 last:border-b">
+              <Link href={`/${lang}${w.href}`} className="group grid items-center gap-x-8 gap-y-2 py-7 sm:grid-cols-[1.25fr_1fr_auto] md:py-10">
+                <h3 className="font-display text-[clamp(24px,2.3vw,36px)] leading-tight">{w.t[lang]}</h3>
+                <p className="text-[16px] leading-relaxed text-mute">{w.d[lang]}</p>
+                <Arrow className="hidden h-6 w-6 transition-transform duration-500 ease-[var(--ease-expo)] group-hover:translate-x-2 sm:block rtl:group-hover:-translate-x-2" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Container>
+
+      <section className="overflow-hidden bg-bone py-24 md:py-36">
+        <Container className="grid gap-x-10 gap-y-5 md:grid-cols-12">
+          <Words as="h2" text={copy.projects[lang]} className={`${h2} md:col-span-7`} />
+          <div className="self-end md:col-span-4 md:col-start-9"><p className="text-[16px] leading-relaxed text-mute">{copy.projectsD[lang]}</p></div>
         </Container>
-      </section>
-
-      {/* 03 Families */}
-      <section className="pb-28 md:pb-44">
-        <Container>
-          <div className="mb-12 flex flex-col gap-6 md:mb-20 md:flex-row md:items-end md:justify-between">
-            <div>
-              <Reveal><Label n="02">{copy.cats[lang]}</Label></Reveal>
-              <Words as="h2" text={copy.catsTitle[lang]} className="display mt-6 block max-w-[16ch] text-[clamp(36px,4.6vw,72px)]" />
-            </div>
-            <Reveal><TextLink href={`/${lang}/collection`}>{ui.viewAll[lang]}</TextLink></Reveal>
-          </div>
-          <Families lang={lang} />
-        </Container>
-      </section>
-
-      {/* 04 Showcase: pinned horizontal gallery on desktop, swipe row on touch */}
-      <section className="hs bg-stone" aria-label={copy.featured[lang]}>
-        <div className="hs-sticky py-20 lg:py-0">
-          <Container className="flex items-end justify-between gap-6">
-            <div>
-              <Reveal><Label n="03">{copy.featured[lang]}</Label></Reveal>
-              <Words as="h2" text={copy.featuredTitle[lang]} className="display mt-6 block max-w-[14ch] text-[clamp(36px,min(4.6vw,7vh),72px)]" />
-            </div>
-            <p className="eyebrow hidden text-mute lg:block">{ar ? "مرّر لاستكشاف" : "Scroll to explore"} · {String(featured.length).padStart(2, "0")}</p>
-          </Container>
-          <div className="hs-track mt-12 scroll-px-5 gap-5 px-5 md:scroll-px-10 md:gap-8 md:px-10 lg:mt-10 lg:gap-12 xl:px-14">
-            {featured.map((p, i) => (
-              <div key={p.slug} className={`w-[78vw] shrink-0 snap-start sm:w-[46vw] lg:w-[min(26vw,40vh)] ${i % 2 ? "lg:mt-14" : ""}`}>
-                <ProductCard p={p} lang={lang} n={i + 1} sizes="(min-width:1024px) 30vw, 78vw" ratio={i % 2 ? "4/5" : "3/4"} />
-              </div>
-            ))}
-            <Link href={`/${lang}/collection`} className="group flex w-[60vw] shrink-0 snap-start flex-col justify-center gap-6 border-s border-ink/15 ps-8 sm:w-[30vw] lg:w-[22vw]">
-              <span className="display text-[clamp(32px,3.4vw,56px)]">{ui.viewAll[lang]}</span>
-              <span className="grid h-16 w-16 place-items-center rounded-full bg-ink text-paper transition-transform duration-700 ease-[var(--ease-expo)] group-hover:scale-110"><Arrow /></span>
+        <div className="no-scrollbar mt-10 flex snap-x snap-mandatory scroll-px-5 gap-4 overflow-x-auto px-5 md:mt-16 md:scroll-px-10 md:gap-6 md:px-10 xl:scroll-px-14 xl:px-14" tabIndex={0} role="region" aria-label={copy.projects[lang]}>
+          {projects.map((p) => (
+            <Link key={p.slug} href={`/${lang}/projects/${p.slug}`} className="group w-[84vw] shrink-0 snap-start md:w-[56vw] lg:w-[44vw]">
+              <span className="relative block aspect-[4/3] overflow-hidden bg-stone"><Image src={p.image} alt={p.alt[lang]} fill sizes="(min-width:1024px) 44vw, 84vw" className="object-cover transition-transform duration-[1.4s] ease-[var(--ease-expo)] group-hover:scale-[1.03]" /></span>
+              <h3 className="mt-4 font-display text-[22px] leading-tight">{p.title[lang]}</h3>
+              <p className="mt-1 text-[15px] text-mute">{ui.concept[lang]}, {p.type[lang]}</p>
             </Link>
-          </div>
-          <Container className="mt-10 lg:mt-8">
-            <div className="h-px w-full bg-ink/15"><div className="hs-bar h-px bg-ink" /></div>
-            <p className="mt-4 text-[13px] text-mute">{ui.sample[lang]}</p>
-          </Container>
+          ))}
         </div>
       </section>
 
-      {/* 05 Craft */}
-      <section className="grain relative overflow-hidden bg-night text-paper">
-        <div className="plx relative h-[70vh] min-h-[420px] md:h-[92vh]">
-          <Image src="/images/dovetail.jpg" alt={ar ? "وصلة ذيل الحمامة بين الجوز والبلوط" : "Hand-cut dovetail joint between walnut and oak"} fill sizes="100vw" className="object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-b from-night/10 via-night/20 to-night" />
-          <Container className="absolute inset-x-0 bottom-0 pb-12 md:pb-20">
-            <Reveal><Label n="04" dark>{copy.craftLabel[lang]}</Label></Reveal>
-            <Words as="h2" text={copy.craftTitle[lang]} className="display mt-6 block max-w-[12ch] text-[clamp(44px,8vw,136px)]" />
-          </Container>
-        </div>
-        <Container className="relative grid gap-16 py-24 md:grid-cols-12 md:py-36">
-          <Reveal as="p" className="text-[18px] leading-relaxed text-paper/70 md:col-span-4 md:text-[20px]">{copy.craftBody[lang]}</Reveal>
-          <ol className="md:col-span-7 md:col-start-6">
-            {copy.craft.map((c, i) => (
-              <li key={i} className="relative grid grid-cols-[64px_1fr] gap-6 py-8 md:grid-cols-[120px_1fr_1fr] md:py-10">
-                <Reveal kind="line" delay={i * 120} className="absolute inset-x-0 top-0 h-px bg-paper/20" aria-hidden />
-                <Reveal as="span" delay={i * 120} className="font-display text-[44px] leading-none font-light text-oak md:text-[64px]">{String(i + 1).padStart(2, "0")}</Reveal>
-                <Reveal as="h3" delay={i * 120 + 60} className="font-display text-[22px] md:text-[26px]">{c.t[lang]}</Reveal>
-                <Reveal as="p" delay={i * 120 + 120} className="col-start-2 text-[15px] leading-relaxed text-paper/65 md:col-start-3">{c.d[lang]}</Reveal>
-              </li>
-            ))}
-          </ol>
-          <div className="grid gap-5 md:col-span-12 md:grid-cols-12 md:pt-10">
-            <Media src="/images/workshop.jpg" alt={ar ? "ورشة نجارة بأدوات يدوية وألواح خشب" : "Woodworking workshop with hand tools and timber boards"} sizes="(min-width:768px) 66vw, 100vw" ratio="16/9" plx className="md:col-span-8" />
-            <Media src="/images/studio-desk-detail.jpg" alt={ar ? "حافة جوز مستديرة ومقبض درج غائر" : "Rounded walnut edge and recessed drawer pull"} sizes="(min-width:768px) 33vw, 100vw" ratio="3/4" arch delay={150} className="md:col-span-3 md:col-start-10 md:-mt-32" />
-          </div>
-        </Container>
-      </section>
-
-      {/* 06 Materials: columns open on hover */}
-      <section className="py-28 md:py-44">
-        <Container>
-          <div className="grid gap-10 md:grid-cols-12">
-            <div className="md:col-span-5">
-              <Reveal><Label n="05">{copy.matLabel[lang]}</Label></Reveal>
-              <Words as="h2" text={copy.matTitle[lang]} className="display mt-6 block text-[clamp(36px,4.6vw,72px)]" />
-            </div>
-          </div>
-          <div className="mt-14 flex flex-col gap-3 md:mt-20 md:h-[620px] md:flex-row md:gap-4">
-            {copy.mats.map((m, i) => (
-              <Reveal key={i} delay={i * 120} tabIndex={0}
-                className="group relative min-h-[300px] flex-1 overflow-hidden bg-walnut text-paper outline-none transition-[flex-grow] duration-[1.1s] ease-[var(--ease-expo)] md:min-h-0 md:hover:flex-[2.2] md:focus-visible:flex-[2.2]">
-                <Image src={m.img} alt="" fill sizes="(min-width:768px) 50vw, 100vw" className="object-cover transition-transform duration-[1.6s] ease-[var(--ease-expo)] group-hover:scale-105" />
-                <div className="absolute inset-0 bg-gradient-to-t from-night/80 via-night/10 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 p-6 md:p-8">
-                  <span className="eyebrow text-paper/70">{String(i + 1).padStart(2, "0")}</span>
-                  <h3 className="display mt-3 text-[clamp(30px,3vw,48px)]">{m.t[lang]}</h3>
-                  <p className="mt-3 max-w-sm text-[15px] leading-relaxed text-paper/80 transition-[opacity,transform] duration-700 ease-[var(--ease-expo)] md:translate-y-4 md:opacity-0 md:group-hover:translate-y-0 md:group-hover:opacity-100 md:group-focus-visible:translate-y-0 md:group-focus-visible:opacity-100">{m.d[lang]}</p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </Container>
-      </section>
-
-      <Marquee items={copy.marquee[lang]} className="border-y border-ink/10 py-7 font-display text-[clamp(28px,4vw,60px)] font-light" />
-
-      {/* 07 Projects: editorial, offset grid */}
-      <section className="py-28 md:py-44">
-        <Container>
-          <div className="mb-14 flex flex-col gap-6 md:mb-24 md:flex-row md:items-end md:justify-between">
-            <div>
-              <Reveal><Label n="06">{copy.projLabel[lang]}</Label></Reveal>
-              <Words as="h2" text={copy.projTitle[lang]} className="display mt-6 block text-[clamp(36px,4.6vw,72px)]" />
-            </div>
-            <Reveal><TextLink href={`/${lang}/projects`}>{ar ? "كل المشاريع" : "All projects"}</TextLink></Reveal>
-          </div>
-          <div className="grid gap-x-6 gap-y-16 md:grid-cols-12 md:gap-y-28">
-            {projects.map((p, i) => {
-              const layout = ["md:col-span-7", "md:col-span-4 md:col-start-9 md:mt-40", "md:col-span-5 md:col-start-2", "md:col-span-5 md:col-start-8 md:mt-32"][i];
-              return (
-                <Link key={p.slug} href={`/${lang}/projects/${p.slug}`} className={`group block ${layout}`} data-cursor={ui.look[lang]}>
-                  <Media src={p.image} alt={p.alt[lang]} sizes="(min-width:768px) 55vw, 100vw" ratio={i % 2 ? "4/5" : "4/3"} plx imgClass="transition-transform duration-[1.6s] ease-[var(--ease-expo)] group-hover:scale-[1.04]" />
-                  <div className="mt-5 flex items-baseline gap-4">
-                    <span className="eyebrow text-mute tabular-nums">{String(i + 1).padStart(2, "0")}</span>
-                    <h3 className="font-display text-[22px] transition-colors group-hover:text-oak-ink">{p.title[lang]}</h3>
-                    <p className="ms-auto text-end text-[13px] text-mute">{p.type[lang]}</p>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-          <p className="mt-16 text-[13px] text-mute">{copy.projNote[lang]}</p>
-        </Container>
-      </section>
-
-      {/* 08 Promise */}
-      <section className="bg-bone">
-        <Container className="py-24 md:py-32">
-          <Reveal><Label n="07">{copy.whyLabel[lang]}</Label></Reveal>
-          <div className="mt-14 grid gap-px overflow-hidden bg-ink/10 sm:grid-cols-2 lg:grid-cols-4">
-            {copy.why.map((w, i) => (
-              <Reveal key={i} delay={i * 90} className="bg-bone p-0 py-8 sm:p-8 lg:min-h-[260px]">
-                <span className="eyebrow text-oak-ink">{String(i + 1).padStart(2, "0")}</span>
-                <h3 className="mt-10 font-display text-[24px] font-light lg:mt-20">{w.t[lang]}</h3>
-                <p className="mt-3 text-[15px] leading-relaxed text-mute">{w.d[lang]}</p>
-              </Reveal>
-            ))}
-          </div>
-        </Container>
-      </section>
-
-      {/* 09 Final contact */}
-      <section className="grain relative overflow-hidden bg-walnut text-paper">
-        <div className="plx absolute inset-0 opacity-30"><Image src="/images/swatch-walnut.jpg" alt="" fill sizes="100vw" className="object-cover" /></div>
-        <Container className="relative grid items-center gap-14 py-28 md:grid-cols-12 md:py-44">
-          <div className="md:col-span-8">
-            <Reveal><Label dark>{copy.ctaLabel[lang]}</Label></Reveal>
-            <Words as="h2" text={copy.ctaTitle[lang]} className="display mt-6 block max-w-[13ch] text-[clamp(48px,8vw,140px)]" />
-            <Reveal as="p" delay={200} className="mt-8 max-w-lg text-[17px] leading-relaxed text-paper/75">{copy.ctaBody[lang]}</Reveal>
-            <Reveal delay={300} className="mt-10 flex flex-wrap gap-3">
-              <Button href={`/${lang}/custom`} v="lineLight">{ui.startCustom[lang]} <Arrow /></Button>
-              <a href={`tel:${site.phone.replace(/\s/g, "")}`} dir="ltr" className="ul self-center px-3 text-[15px] text-paper/80">{site.phone}</a>
-            </Reveal>
-          </div>
-          <Reveal delay={200} className="flex md:col-span-4 md:justify-end">
-            <a href={waLink(ar ? "مرحبًا وودو، أود الاستفسار" : "Hello WOODO, I'd like to ask")} target="_blank" rel="noopener"
-              className="group relative grid aspect-square w-48 place-items-center rounded-full bg-paper text-ink transition-transform duration-700 ease-[var(--ease-expo)] hover:scale-105 md:w-64">
-              <span className="absolute inset-0 rounded-full border border-paper/40 transition-transform duration-[1.2s] ease-[var(--ease-expo)] group-hover:scale-125 group-hover:opacity-0" aria-hidden />
-              <span className="flex flex-col items-center gap-3 text-center"><WaIcon className="h-8 w-8" /><span className="text-[15px] font-medium">{ui.orderWa[lang]}</span></span>
-            </a>
-          </Reveal>
+      <section className="on-dark relative bg-night text-paper">
+        <Image src="/images/drawing-table.jpg" alt="" fill sizes="100vw" className="object-cover object-[80%_50%] rtl:-scale-x-100" />
+        <div className="absolute inset-0 bg-gradient-to-t from-night via-night/70 to-night/20 md:bg-gradient-to-r md:from-night/85 md:via-night/35 md:to-transparent rtl:md:bg-gradient-to-l" />
+        <Container className="relative flex min-h-[88svh] flex-col justify-end py-14 md:min-h-[82svh] md:justify-center">
+          <Words as="h2" text={copy.talk[lang]} className="display block max-w-[11em] text-[clamp(36px,4.8vw,80px)]" />
+          <Reveal as="p" className="mt-6 max-w-[44ch] text-[17px] leading-relaxed text-paper/85 md:text-[19px]">{copy.talkD[lang]}</Reveal>
+          <Reveal className="mt-9"><Button v="light" href={`/${lang}/consultation`}>{copy.talkB[lang]}</Button></Reveal>
         </Container>
       </section>
     </Page>

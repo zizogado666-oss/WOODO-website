@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // Every page sits under /[lang], so unknown addresses need a 404 page outside that layout.
+  experimental: { globalNotFound: true },
   images: { formats: ["image/avif", "image/webp"] },
   async redirects() {
     return [{ source: "/", destination: "/en", permanent: false }];

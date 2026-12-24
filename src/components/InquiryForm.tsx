@@ -1,9 +1,10 @@
 "use client";
 import { useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { categories, productBySlug } from "@/content/catalog";
 import type { Lang } from "@/lib/i18n";
 import { site, waLink } from "@/lib/site";
+import { ActButton, ExtButton } from "./ui";
 import { WaIcon } from "./WhatsAppFab";
 
 const T = {
@@ -32,19 +33,30 @@ const T = {
   doneD: { en: "Press send in WhatsApp to deliver it. If you chose reference images, attach them in the same chat.", ar: "اضغط إرسال في واتساب لتوصيل الطلب. إذا اخترت صورًا مرجعية، أرفقها في نفس المحادثة." },
   reopen: { en: "Open WhatsApp again", ar: "افتح واتساب مرة أخرى" },
   edit: { en: "Edit my request", ar: "عدّل طلبي" },
+  who: { en: "I am a", ar: "أنا" }, date: { en: "Preferred day", ar: "اليوم المفضل" }, time: { en: "Time of day", ar: "الوقت" }, how: { en: "How shall we talk?", ar: "كيف نتحدث؟" },
+  dateBad: { en: "Please choose today or a later day.", ar: "يرجى اختيار اليوم أو يوم لاحق." },
+  about: { en: "What is it for?", ar: "ما الذي تحتاجه؟" }, aboutHint: { en: "A shelf, a room, a whole project. A sentence or two is enough.", ar: "رف أو غرفة أو مشروع كامل. جملة أو جملتان تكفيان." },
 };
 const woods = [{ en: "Walnut", ar: "جوز" }, { en: "Oak", ar: "بلوط" }, { en: "Plywood & veneer", ar: "أبلكاش وقشرة" }, { en: "Not sure, advise me", ar: "لست متأكدًا، انصحوني" }];
 const finishes = [{ en: "Natural oil", ar: "زيت طبيعي" }, { en: "Painted", ar: "دهان" }, { en: "Not sure, advise me", ar: "لست متأكدًا، انصحوني" }];
 
-const input = "mt-2 block w-full rounded-none border-0 border-b border-ink/20 bg-transparent px-0 py-4 text-[18px] font-light outline-none transition-colors placeholder:text-mute/60 focus:border-ink focus-visible:outline-none aria-[invalid=true]:border-red-700";
-const lab = "text-[14px] text-mute";
+const who = [{ en: "Homeowner", ar: "صاحب منزل" }, { en: "Architect or designer", ar: "معماري أو مصمم" }, { en: "Business", ar: "شركة" }];
+const times = [{ en: "Morning", ar: "صباحًا" }, { en: "Afternoon", ar: "ظهرًا" }, { en: "Evening", ar: "مساءً" }];
+const how = [{ en: "WhatsApp chat", ar: "محادثة واتساب" }, { en: "WhatsApp call", ar: "مكالمة واتساب" }, { en: "Phone call", ar: "مكالمة هاتفية" }];
+const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in the visitor's own time zone
 
-export default function InquiryForm({ lang, kind }: { lang: Lang; kind: "custom" | "contact" }) {
+const input = "mt-2 block w-full rounded-none border-0 border-b border-ink/40 bg-transparent px-0 py-3 text-[18px] outline-none transition-colors placeholder:text-mute/60 focus:border-chalk focus:shadow-[0_1px_0_var(--color-chalk)] focus-visible:outline-none aria-[invalid=true]:border-red-700";
+const lab = "text-[15px] text-mute";
+const opt = "inline-flex min-h-11 items-center border border-ink/25 px-4 text-[16px] transition-colors peer-checked:border-chalk peer-checked:text-chalk peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-chalk";
+
+export default function InquiryForm({ lang, kind }: { lang: Lang; kind: "custom" | "contact" | "consult" }) {
   const t = (k: keyof typeof T) => T[k][lang];
   const ar = lang === "ar";
   const base = productBySlug(useSearchParams().get("product") ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [files, setFiles] = useState<{ name: string; url: string }[]>([]);
+  const [min, setMin] = useState("");
+  useEffect(() => setMin(today()), []);
   const [sent, setSent] = useState<{ wa: string; mail: string } | null>(null);
 
   function compose(fd: FormData) {
@@ -58,8 +70,9 @@ export default function InquiryForm({ lang, kind }: { lang: Lang; kind: "custom"
         [t("dims"), dims.length ? ["w", "d", "h"].map((k) => `${t(k as "w")}: ${g(k) || "-"}`).join(" · ") : ""],
         [t("wood"), fd.getAll("wood").join(", ")], [t("finish"), g("finish")],
         [t("refs"), files.length ? `${files.length} ${ar ? "صور سأرفقها" : "images to attach"}` : ""]);
-    } else lines.push([t("message"), g("desc")]);
-    const head = kind === "custom" ? (ar ? "طلب خاص من موقع وودو" : "Custom order request from the WOODO website") : (ar ? "رسالة من موقع وودو" : "Message from the WOODO website");
+    } else if (kind === "consult") lines.push([t("who"), g("who")], [t("date"), g("date")], [t("time"), g("time")], [t("how"), g("how")], [t("about"), g("desc")]);
+    else lines.push([t("message"), g("desc")]);
+    const head = kind === "consult" ? (ar ? "طلب استشارة من موقع وودو" : "Consultation request from the WOODO website") : kind === "custom" ? (ar ? "طلب خاص من موقع وودو" : "Custom order request from the WOODO website") : (ar ? "رسالة من موقع وودو" : "Message from the WOODO website");
     return `${head}\n\n${lines.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("\n")}`;
   }
 
@@ -67,29 +80,44 @@ export default function InquiryForm({ lang, kind }: { lang: Lang; kind: "custom"
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const err: Record<string, string> = {};
-    for (const k of ["name", "phone", "desc", ...(kind === "custom" ? ["type"] : [])]) if (!String(fd.get(k) ?? "").trim()) err[k] = t("required");
+    for (const k of ["name", "phone", "desc", ...(kind === "custom" ? ["type"] : kind === "consult" ? ["date"] : [])]) if (!String(fd.get(k) ?? "").trim()) err[k] = t("required");
     const ph = String(fd.get("phone") ?? "").replace(/[^\d+]/g, "");
     if (!err.phone && !/^\+?\d{8,15}$/.test(ph)) err.phone = t("phoneBad");
+    if (kind === "consult" && !err.date && String(fd.get("date")) < today()) err.date = t("dateBad");
     setErrors(err);
     if (Object.keys(err).length) { e.currentTarget.querySelector<HTMLElement>(`[name="${Object.keys(err)[0]}"]`)?.focus(); return; }
     const body = compose(fd);
     const wa = waLink(body);
-    setSent({ wa, mail: `mailto:${site.email}?subject=${encodeURIComponent(kind === "custom" ? "WOODO custom order" : "WOODO enquiry")}&body=${encodeURIComponent(body)}` });
+    setSent({ wa, mail: `mailto:${site.email}?subject=${encodeURIComponent({ custom: "WOODO custom order", consult: "WOODO consultation", contact: "WOODO enquiry" }[kind])}&body=${encodeURIComponent(body)}` });
     window.open(wa, "_blank", "noopener");
   }
 
-  const err = (k: string) => errors[k] && <p id={`${k}-e`} className="mt-2 text-[13px] text-red-700">{errors[k]}</p>;
+  const err = (k: string) => errors[k] && <p id={`${k}-e`} className="mt-2 text-[15px] text-red-800">{errors[k]}</p>;
   const aria = (k: string) => ({ "aria-invalid": !!errors[k], "aria-describedby": errors[k] ? `${k}-e` : undefined });
+
+  const radios = (name: string, legend: string, of: { en: string; ar: string }[]) => (
+    <fieldset>
+      <legend className={lab}>{legend}</legend>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {of.map((o, i) => (
+          <label key={o.en} className="relative cursor-pointer">
+            <input type="radio" name={name} value={o[lang]} defaultChecked={i === 0} className="peer absolute inset-0 opacity-0" />
+            <span className={opt}>{o[lang]}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
 
   if (sent) return (
     <div className="border-t border-ink pt-10" role="status">
       <h2 className="display text-[clamp(32px,4vw,56px)]">{t("doneT")}</h2>
       <p className="mt-4 max-w-lg text-[16px] leading-relaxed text-mute">{t("doneD")}</p>
       <div className="mt-8 flex flex-wrap gap-3">
-        <a href={sent.wa} target="_blank" rel="noopener" className="btn inline-flex min-h-[52px] items-center gap-2.5 rounded-full bg-ink px-7 text-[15px] font-medium text-paper [--fill:var(--color-walnut)]"><WaIcon /> {t("reopen")}</a>
-        <button type="button" onClick={() => setSent(null)} className="min-h-[52px] rounded-full border border-ink/25 px-7 text-[15px] hover:border-ink">{t("edit")}</button>
+        <ExtButton href={sent.wa}><WaIcon /> {t("reopen")}</ExtButton>
+        <button type="button" onClick={() => setSent(null)} className="min-h-11 px-3 text-[16px]"><span className="ul-on">{t("edit")}</span></button>
       </div>
-      <a href={sent.mail} className="mt-6 inline-block text-[14px] underline underline-offset-4">{t("orEmail")}</a>
+      <a href={sent.mail} className="mt-6 inline-block text-[15px] underline underline-offset-4">{t("orEmail")}</a>
     </div>
   );
 
@@ -110,13 +138,20 @@ export default function InquiryForm({ lang, kind }: { lang: Lang; kind: "custom"
             <option>{t("other")}</option>
           </select>
           {err("type")}
-          {base && <p className="mt-3 text-[14px]">{t("based")}: <strong className="font-medium">{base.name[lang]}</strong></p>}
+          {base && <p className="mt-3 text-[15px]">{t("based")}: <strong className="font-medium">{base.name[lang]}</strong></p>}
         </div>
       )}
 
+      {kind === "consult" && <>
+        <div className="md:col-span-2">{radios("who", t("who"), who)}</div>
+        <div><label className={lab} htmlFor="date">{t("date")} *</label><input id="date" name="date" type="date" min={min} className={input} {...aria("date")} />{err("date")}</div>
+        {radios("time", t("time"), times)}
+        <div className="md:col-span-2">{radios("how", t("how"), how)}</div>
+      </>}
+
       <div className="md:col-span-2">
-        <label className={lab} htmlFor="desc">{kind === "custom" ? t("desc") : t("message")} *</label>
-        {kind === "custom" && <p className="mt-1 text-[13px] text-mute">{t("descHint")}</p>}
+        <label className={lab} htmlFor="desc">{t(kind === "custom" ? "desc" : kind === "consult" ? "about" : "message")} *</label>
+        {kind !== "contact" && <p className="mt-1 text-[15px] text-mute">{t(kind === "custom" ? "descHint" : "aboutHint")}</p>}
         <textarea id="desc" name="desc" rows={4} className={`${input} resize-y`} {...aria("desc")} />{err("desc")}
       </div>
 
@@ -135,7 +170,7 @@ export default function InquiryForm({ lang, kind }: { lang: Lang; kind: "custom"
             {woods.map((w) => (
               <label key={w.en} className="relative cursor-pointer">
                 <input type="checkbox" name="wood" value={w[lang]} className="peer absolute inset-0 opacity-0" />
-                <span className="inline-flex min-h-11 items-center rounded-full border border-ink/15 px-4 text-[14px] transition-colors peer-checked:border-ink peer-checked:bg-ink peer-checked:text-paper peer-focus-visible:outline-2 peer-focus-visible:outline-oak">{w[lang]}</span>
+                <span className={opt}>{w[lang]}</span>
               </label>
             ))}
           </div>
@@ -149,8 +184,8 @@ export default function InquiryForm({ lang, kind }: { lang: Lang; kind: "custom"
         </div>
         <div className="md:col-span-2">
           <p className={lab}>{t("refs")}</p>
-          <p className="mt-1 text-[13px] text-mute">{t("refsHint")}</p>
-          <label className="mt-4 inline-flex min-h-11 cursor-pointer items-center rounded-full border border-dashed border-ink/30 px-5 text-[14px] hover:border-ink focus-within:outline-2 focus-within:outline-oak">
+          <p className="mt-1 text-[15px] text-mute">{t("refsHint")}</p>
+          <label className="mt-4 inline-flex min-h-11 cursor-pointer items-center border border-dashed border-ink/40 px-5 text-[16px] hover:border-ink focus-within:outline-2 focus-within:outline-chalk">
             {t("choose")}
             <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { files.forEach((f) => URL.revokeObjectURL(f.url)); setFiles([...(e.target.files ?? [])].slice(0, 8).map((f) => ({ name: f.name, url: URL.createObjectURL(f) }))); }} />
           </label>
@@ -164,8 +199,8 @@ export default function InquiryForm({ lang, kind }: { lang: Lang; kind: "custom"
       </>}
 
       <div className="md:col-span-2 flex flex-col gap-4 sm:flex-row sm:items-center">
-        <button type="submit" className="btn inline-flex min-h-[58px] items-center justify-center gap-2.5 rounded-full bg-ink px-9 text-[15px] font-medium text-paper [--fill:var(--color-walnut)]"><WaIcon /> {t("send")}</button>
-        <p className="text-[13px] text-mute">{ar ? "نستخدم بياناتك للرد عليك فقط." : "We only use your details to reply to you."}</p>
+        <ActButton type="submit"><WaIcon /> {t("send")}</ActButton>
+        <p className="text-[15px] text-mute">{ar ? "نستخدم بياناتك للرد عليك فقط." : "We only use your details to reply to you."}</p>
       </div>
     </form>
   );
