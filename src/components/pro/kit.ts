@@ -1,0 +1,78 @@
+import type { L } from "@/lib/i18n";
+import type { Look } from "./materials.ts";
+import type { Unit } from "./units.ts";
+
+/* Every piece is built from boards by construction rules. Sizes are in mm; x runs to the right, y up, z to the front.
+   A piece stands on y = 0, centred on x and z. */
+export type V3 = [number, number, number];
+export type Side = "x-" | "x+" | "y-" | "y+" | "z-" | "z+";
+export type Role = "body" | "top" | "front" | "back" | "leg" | "inner" | "metal" | "glass" | "soft" | "accent";
+export type Part = {
+  key: string; name: L; role: Role;
+  shape: "box" | "cyl" | "flute" | "taper" | "bend" | "soft" | "ball" | "drape" | "leaf" | "figure"; axis?: 0 | 1 | 2; // axis: the direction a cylinder runs in
+  k?: number; // taper: size at the foot against the top. bend: how far the middle sits back, mm. soft: corner radius, mm. leaf: number of leaves
+  tilt?: V3; // degrees, about the part's own centre
+  swing?: { x: number; z: number; a: number }; slide?: V3; // how a door turns (about an upright line) or a drawer travels
+  decor?: boolean; // shown for the picture, never cut or priced
+  glow?: number; // light it gives when the lamps are on
+  pose?: string;
+  size: V3; pos: V3; grain: 0 | 1 | 2; band?: Side[]; note?: L;
+};
+export type Ware = { key: string; name: L; qty: number };
+export type Issue = { level: "stop" | "warn"; text: L };
+export type Build = { parts: Part[]; ware: Ware[]; issues: Issue[] };
+export type Looks = Partial<Record<Role, Look>>;
+
+export type Formula = { f: string; u: Unit };
+export type Value = number | boolean | string | Formula;
+export type Raw = Record<string, Value>;
+export type P = Record<string, number> & { [k: string]: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+export type Def = { key: string; label: L; part?: "more"; when?: (p: P) => boolean } & (
+  | { type: "len"; min: number; max: number; def: number }
+  | { type: "int"; min: number; max: number; def: number }
+  | { type: "bool"; def: boolean }
+  | { type: "pick"; def: string; of: [string, L][] }
+);
+
+export const roles: Record<Role, L> = {
+  body: { en: "Body", ar: "الهيكل" }, top: { en: "Top", ar: "السطح" }, front: { en: "Doors and drawers", ar: "الأبواب والأدراج" }, back: { en: "Back", ar: "الظهر" },
+  leg: { en: "Legs", ar: "الأرجل" }, inner: { en: "Drawer boxes", ar: "صناديق الأدراج" }, metal: { en: "Metal", ar: "المعدن" }, glass: { en: "Glass", ar: "الزجاج" },
+  soft: { en: "Upholstery", ar: "التنجيد" }, accent: { en: "Details", ar: "التفاصيل" },
+};
+const fallback: Partial<Record<Role, Role>> = { top: "body", front: "body", leg: "body" };
+const base: Record<Role, Look> = {
+  body: { m: "oak-block", f: "oil" }, top: { m: "oak-block", f: "oil" }, front: { m: "oak-block", f: "oil" }, back: { m: "ply", f: "raw" }, leg: { m: "oak-euro", f: "oil" },
+  inner: { m: "birch-ply", f: "matt" }, metal: { m: "brass", f: "raw" }, glass: { m: "mirror", f: "raw" },
+  soft: { m: "linen", f: "raw" }, accent: { m: "boucle", f: "raw" },
+};
+export const lookOf = (looks: Looks, r: Role): Look => looks[r] ?? (fallback[r] && looks[fallback[r]!]) ?? base[r];
+
+export const mm = (v: number) => `${Math.round(v)} mm`;
+export const mmAr = (v: number) => `${Math.round(v)} مم`;
+
+export class Kit implements Build {
+  parts: Part[] = []; ware: Ware[] = []; issues: Issue[] = [];
+  add(key: string, en: string, ar: string, role: Role, size: V3, pos: V3, grain: 0 | 1 | 2, band?: Side[], extra: Partial<Part> = {}) {
+    if (size.some((v) => !(v > 0.5))) {
+      if (!this.issues.some((i) => i.level === "stop")) this.stop(`There is no room left for “${en}”. Make the piece larger or reduce what is inside it.`, `لا توجد مساحة لـ«${ar}». كبّر القطعة أو قلّل مكوناتها.`);
+      return;
+    }
+    this.parts.push({ key, name: { en, ar }, role, shape: "box", size, pos, grain, band, ...extra });
+  }
+  need(key: string, en: string, ar: string, qty: number) {
+    if (qty <= 0) return;
+    const w = this.ware.find((x) => x.key === key);
+    if (w) w.qty += qty; else this.ware.push({ key, name: { en, ar }, qty });
+  }
+  stop(en: string, ar: string) { this.issues.push({ level: "stop", text: { en, ar } }); }
+  warn(en: string, ar: string) { if (!this.issues.some((i) => i.text.en === en)) this.issues.push({ level: "warn", text: { en, ar } }); }
+}
+
+export const len = (key: string, en: string, ar: string, min: number, max: number, def: number, x: Partial<Def> = {}): Def => ({ key, label: { en, ar }, type: "len", min, max, def, ...x } as Def);
+export const int = (key: string, en: string, ar: string, min: number, max: number, def: number, x: Partial<Def> = {}): Def => ({ key, label: { en, ar }, type: "int", min, max, def, ...x } as Def);
+export const yes = (key: string, en: string, ar: string, def: boolean, x: Partial<Def> = {}): Def => ({ key, label: { en, ar }, type: "bool", def, ...x } as Def);
+export const pick = (key: string, en: string, ar: string, def: string, of: [string, string, string][], x: Partial<Def> = {}): Def => ({ key, label: { en, ar }, type: "pick", def, of: of.map(([v, e, a]) => [v, { en: e, ar: a }]), ...x } as Def);
+export const more = { part: "more" } as const;
+
+export type Gen = { defs: Def[]; build: (p: P, looks: Looks) => Build };
+

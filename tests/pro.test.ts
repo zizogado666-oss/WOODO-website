@@ -43,9 +43,9 @@ test("every template, at its limits and in between, builds boards that stay insi
       assert.ok(parts.length > 0, id);
       assert.equal(new Set(parts.map((x) => x.key)).size, parts.length, `${id}: two boards share a key`);
       for (const x of parts) assert.ok(x.size.every((v) => v > 0 && Number.isFinite(v)) && x.pos.every(Number.isFinite), `${id}: ${x.key}`);
-      if (issues.some((i) => i.level === "stop") || t.gen === "bed") continue;
+      if (issues.some((i) => i.level === "stop") || t.gen === "bed" || t.prop) continue;
       for (const x of parts) {
-        if (x.role === "metal") continue; // handles stand proud of the doors
+        if (x.role === "metal" || x.decor) continue; // handles stand proud of the doors, cushions sit on top
         assert.ok(Math.abs(x.pos[0]) + x.size[0] / 2 <= p.w / 2 + 0.01, `${id}: ${x.key} is too wide`);
         if (t.gen !== "wallShelf") assert.ok(x.pos[1] + x.size[1] / 2 <= p.h + 0.01 && x.pos[1] - x.size[1] / 2 >= -0.01, `${id}: ${x.key} is too tall`);
         if (t.gen === "cabinet") assert.ok(Math.abs(x.pos[2]) + x.size[2] / 2 <= p.d / 2 + 0.01, `${id}: ${x.key} is too deep`);
@@ -57,8 +57,8 @@ test("every template, at its limits and in between, builds boards that stay insi
 
 test("boards of one piece never occupy the same space", () => {
   for (const t of templates) {
-    if (t.gen === "frame") continue; // the panel sits in a rebate, inside the frame
-    const parts = build(t, {}, t.looks).parts;
+    if (t.gen === "frame" || t.prop || ["chair", "lounge"].includes(t.gen)) continue; // the panel sits in a rebate, inside the frame; chair joints are tenoned into each other
+    const parts = build(t, {}, t.looks).parts.filter((x) => !x.decor);
     for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
       const a = parts[i], b = parts[j], over = [0, 1, 2].map((k) => (a.size[k] + b.size[k]) / 2 - Math.abs(a.pos[k] - b.pos[k]));
       assert.ok(over.some((v) => v <= 0.6), `${t.id}: ${a.key} runs into ${b.key} by ${over.map((v) => v.toFixed(1))}`);

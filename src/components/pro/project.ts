@@ -1,7 +1,7 @@
 import type { L } from "@/lib/i18n";
 import type { Spec } from "../studio/model.ts";
 import { bays } from "../studio/model.ts";
-import { build, defsOf, lookOf, resolve, template, type Build, type Issue, type Looks, type Part, type Raw, type Role, type Side, type V3, type Value } from "./furniture.ts";
+import { build, defsOf, lookOf, resolve, roles, template, type Build, type Issue, type Looks, type Part, type Raw, type Role, type Side, type V3, type Value } from "./furniture.ts";
 import { isFinish, isMaterial, type Look } from "./materials.ts";
 import { units, type Unit } from "./units.ts";
 
@@ -63,18 +63,21 @@ export function clashes(items: Item[]): [Item, Item][] {
   const seen = items.filter((i) => !i.hidden), boxes = seen.map(worldBox), out: [Item, Item][] = [];
   const inner = new Map<Item, Box[]>(), parts = (it: Item) => inner.get(it) ?? inner.set(it, make(it).parts.map((p) => placed(partBox(p), it))).get(it)!;
   for (let i = 0; i < seen.length; i++) for (let j = i + 1; j < seen.length; j++)
-    if (hits(boxes[i], boxes[j]) && parts(seen[i]).some((a) => parts(seen[j]).some((b) => hits(a, b)))) out.push([seen[i], seen[j]]);
+    if (!thin(seen[i]) && !thin(seen[j]) && hits(boxes[i], boxes[j]) && parts(seen[i]).some((a) => parts(seen[j]).some((b) => hits(a, b)))) out.push([seen[i], seen[j]]);
   return out;
 }
 
 /* ---------- Editing. Every function returns new items and leaves the old ones alone, which is what makes undo safe. ---------- */
 const named = (items: Item[], name: string) => { let n = name, i = 2; while (items.some((x) => x.name === n)) n = `${name} ${i++}`; return n; };
+/** True for things that only dress the scene. */
+export const isProp = (it: Item) => it.kind === "piece" && !!template(it.tpl)!.prop;
+const thin = (it: Item) => it.kind === "piece" && template(it.tpl)!.on === "flat"; // a rug may lie under anything
 /** The next free place on the floor, to the right of everything else. */
 const spot = (items: Item[], w: number) => (items.length ? Math.round(Math.max(...items.map((i) => worldBox(i).max[0])) + 300 + w / 2) : 0);
 
 export function newPiece(items: Item[], tpl: string, name: string, raw: Raw = {}, looks?: Looks): Piece {
   const t = template(tpl)!, it: Piece = { id: uid(), kind: "piece", tpl, name: named(items, name), pos: [0, 0, 0], rot: [0, 0, 0], raw, looks: looks ?? t.looks, own: {} };
-  const hung = resolve(t, raw).p.base === "wall" ? 1400 : t.id === "float" ? 1200 : 0;
+  const hung = resolve(t, raw).p.base === "wall" ? (sizeOf(it)[1] < 450 && sizeOf(it)[2] < 420 ? 300 : 1400) : (t.up ?? (t.on === "ceiling" ? 2750 - sizeOf(it)[1] : 0));
   return { ...it, pos: [spot(items, sizeOf(it)[0]), hung, 0] };
 }
 export function newBoard(items: Item[], shape: "box" | "cyl", name: string): Board {
@@ -188,7 +191,7 @@ function readItem(v: unknown): Item | null {
     if (typeof x === "number" || typeof x === "boolean" || typeof x === "string") raw[d.key] = x;
     else if (x && typeof x === "object" && typeof x.f === "string" && units.includes(x.u)) raw[d.key] = { f: x.f.slice(0, 200), u: x.u };
   }
-  for (const [k, x] of Object.entries((o.looks ?? {}) as object)) { const l = readLook(x); if (l && ["body", "top", "front", "back", "leg", "inner", "metal", "glass"].includes(k)) looks[k as Role] = l; }
+  for (const [k, x] of Object.entries((o.looks ?? {}) as object)) { const l = readLook(x); if (l && k in roles) looks[k as Role] = l; }
   for (const [k, x] of Object.entries((o.own ?? {}) as object).slice(0, 400)) if (x && typeof x === "object" && k !== "__proto__") own[k] = { look: readLook(x.look), hidden: x.hidden === true, grain: axisOf(x.grain) };
   return { ...common, kind: "piece", tpl: t.id, raw, looks, own };
 }

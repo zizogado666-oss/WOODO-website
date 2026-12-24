@@ -1,6 +1,6 @@
 import type { L } from "@/lib/i18n";
-import { finish, material, type Look } from "./materials.ts";
-import { add, make, turn, type Item, type Project } from "./project.ts";
+import { finish, material, takesFinish, type Look } from "./materials.ts";
+import { add, isProp, make, turn, type Item, type Project } from "./project.ts";
 import type { V3 } from "./furniture.ts";
 
 /* Everything a workshop needs, worked out from the model: cut list, sheet layouts, hardware, costs and flat drawings. */
@@ -15,12 +15,12 @@ export type Row = {
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 export function cutList(items: Item[]): Row[] {
-  const rows: Row[] = [], shown = items.filter((i) => !i.hidden), pieces = shown.filter((i) => i.kind === "piece"), loose = shown.filter((i) => i.kind === "board");
+  const rows: Row[] = [], shown = items.filter((i) => !i.hidden && !isProp(i)), pieces = shown.filter((i) => i.kind === "piece"), loose = shown.filter((i) => i.kind === "board");
   const letter = (n: number): string => (n >= 26 ? letter(Math.floor(n / 26) - 1) : "") + String.fromCharCode(65 + (n % 26));
   const group = (its: Item[], tag: string, piece: string) => {
     const own: Row[] = [];
     for (const it of its) for (const p of make(it).parts) {
-      if (p.hidden) continue;
+      if (p.hidden || p.decor) continue;
       const m = material(p.look.m), across = ([0, 1, 2] as const).filter((a) => a !== p.grain).sort((a, b) => p.size[b] - p.size[a]);
       const [l, w, t] = [p.size[p.grain], p.size[across[0]], p.size[across[1]]].map(r1);
       const banded = m.kind === "sheet" && p.look.f !== "paint" && p.shape !== "cyl" ? (p.band ?? []) : [];
@@ -30,7 +30,7 @@ export function cutList(items: Item[]): Row[] {
       const volume = p.shape === "cyl" ? l * w * t * (Math.PI / 4) : l * w * t;
       const same = own.find((r) => r.name.en === p.name.en && r.l === l && r.w === w && r.t === t && r.look.m === p.look.m && r.look.f === p.look.f && r.look.c === p.look.c && r.long === long && r.short === short && r.notes.length === notes.length);
       if (same) { same.qty++; same.keys.push(`${it.id}/${p.key}`); }
-      else own.push({ code: "", name: p.name, piece, qty: 1, l, w, t, look: p.look, long, short, notes, kg: (volume / 1e9) * m.density, bought: m.kind === "metal" || m.kind === "glass", keys: [`${it.id}/${p.key}`] });
+      else own.push({ code: "", name: p.name, piece, qty: 1, l, w, t, look: p.look, long, short, notes, kg: (volume / 1e9) * m.density, bought: !takesFinish(m), keys: [`${it.id}/${p.key}`] });
     }
     own.sort((a, b) => +a.bought - +b.bought || b.t - a.t || b.l * b.w - a.l * a.w);
     own.forEach((r, i) => { r.code = `${tag}${i + 1}`; });
@@ -42,7 +42,7 @@ export function cutList(items: Item[]): Row[] {
 }
 export function hardware(items: Item[]) {
   const all = new Map<string, { key: string; name: L; qty: number }>();
-  for (const it of items) if (!it.hidden) for (const w of make(it).ware) { const o = all.get(w.key); if (o) o.qty += w.qty; else all.set(w.key, { ...w }); }
+  for (const it of items) if (!it.hidden && !isProp(it)) for (const w of make(it).ware) { const o = all.get(w.key); if (o) o.qty += w.qty; else all.set(w.key, { ...w }); }
   return [...all.values()];
 }
 
@@ -118,6 +118,7 @@ export function costs(project: Pick<Project, "items" | "hours">, prices: Prices,
     line(`solid:${m}`, { en: `${material(m).label.en}, with ${prices.waste}% waste`, ar: `${material(m).label.ar}، مع هالك ${prices.waste}%` }, v * (1 + prices.waste / 100), PER.m3);
   for (const [m, v] of sum((r) => [r.look.m, (r.qty * (r.long * r.l + r.short * r.w)) / 1000])) line(`band:${m}`, { en: `Edge banding, ${material(m).label.en}`, ar: `شريط حافة، ${material(m).label.ar}` }, v, PER.m);
   for (const [m, v] of sum((r) => (material(r.look.m).kind === "glass" ? [r.look.m, (r.qty * r.l * r.w) / 1e6] : null))) line(`glass:${m}`, material(m).label, v, PER.m2);
+  for (const [m, v] of sum((r) => (["stone", "fabric"].includes(material(r.look.m).kind) ? [r.look.m, (r.qty * r.l * r.w) / 1e6] : null))) line(`${material(m).kind}:${m}`, material(m).label, v, PER.m2);
   for (const w of hardware(project.items)) line(`ware:${w.key}`, w.name, w.qty, PER.each);
   for (const [f, v] of sum((r) => (r.bought || r.look.f === "raw" ? null : [r.look.f, (r.qty * 2 * (r.l * r.w + r.l * r.t + r.w * r.t)) / 1e6]))) line(`finish:${f}`, { en: `Finishing: ${finish(f as Look["f"]).label.en}`, ar: `تشطيب: ${finish(f as Look["f"]).label.ar}` }, v, PER.m2);
   line("labour", { en: "Labour", ar: "المصنعية" }, project.hours, PER.hour);
