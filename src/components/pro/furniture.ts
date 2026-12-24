@@ -114,7 +114,7 @@ const cabinet: Gen = {
     int("rails", "Bays with a hanging rail", "أقسام بماسورة تعليق", 0, 8, 0, { when: (p) => p.h >= 1200 }),
     pick("handle", "Handles", "المقابض", "none", [["none", "Push to open", "فتح بالضغط"], ["knob", "Knob", "دائري"], ["bar", "Bar", "طولي"]], { when: (p) => p.doors + p.drawers > 0 }),
     yes("flute", "Fluted fronts", "واجهات مضلعة", false, { when: (p) => p.doors + p.drawers > 0 }),
-    pick("base", "Stands on", "القاعدة", "legs", [["legs", "Legs", "أرجل"], ["plinth", "Plinth", "وزرة"], ["floor", "Floor", "الأرض"], ["wall", "Hung on the wall", "معلقة"]]),
+    pick("base", "Stands on", "القاعدة", "legs", [["legs", "Legs", "أرجل"], ["plinth", "Plinth", "وزرة"], ["floor", "Floor", "الأرض"], ["wall", "Wall-hung", "معلقة"]]),
     len("bh", "Base height", "ارتفاع القاعدة", 40, 300, 150, { when: (p) => p.base === "legs" || p.base === "plinth" }),
     len("t", "Board thickness", "سُمك اللوح", 12, 50, 18, more), yes("over", "Top covers the sides", "السطح يغطي الجوانب", true, more),
     len("leg", "Leg thickness", "سُمك الرجل", 20, 100, 40, { ...more, when: (p) => p.base === "legs" }), yes("round", "Round legs", "أرجل دائرية", false, { ...more, when: (p) => p.base === "legs" }),
@@ -310,7 +310,7 @@ const bed: Gen = {
 const frame: Gen = {
   defs: [
     len("w", "Width", "العرض", 200, 2400, 800), len("h", "Height", "الارتفاع", 200, 2600, 1800), len("face", "Frame width", "عرض الإطار", 25, 250, 70), len("d", "Frame depth", "عمق الإطار", 15, 100, 35),
-    pick("fill", "Inside", "الداخل", "mirror", [["mirror", "Mirror or glass", "مرآة أو زجاج"], ["panel", "Wood panel", "لوح خشب"], ["none", "Empty", "فارغ"]]),
+    pick("fill", "Inside", "الداخل", "mirror", [["mirror", "Glass, mirror", "مرآة أو زجاج"], ["panel", "Wood panel", "لوح خشب"], ["none", "Empty", "فارغ"]]),
   ],
   build(p) {
     const k = new Kit(), { w, h, d, face } = p, iw = w - 2 * face, ih = h - 2 * face;

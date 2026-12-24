@@ -93,7 +93,7 @@ export const Check = ({ label, value, onChange, disabled }: { label: string; val
 );
 export function Choice<V extends string>({ label, value, of, onChange, disabled }: { label: string; value: V; of: [V, string][]; onChange: (v: V) => void; disabled?: boolean }) {
   const id = useId();
-  return <div className="grid grid-cols-[1fr_auto] items-center gap-x-3"><label htmlFor={id} className="leading-tight text-(--dim)">{label}</label><select id={id} className="pro-in !w-auto min-w-[116px]" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as V)}>{of.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>;
+  return <div className="grid grid-cols-[1fr_116px] items-center gap-x-3"><label htmlFor={id} className="leading-tight text-(--dim)">{label}</label><select id={id} className="pro-in" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as V)}>{of.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>;
 }
 export const Section = ({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) => (
   <section className="grid gap-2 border-b border-(--line) px-4 py-4"><div className="flex min-h-6 items-center justify-between"><h3 className="font-medium">{title}</h3>{aside}</div>{children}</section>
