@@ -1,0 +1,116 @@
+import { BackSide, BoxGeometry, BufferGeometry, CanvasTexture, DoubleSide, ExtrudeGeometry, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Path, PlaneGeometry, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector3, type Camera, type Material } from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import type { Look } from "./materials.ts";
+import { inside, isDoor, skyOf, wallsOf, type Opening, type Room, type Wall } from "./room.ts";
+import { stamp, surface } from "./wood.ts";
+
+/* The room itself: floor, walls with real openings, frames, doors, ceiling, and the sky outside.
+   A wall between the viewer and the room stops being drawn but still casts its shadow, so the light stays true. */
+const ghost = new MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: DoubleSide });
+const FRAME: Look = { m: "mdf", f: "paint", c: "#f1ede5" }, STEEL: Look = { m: "steel", f: "raw" };
+const bare = (g: BufferGeometry) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute("uv"); n.clearGroups(); return n; };
+
+export function createShell() {
+  const root = new Group(), dome = new Mesh(new SphereGeometry(42000, 32, 20), new MeshBasicMaterial({ side: BackSide, depthWrite: false, fog: false }));
+  dome.renderOrder = -10; dome.frustumCulled = false; dome.visible = false; root.add(dome);
+  type Bit = { mesh: Mesh; real: Material; wall: number }; // wall -1: floor, -2: ceiling
+  let bits: Bit[] = [], room: Room | null = null, walls: Wall[] = [], doors: { id: string; hinge: Group; a: number }[] = [], cards: Mesh[] = [], skyTex: CanvasTexture | null = null, ajar: string[] = [];
+
+  const clear = () => { for (const b of bits) b.mesh.geometry.dispose(); for (const c of cards) c.geometry.dispose(); bits = []; cards = []; doors = []; for (const c of [...root.children]) if (c !== dome) root.remove(c); };
+  const add = (g: BufferGeometry, look: Look, wall: number, to: Group, use: "" | "floor" = "", o = [0, 0, 0], axes = [0, 1, 2]) => {
+    const m = new Mesh(stamp(bare(g), axes, o, look), surface(look, use)); m.receiveShadow = true; m.castShadow = !["glass"].includes(look.m); m.userData = {}; to.add(m); bits.push({ mesh: m, real: m.material as Material, wall }); return m;
+  };
+  function sky(r: Room) {
+    const s = skyOf(r.light.preset), c = document.createElement("canvas"); c.width = 4; c.height = 256; const x = c.getContext("2d")!, g = x.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, s.top); g.addColorStop(0.47, s.low); g.addColorStop(0.505, s.low); g.addColorStop(0.53, "#8d8a80"); g.addColorStop(1, "#77736a"); x.fillStyle = g; x.fillRect(0, 0, 4, 256);
+    skyTex?.dispose(); skyTex = new CanvasTexture(c); skyTex.colorSpace = SRGBColorSpace;
+    const m = dome.material as MeshBasicMaterial; m.map = skyTex; m.color.setScalar(s.power > 2 ? 1.5 : s.power > 0.3 ? 1.15 : 0.7); m.needsUpdate = true;
+  }
+  function opening(r: Room, w: Wall, o: Opening, g: Group) {
+    // Everything here is measured from the wall's first corner: x along it, y up, z outwards.
+    const x0 = o.at - o.w / 2, mid = o.sill + o.h / 2, box = (sx: number, sy: number, sz: number, x: number, y: number, z: number, look: Look, to = g) => { const b = new RoundedBoxGeometry(sx, sy, sz, 1, Math.min(2, sx / 4, sy / 4, sz / 4)); if (to === g) b.translate(x, y, z); const m = add(b, look, w.i, to, "", [x * 3, y, z], sx > sy ? [1, 0, 2] : [0, 1, 2]); m.userData = { open: o.id }; if (to !== g) m.position.set(x, y, z); return m; };
+    const T = r.wall, glass = o.kind === "window" || o.kind === "balcony";
+    if (o.kind === "arch") return;
+    const f = glass ? 52 : 40, depth = glass ? 70 : T + 24, z = glass ? T * 0.55 : T / 2;
+    const look = glass ? (["industrial", "contemporary", "luxury", "deco"].includes(r.style) ? STEEL : FRAME) : FRAME;
+    box(f, o.h, depth, x0 + f / 2, mid, z, look); box(f, o.h, depth, x0 + o.w - f / 2, mid, z, look); box(o.w - 2 * f, f, depth, o.at, o.sill + o.h - f / 2, z, look);
+    if (glass) {
+      box(o.w - 2 * f, f, depth, o.at, o.sill + f / 2, z, look);
+      const n = Math.max(1, Math.round(o.w / 850)), one = (o.w - 2 * f) / n;
+      for (let i = 1; i < n; i++) box(46, o.h - 2 * f, 56, x0 + f + i * one, mid, z, look);
+      box(o.w - 2 * f, o.h - 2 * f, 6, o.at, mid, z, { m: "glass", f: "raw" });
+      if (o.kind === "window") box(o.w + 60, 26, T * 0.55 + 50, o.at, o.sill - 13, T * 0.275 - 25, FRAME);
+      const card = new Mesh(new PlaneGeometry(o.w + 40, o.h + 40), dome.material as Material); card.position.set(o.at, mid, T + 30); card.rotation.y = Math.PI; card.userData = { wall: w.i }; g.add(card); cards.push(card);
+      const uv = card.geometry.getAttribute("uv"); for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.49 + uv.getY(i) * 0.3);
+      return;
+    }
+    for (const side of [-12, T + 12]) { // architraves on both faces
+      box(70, o.h + 60, 16, x0 - 25, (o.h + 60) / 2, side, FRAME); box(70, o.h + 60, 16, x0 + o.w + 25, (o.h + 60) / 2, side, FRAME); box(o.w + 120, 70, 16, o.at, o.h + 25, side, FRAME);
+    }
+    const leaves = o.kind === "double" ? 2 : 1, wide = (o.w - 2 * f) / leaves - 3, high = o.h - f - 8, inward = o.swing === "in";
+    for (let i = 0; i < leaves; i++) {
+      const left = leaves === 2 ? i === 0 : o.hinge === "left", hinge = new Group(); hinge.position.set(left ? x0 + f + 1 : x0 + o.w - f - 1, 0, inward ? 22 : T - 22); g.add(hinge);
+      const s = left ? 1 : -1, c = (s * wide) / 2; box(wide, high, 40, c, high / 2 + 6, 0, FRAME, hinge);
+      for (const face of [-1, 1]) { // two raised panels and a lever on each face
+        for (const [y, h] of [[high * 0.27, high * 0.36], [high * 0.71, high * 0.4]]) { box(wide - 240, h, 8, c, y, face * 21, FRAME, hinge); }
+        box(26, 150, 8, s * (wide - 60), 1020, face * 24, { m: "brass", f: "raw" }, hinge); box(120, 18, 18, s * (wide - 105), 1050, face * 52, { m: "brass", f: "raw" }, hinge); box(18, 18, 40, s * (wide - 56), 1050, face * 38, { m: "brass", f: "raw" }, hinge);
+      }
+      doors.push({ id: o.id, hinge, a: MathUtils.degToRad(88) * (left ? 1 : -1) * (inward ? 1 : -1) });
+    }
+  }
+  function build(r: Room) {
+    clear(); room = r; walls = wallsOf(r); sky(r);
+    const plan = new Shape(); r.pts.forEach(([x, z], i) => (i ? plan.lineTo(x, -z) : plan.moveTo(x, -z)));
+    const base = new Group(); root.add(base);
+    const fl = new ExtrudeGeometry(plan, { depth: 60, bevelEnabled: false }); fl.rotateX(-Math.PI / 2); fl.translate(0, -60, 0);
+    const b = walls.reduce((n, w) => (w.len > n.len ? w : n), walls[0]), alongX = Math.abs(b.dir[0]) > 0.5; // boards run with the longest wall
+    add(fl, r.floor, -1, base, "floor", [500, 900, 0], alongX ? [2, 0, 1] : [0, 2, 1]).castShadow = false;
+    const cg = new ShapeGeometry(plan); cg.rotateX(-Math.PI / 2); const index = cg.index!; for (let i = 0; i < index.count; i += 3) { const t = index.getX(i); index.setX(i, index.getX(i + 1)); index.setX(i + 1, t); } cg.computeVertexNormals(); cg.translate(0, r.h, 0);
+    add(cg, r.ceiling, -2, base, "", [0, 0, 0], [0, 2, 1]);
+    const lid = new ShapeGeometry(plan); lid.rotateX(-Math.PI / 2); lid.scale(1.02, 1, 1.02); lid.translate(0, r.h + 40, 0); add(lid, r.ceiling, -2, base, "", [0, 0, 0], [0, 2, 1]);
+    for (const w of walls) {
+      const g = new Group(); g.applyMatrix4(new Matrix4().makeBasis(new Vector3(w.dir[0], 0, w.dir[1]), new Vector3(0, 1, 0), new Vector3(-w.in[0], 0, -w.in[1])).setPosition(w.a[0], 0, w.a[1])); g.matrixAutoUpdate = true; root.add(g);
+      // The turn at the far corner decides how far the outside of the wall must run on
+      const next = walls[(w.i + 1) % walls.length], convex = w.dir[0] * next.dir[1] - w.dir[1] * next.dir[0] > 0.02, far = w.len + (convex ? r.wall : 0), s = new Shape(), open = r.open.filter((o) => o.wall === w.i).sort((a, c) => a.at - c.at);
+      const prev = walls[(w.i - 1 + walls.length) % walls.length], back = prev.dir[0] * w.dir[1] - prev.dir[1] * w.dir[0] > 0.02 ? 2 - r.wall : 0, tall = r.h + 45; // the ends overlap, so no light slips through a corner
+      s.moveTo(back, 0);
+      for (const o of open) if (o.sill < 1) { s.lineTo(o.at - o.w / 2, 0); s.lineTo(o.at - o.w / 2, o.h); s.lineTo(o.at + o.w / 2, o.h); s.lineTo(o.at + o.w / 2, 0); }
+      s.lineTo(far, 0); s.lineTo(far, tall); s.lineTo(back, tall); s.closePath();
+      for (const o of open) if (o.sill >= 1) { const h = new Path(); h.moveTo(o.at - o.w / 2, o.sill); h.lineTo(o.at + o.w / 2, o.sill); h.lineTo(o.at + o.w / 2, o.sill + o.h); h.lineTo(o.at - o.w / 2, o.sill + o.h); h.closePath(); s.holes.push(h); }
+      const look = r.accent?.wall === w.i ? r.accent.look : r.walls, wood = !["plaster"].includes(look.m);
+      add(new ExtrudeGeometry(s, { depth: r.wall, bevelEnabled: false }), look, w.i, g, "", [w.i * 700, 0, 0], wood ? [0, 1, 2] : [0, 1, 2]).userData = { wall: w.i };
+      if (r.skirt !== "none") {
+        const h = r.skirt === "tall" ? 140 : 80; let from = 0;
+        for (const o of [...open.filter((x) => x.sill < 1), null]) { const to = o ? o.at - o.w / 2 - (isDoor(o) ? 60 : 0) : w.len; if (to - from > 30) { const k = new BoxGeometry(to - from, h, 15); k.translate((from + to) / 2, h / 2, -7.5); add(k, FRAME, w.i, g, "", [0, 0, 0], [1, 0, 2]); } if (o) from = o.at + o.w / 2 + (isDoor(o) ? 60 : 0); }
+      }
+      for (const o of open) opening(r, w, o, g);
+    }
+    swing(ajar); root.updateMatrixWorld(true);
+  }
+  function swing(ids: string[]) { ajar = ids; for (const d of doors) d.hinge.rotation.y = ids.includes(d.id) ? d.a : 0; root.updateMatrixWorld(true); }
+  let last = "";
+  return {
+    root,
+    /** Rebuilds only when something it draws has changed. */
+    set(r: Room | null) {
+      if (r === room) return; const was = room;
+      if (!r) { clear(); room = null; dome.visible = false; last = ""; return; }
+      if (was && (["pts", "h", "wall", "open", "floor", "walls", "accent", "ceiling", "skirt", "style"] as const).every((k) => was[k] === r[k])) { room = r; if (was.light.preset !== r.light.preset) sky(r); return; }
+      build(r); last = "";
+    },
+    swing,
+    /** Hides whatever stands between the camera and the room. Returns the walls that are out of the way, or null when nothing changed. */
+    face(cam: Camera, plan: boolean): number[] | null {
+      if (!room) return null;
+      const p = cam.position, within = inside(room.pts, [p.x, p.z]) && p.y < room.h && p.y > 0, away = within ? [] : walls.filter((w) => (p.x - w.a[0]) * w.in[0] + (p.z - w.a[1]) * w.in[1] < 0).map((w) => w.i), key = `${within}${away}${plan}`;
+      if (key === last) return null; last = key;
+      dome.visible = within;
+      for (const b of bits) b.mesh.material = (b.wall === -2 && !within) || away.includes(b.wall) ? ghost : b.real;
+      for (const c of cards) c.visible = !within && !away.includes(c.userData.wall);
+      return away;
+    },
+    /** Everything solid, for clicking on doors and windows. */
+    targets: () => bits.filter((b) => b.mesh.material !== ghost).map((b) => b.mesh),
+    dispose() { clear(); skyTex?.dispose(); dome.geometry.dispose(); (dome.material as Material).dispose(); },
+  };
+}

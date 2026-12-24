@@ -1,20 +1,27 @@
 import {
-  Box3, BufferGeometry, Color, DirectionalLight, Euler, Float32BufferAttribute, Group, HemisphereLight, LineBasicMaterial, LineSegments, MathUtils, Matrix4, Mesh,
+  Box3, BufferGeometry, Color, CubeCamera, DataUtils, DirectionalLight, Euler, Float32BufferAttribute, Group, HemisphereLight, HalfFloatType, LineBasicMaterial, LineSegments, MathUtils, Matrix4, Mesh,
   MeshStandardMaterial, MOUSE, NeutralToneMapping, Object3D, OrthographicCamera, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Quaternion, Raycaster, Scene, ShadowMaterial,
-  Spherical, Vector2, Vector3, WebGLRenderer,
+  Plane, PointLight, Spherical, SpotLight, Vector2, Vector3, WebGLCubeRenderTarget, WebGLRenderer, type WebGLRenderTarget,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import type { V3 } from "./furniture.ts";
-import { material } from "./materials.ts";
-import { make, resize, union, worldBox, type Box, type Item } from "./project.ts";
-import { geometry, surface } from "./wood.ts";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { template, type V3 } from "./furniture.ts";
+import { drop, faults, footOf, meet, nearestWall, riders } from "./fit.ts";
+import { createLens, drops } from "./lens.ts";
+import { material, takesFinish } from "./materials.ts";
+import { isProp, make, resize, union, worldBox, type Box, type Item } from "./project.ts";
+import { along, bounds as extent, inside, skyOf, sunTurn, wallsOf, type P2, type Room } from "./room.ts";
+import { createShell } from "./shell.ts";
+import { geometry, lampsAt, mirrorsShow, surface } from "./wood.ts";
 
 export type Tool = "select" | "move" | "rotate" | "size" | "measure";
 export type ViewName = "iso" | "front" | "back" | "left" | "right" | "top" | "bottom";
+export type Quality = "auto" | "performance" | "studio" | "cinematic";
 export type StageState = {
   items: Item[]; ids: string[]; part: string | null; tool: Tool; local: boolean; snap: boolean; step: number; ortho: boolean; fov: number; apart: number; alone: boolean; grid: boolean; dims: boolean;
+  room: Room | null; ajar: string[]; quality: Quality; walk: boolean; eye: number; /** Presentation: nothing but the picture. */ bare: boolean; /** Lens opening in mm; 0 keeps everything sharp. */ lens: number;
   ink: { line: string; grid: string; major: string; shadow: number };
 };
 export type Hooks = {
@@ -23,6 +30,14 @@ export type Hooks = {
   /** The end of a drag: everything that moved, turned or changed size. */
   commit(next: Item[]): void;
   say(mm: number): string;
+  /** A door, drawer or room door was asked to open or shut. */
+  open(id: string): void;
+  /** A door or window in a wall was clicked. */
+  opening(id: string): void;
+  twice(id: string): void;
+  /** Frames a second while moving, and how many exposures the still picture has. */
+  pace(p: { fps: number; mode: "performance" | "studio" | "cinematic"; done: boolean }): void;
+  bar: HTMLElement; spin: HTMLElement;
   cube: HTMLElement; dims: HTMLElement[]; tape: HTMLElement; dot: HTMLElement;
 };
 export type Stage = ReturnType<typeof createStage>;
@@ -33,7 +48,7 @@ const v3 = (a: V3) => new Vector3(...a);
 
 /** The drawing surface. It draws only when something changes, and throws when WebGL is not available. */
 export function createStage(host: HTMLElement, hooks: Hooks) {
-  const renderer = new WebGLRenderer({ antialias: true, alpha: true });
+  const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
   const ratio = Math.min(devicePixelRatio, 2), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   renderer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
@@ -42,20 +57,27 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   el.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline:none";
   host.appendChild(el);
 
-  const scene = new Scene(), root = new Group(), extras = new Group(), pivot = new Object3D();
+  const scene = new Scene(), over = new Scene(), root = new Group(), extras = new Group(), pivot = new Object3D();
   const persp = new PerspectiveCamera(30, 1, 20, 90000), flatCam = new OrthographicCamera(-1, 1, 1, -1, 1, 90000);
   let camera: PerspectiveCamera | OrthographicCamera = persp;
   const pm = new PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), 0.04); pm.dispose();
   scene.environment = env.texture; scene.environmentIntensity = 0.32;
   const sun = new DirectionalLight(0xfff4e6, 2.5), fill = new DirectionalLight(0xe6ecff, 0.45);
-  sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.radius = 4; sun.shadow.bias = -0.0003; sun.shadow.normalBias = 4;
+  sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.radius = 4; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.5;
   fill.position.set(4000, 2500, 3000);
   const floor = new Mesh(new PlaneGeometry(60000, 60000), new ShadowMaterial({ opacity: 0.3 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
-  scene.add(root, extras, pivot, sun, sun.target, fill, floor, new HemisphereLight(0xffffff, 0xcfc4b4, 0.5));
+  const hemi = new HemisphereLight(0xffffff, 0xcfc4b4, 0.5);
+  over.add(extras); scene.add(root, pivot, sun, sun.target, fill, floor, hemi);
+  // Inside a room the light comes through its windows, back off its surfaces, and from its lamps
+  const window_ = new SpotLight(0xffffff, 0, 0, 1.2, 0.4, 2), bounce = new SpotLight(0xffffff, 0, 0, 1.25, 1, 0), bulbs = Array.from({ length: 6 }, () => new PointLight(0xffdfc0, 0, 0, 2)), shell = createShell(), lens = createLens(renderer);
+  for (const l of [window_, bounce]) { l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -0.0008; l.shadow.normalBias = 1.5; l.shadow.radius = 5; l.shadow.camera.near = 40; l.shadow.camera.far = 24000; l.visible = false; scene.add(l, l.target); }
+  for (const b of bulbs) { b.visible = false; scene.add(b); }
+  scene.add(shell.root);
 
+  const under = new Group(); scene.add(under); // lines that furniture can hide
   const lineMat = (o: number, top = true) => new LineBasicMaterial({ transparent: true, opacity: o, depthTest: !top });
-  const lines = (m: LineBasicMaterial, order = 5) => { const l = new LineSegments(new BufferGeometry(), m); l.renderOrder = order; l.frustumCulled = false; extras.add(l); return l; };
+  const lines = (m: LineBasicMaterial, order = 5) => { const l = new LineSegments(new BufferGeometry(), m); l.renderOrder = order; l.frustumCulled = false; (m.depthTest ? under : extras).add(l); return l; };
   const draw = (l: LineSegments, pts: number[]) => { l.geometry.dispose(); l.geometry = new BufferGeometry().setAttribute("position", new Float32BufferAttribute(pts, 3)); };
   const gridMinor = lines(lineMat(0.35, false), 0), gridMajor = lines(lineMat(0.7, false), 0), outline = lines(lineMat(0.55, false)), chosen = lines(lineMat(1)), rule = lines(lineMat(1)), guide = lines(lineMat(1)), tapeLine = lines(lineMat(1));
   { // floor grid: 10 cm squares, stronger every metre
@@ -69,21 +91,43 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const gizmo = new TransformControls(persp, el), handles = gizmo.getHelper();
   gizmo.setSize(0.9); gizmo.setColors("#c4472f", "#4f8f3a", "#2f74c0", "#e0a33e"); extras.add(handles);
 
-  let st: StageState | null = null, raf = 0, left = 0, dead = false, fly: ((now: number) => boolean) | null = null;
-  const wake = (n = 2) => { left = Math.max(left, n); if (!raf && !dead) raf = requestAnimationFrame(loop); };
+  let st: StageState | null = null, raf = 0, left = 0, dead = false, stale = true, shots = 0, slow = 0, quick_ = 0, mode: "performance" | "studio" | "cinematic" = "studio", prevFrame = 0, away: number[] = [], room_: WebGLRenderTarget | null = null, glassy: WebGLRenderTarget | null = null, fly: ((now: number) => boolean) | null = null;
+const wake = (n = 2) => { left = Math.max(left, n); lens.reset(); if (!raf && !dead) raf = requestAnimationFrame(loop); };
+  const goal = () => (mode === "performance" ? 0 : mode === "studio" ? 40 : 200);
   function loop(now: number) {
     raf = 0;
     if (fly && !fly(now)) fly = null;
-    orbit.update();
-    paint();
-    if (fly) left = Math.max(left, 2);
-    if (--left > 0) wake(left);
+    if (left > 0 || fly) {
+      if (stride()) left = Math.max(left, 2);
+      if (!st?.walk) orbit.update();
+      pose(-1); paint(); pace(now);
+      if (fly) left = Math.max(left, 2);
+      if (--left > 0) { lens.reset(); raf = requestAnimationFrame(loop); return; }
+      prevFrame = 0;
+    }
+    // Everything is still: let the exposure build up
+    if (stale) { stale = false; capture(); }
+    const n = goal(); if (dead) return;
+    if (lens.count < n && !document.hidden) { expose(); if (lens.count >= 6 || lens.count >= n) develop(); raf = requestAnimationFrame(loop); }
+    if (n === 0 || lens.count === n) hooks.pace({ fps: 0, mode, done: true });
+  }
+  /** Chooses a lighter way of drawing when this device cannot keep up, and never flips back and forth. */
+  function pace(now: number) {
+    const d = prevFrame ? now - prevFrame : 0; prevFrame = now; if (!d || d > 1500) return;
+    if (st?.quality !== "auto") return;
+    if (d > 45) slow++; else { quick_++; slow = Math.max(0, slow - 0.5); }
+    if (slow > 14 && mode !== "performance") { slow = 0; mode = "performance"; tune(); hooks.pace({ fps: Math.round(1000 / d), mode, done: false }); }
+  }
+  function tune() {
+    const low = mode === "performance"; renderer.setPixelRatio(low ? Math.min(1, ratio) : ratio);
+    for (const [l, n] of [[sun, low ? 2048 : 4096], [window_, low ? 512 : 1024], [bounce, low ? 512 : 1024]] as const) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.set(n, n); l.shadow.map?.dispose(); l.shadow.map = null; }
+    size();
   }
   orbit.addEventListener("change", () => wake(3));
   gizmo.addEventListener("change", () => wake(2));
 
   /* ---------- Pieces ---------- */
-  type Node = { item: Item; group: Group; seed: number };
+  type Node = { item: Item; group: Group; seed: number; one: boolean };
   const nodes = new Map<string, Node>();
   let seeds = 1;
   const shape = (i: Item) => (i.kind === "piece" ? [i.tpl, i.raw, i.looks, i.own] : [i.shape, i.axis, i.size, i.look, i.grain, i.band]);
@@ -92,26 +136,37 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   function put(n: Node, it: Item, force = false) {
     if (force || !same(n.item, it) || !n.group.children.length) {
       empty(n.group);
-      make(it).parts.forEach((p, i) => {
-        const m = new Mesh(geometry(p, n.seed + i * 1.37), surface(p.look));
-        const clear = material(p.look.m).id === "glass";
-        m.castShadow = !clear; m.receiveShadow = true; m.userData = { id: it.id, part: p.key, at: v3(p.pos), size: p.size, gone: !!p.hidden };
+const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.some((p) => p.slide || p.swing);
+      const form = (p: (typeof parts)[number], i: number) => { const g = geometry(p, n.seed + i * 1.37); if (n.one) { if (p.tilt) g.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(...(p.tilt.map(MathUtils.degToRad) as V3)))); g.translate(...p.pos); } return g; };
+      const add = (g: BufferGeometry, p: (typeof parts)[number], at: V3, size: V3) => {
+        const m = new Mesh(g, surface(p.look, p.glow ? "glow" : "")), clear = material(p.look.m).kind === "glass" && material(p.look.m).id !== "mirror";
+        m.castShadow = !clear && !p.glow; m.receiveShadow = true; m.userData = { id: it.id, part: p.key, at: v3(at), size, gone: !!p.hidden, swing: p.swing, slide: p.slide, tilt: p.tilt, look: p.look, name: p.name.en };
         n.group.add(m);
-      });
+      };
+      // Bought things are one body to the hand, so their many small parts are drawn together
+      if (n.one) { const kinds = new Map<string, number[]>(); parts.forEach((p, i) => { if (p.hidden) return; const k = `${p.look.m}|${p.look.f}|${p.look.c ?? ""}|${!!p.glow}`; kinds.set(k, [...(kinds.get(k) ?? []), i]); }); const b = make(it).box, size = b.max.map((v, i) => v - b.min[i]) as V3; for (const l of kinds.values()) { const gs = l.map((i) => form(parts[i], i)); add(gs.length > 1 ? mergeGeometries(gs)! : gs[0], parts[l[0]], [0, 0, 0], size); if (gs.length > 1) gs.forEach((g) => g.dispose()); } }
+      else parts.forEach((p, i) => add(form(p, i), p, p.pos, p.size));
     }
     n.item = it;
     n.group.position.set(...it.pos); n.group.rotation.set(...(it.rot.map(MathUtils.degToRad) as V3));
   }
+  const person = (i: Item) => i.kind === "piece" && template(i.tpl)!.gen === "person";
+  /** True for pictures, curtains and the like on a wall that has been taken out of the way. */
+  const behind = (i: Item) => { if (!st?.room || !away.length || i.kind !== "piece") return false; const t = template(i.tpl)!; return (t.on === "wall" || t.gen === "curtain" || t.gen === "slatted" || t.gen === "panelling") && away.includes(nearestWall(st.room, [i.pos[0], i.pos[2]]).w.i); };
   /** Shows, hides and spreads boards according to the current state. */
   function arrange() {
     if (!st) return;
     for (const n of nodes.values()) {
       const picked = st.ids.includes(n.item.id), b = make(n.item).box, c = new Vector3((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
-      n.group.visible = !n.item.hidden && (!st.alone || !st.ids.length || picked);
+      n.group.visible = !n.item.hidden && (!st.alone || !st.ids.length || picked) && !behind(n.item) && !(st.bare && person(n.item));
       for (const m of n.group.children as Mesh[]) {
         const d = m.userData;
         m.visible = !d.gone && !(st.alone && picked && st.part && st.part !== d.part);
-        m.position.copy(d.at);
+        m.position.copy(d.at); m.rotation.set(0, 0, 0); if (d.tilt && !n.one) m.rotation.set(...((d.tilt as V3).map(MathUtils.degToRad) as V3));
+        if (st.ajar.includes(n.item.id)) { // doors on their hinges, drawers and sliding doors on their runners
+          if (d.slide) m.position.add(v3(d.slide));
+          else if (d.swing) { const { x, z, a } = d.swing, t = MathUtils.degToRad(a); m.position.set(x + (d.at.x - x) * Math.cos(t) + (d.at.z - z) * Math.sin(t), d.at.y, z - (d.at.x - x) * Math.sin(t) + (d.at.z - z) * Math.cos(t)); m.rotation.y += t; }
+        }
         if (st.apart > 0 && n.group.children.length > 1) { const o = (d.at as Vector3).clone().sub(c); m.position.add(o.set(o.x * 0.7, o.y * 0.55, o.z * 1.5).multiplyScalar(st.apart)); }
       }
     }
@@ -119,11 +174,73 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   }
   const visible = () => [...nodes.values()].filter((n) => n.group.visible);
   const bounds = () => { const b = new Box3(); for (const n of visible()) { const w = worldBox(n.item); b.expandByPoint(v3(w.min)); b.expandByPoint(v3(w.max)); } return b.isEmpty() ? new Box3(new Vector3(-600, 0, -400), new Vector3(600, 800, 400)) : b; };
+/* ---------- Light ---------- */
+  const warm = new Color(), sunDir = new Vector3(), glass: { at: Vector3; w: number; h: number; dir: Vector3; side: Vector3; share: number }[] = [], centre = new Vector3(); let area = 0, wide = 1000, sunAt = 0, meter = 1.2; const cast = new Color(1, 1, 1);
   function light() {
-    const b = bounds(), c = b.getCenter(new Vector3()), r = b.getSize(new Vector3()).length() / 2 + 500;
-    sun.position.set(c.x - r * 0.75, c.y + r * 1.25, c.z + r * 1.05); sun.target.position.copy(c);
-    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: r * 5 }); sun.shadow.camera.updateProjectionMatrix();
+    const r = st!.room; let b = bounds();
+    if (r) { const e = extent(r.pts); b = new Box3(new Vector3(e.x0, 0, e.z0), new Vector3(e.x1, r.h, e.z1)); }
+    b.getCenter(centre); wide = b.getSize(new Vector3()).length() / 2 + 500;
+    glass.length = 0; area = 0;
+    if (r) {
+      const s = skyOf(r.light.preset), up = MathUtils.degToRad(s.up), a = MathUtils.degToRad(sunTurn(r)), gain = 2 ** r.light.bright;
+      sunDir.set(Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up)); sunAt = 0.012;
+      warm.set(r.light.warmth >= 0 ? "#ffb866" : "#9cc4ff"); const tint = (c: string) => new Color(c).lerp(warm, Math.abs(r.light.warmth) * 0.45).multiply(cast);
+      sun.color.copy(tint(s.sun)); sun.intensity = s.power * 1.5 * gain; fill.intensity = 0; hemi.intensity = 0.16 * s.ambient * gain; hemi.color.copy(tint(s.fill));
+      for (const o of r.open) if (o.kind !== "door" && o.kind !== "double") { const w = wallsOf(r)[o.wall], p = along(w, o.at, -r.wall - 450); glass.push({ at: new Vector3(p[0], o.sill + o.h / 2, p[1]), w: o.w, h: o.h, dir: new Vector3(w.in[0], 0, w.in[1]), side: new Vector3(w.dir[0], 0, w.dir[1]), share: o.w * o.h }); area += o.w * o.h; }
+      const floorArea = Math.max(4e6, (b.max.x - b.min.x) * (b.max.z - b.min.z)), day = Math.min(1, s.power / 2 + (s.id === "cloudy" ? 1 : 0));
+      window_.color.copy(tint(s.power > 0.3 ? "#e9f0f7" : "#a9b9e0")); window_.intensity = glass.length ? area * 4.4 * Math.max(0.05, day) * gain : 0; bounce.color.copy(tint(s.fill)); bounce.intensity = 2.5 * s.ambient * gain * Math.min(1.25, 0.75 + area / floorArea);
+      window_.visible = glass.length > 0; bounce.visible = true; renderer.toneMappingExposure = meter * s.expose; scene.environmentIntensity = 0.55;
+      if (room_) scene.environment = room_.texture;
+    } else {
+      sunDir.set(-0.75, 1.25, 1.05).normalize(); sunAt = 0.1; sun.color.set(0xfff4e6); sun.intensity = 2.5; fill.intensity = 0.45; hemi.intensity = 0.5; hemi.color.set(0xffffff); window_.visible = bounce.visible = false; renderer.toneMappingExposure = 1; scene.environment = env.texture; scene.environmentIntensity = 0.32; mirrorsShow(null);
+    }
+    Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, near: 1, far: wide * 5 }); sun.shadow.camera.updateProjectionMatrix();
+    floor.visible = !r;
+    // Lamps
+    const on = !!r && r.light.lamps, all: { p: Vector3; k: number }[] = [];
+    if (on) for (const n of nodes.values()) if (!n.item.hidden) for (const p of make(n.item).parts) if (p.glow) { const low = n.item.kind === "piece" && template(n.item.tpl)!.on === "ceiling"; all.push({ p: v3(p.pos).add(new Vector3(0, low ? -p.size[1] / 2 - 60 : 0, 0)).applyMatrix4(n.group.matrixWorld), k: p.glow }); }
+    all.sort((x, y) => y.k - x.k); lampsAt(on ? 1.9 : 0);
+    bulbs.forEach((l, i) => { l.visible = on; if (all[i]) { l.position.copy(all[i].p); l.intensity = all[i].k * 190 * 2 ** r!.light.bright; } else l.intensity = 0; });
+    stale = true;
   }
+  /** Moves each light to one of the many places it shines from. Shot -1 is the middle, used while things move. */
+  function pose(i: number) {
+    const [a, b] = i < 0 ? [0.5, 0.5] : drops(i, 1), [c, d] = i < 0 ? [0.5, 0.5] : drops(i, 2), R = Math.sqrt(a) * sunAt * (i < 0 ? 0 : 1), t = b * Math.PI * 2, u = new Vector3(0, 1, 0).cross(sunDir).normalize(), w = sunDir.clone().cross(u);
+    const dir = sunDir.clone().addScaledVector(u, Math.cos(t) * R).addScaledVector(w, Math.sin(t) * R).normalize();
+    sun.position.copy(centre).addScaledVector(dir, wide * 2.2); sun.target.position.copy(centre);
+    const r = st?.room;
+    if (!r) { // the open sky over a single piece: one soft light, somewhere new each time
+      if (i >= 0) { const h = 0.25 + 0.75 * c, q = d * Math.PI * 2, k = Math.sqrt(1 - h * h); if (i % 2) { sun.position.copy(centre).add(new Vector3(Math.cos(q) * k, h, Math.sin(q) * k).multiplyScalar(wide * 2.2)); } sun.intensity = i % 2 ? 1.9 : 3.1; } else sun.intensity = 2.5;
+      return;
+    }
+    if (glass.length) {
+      let pick = i < 0 ? 0 : drops(i, 0)[0] * area, g = glass[0]; for (const x of glass) { g = x; if (pick < x.share) break; pick -= x.share; }
+      if (i < 0) g = glass.reduce((m, x) => (x.share > m.share ? x : m), glass[0]);
+      window_.position.copy(g.at).addScaledVector(g.side, (c - 0.5) * g.w * 1.5); window_.position.y += (d - 0.35) * g.h * 1.3; window_.position.addScaledVector(g.dir, -a * 500);
+      window_.target.position.copy(g.at).addScaledVector(g.dir, 2600); window_.target.position.y -= g.h * 0.35;
+    }
+    const e = extent(r.pts); let x = centre.x, z = centre.z; for (let k = 0; k < 6 && i >= 0; k++) { const [p, q] = drops(i * 6 + k, 3); const X = e.x0 + 200 + p * (e.x1 - e.x0 - 400), Z = e.z0 + 200 + q * (e.z1 - e.z0 - 400); if (inside(r.pts, [X, Z])) { x = X; z = Z; break; } }
+    bounce.position.set(x, r.h - 50, z); bounce.target.position.set(x + (centre.x - x) * 0.4, 0, z + (centre.z - z) * 0.4 + 1);
+  }
+  /** Photographs the room from its middle, so that surfaces reflect and are lit by what is really around them. */
+  function capture() {
+    if (!st?.room) return;
+    const rt = new WebGLCubeRenderTarget(128, { type: HalfFloatType }), cube = new CubeCamera(60, 60000, rt), was = scene.environment;
+    cube.position.set(centre.x, Math.min(1500, st.room.h * 0.55), centre.z); if (!inside(st.room.pts, [centre.x, centre.z])) { const w = wallsOf(st.room)[0], p = along(w, w.len / 2, 900); cube.position.set(p[0], 1500, p[1]); }
+    under.visible = false; shell.face({ position: cube.position } as never, false); pose(-1); scene.environment = was ?? env.texture; root.visible = false; cube.update(renderer, scene); root.visible = true; expose_for(rt); // furniture is left out, or whatever stands near the middle would tint everything
+    const gen_ = new PMREMGenerator(renderer), next = gen_.fromCubemap(rt.texture); gen_.dispose(); rt.dispose(); const old = room_; room_ = next as WebGLRenderTarget; scene.environment = room_.texture; old?.dispose();
+    if (visible().some((n) => (n.group.children as Mesh[]).some((m) => m.userData.look.m === "mirror"))) { const big = new WebGLCubeRenderTarget(512, { type: HalfFloatType }), eye = new CubeCamera(60, 60000, big); eye.position.copy(cube.position); eye.update(renderer, scene); const g = new PMREMGenerator(renderer), t = g.fromCubemap(big.texture) as WebGLRenderTarget; g.dispose(); big.dispose(); mirrorsShow(t.texture); glassy?.dispose(); glassy = t; }
+    under.visible = true; shell.face(camera, false); lens.reset();
+  }
+  /** Sets exposure and white balance as a camera would, from the average of what is around. */
+  function expose_for(rt: WebGLCubeRenderTarget) {
+    const px = new Uint16Array(128 * 128 * 4), sum = [0, 0, 0]; let n = 0;
+    for (let f = 0; f < 6; f++) { renderer.readRenderTargetPixels(rt, 0, 0, 128, 128, px, f); for (let i = 0; i < px.length; i += 28) { const c = [0, 1, 2].map((k) => Math.min(3, DataUtils.fromHalfFloat(px[i + k]))); if (c.every(Number.isFinite)) { sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]; n++; } } }
+    const [r, g, b] = sum.map((v) => Math.max(1e-3, v / Math.max(1, n))), y = r * 0.3 + g * 0.6 + b * 0.1, next = Math.min(3.2, Math.max(0.75, (0.5 / y) ** 0.75)); meter = next; renderer.toneMappingExposure = meter * skyOf(st!.room!.light.preset).expose;
+    const old = cast.clone(), pull = 0.55; cast.setRGB(Math.min(1.25, Math.max(0.75, cast.r * (y / r) ** pull)), 1, Math.min(1.5, Math.max(0.75, cast.b * (g / b) ** pull)));
+    for (const l of [sun, window_, bounce, hemi]) l.color.multiply(new Color(cast.r / old.r, 1, cast.b / old.b));
+  }
+  const facing = () => { const now = shell.face(camera, false); if (now) { away = now; arrange(); } };
 
   /* ---------- Outlines and measurements ---------- */
   const boxLines = (m: Matrix4, size: V3, at: Vector3, out: number[]) => {
@@ -131,14 +248,16 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
     for (const i of EDGES) out.push(c[i].x, c[i].y, c[i].z);
   };
   const labels = hooks.dims.map(() => new Vector3());
-  let ruled = false;
+  let ruled = false, held = false, spins = false; const barAt = new Vector3(), spinAt = new Vector3();
   function mark() {
     if (!st) return;
     const all: number[] = [], one: number[] = [], sel = visible().filter((n) => st!.ids.includes(n.item.id));
-    for (const n of sel) for (const m of n.group.children as Mesh[]) if (m.visible) boxLines(n.group.matrixWorld, m.userData.size, m.position, sel.length === 1 && st.part === m.userData.part ? one : all);
+    for (const n of sel) for (const m of n.group.children as Mesh[]) if (m.visible) if (n.one) { const b = make(n.item).box; boxLines(n.group.matrixWorld, m.userData.size, v3(b.min).add(v3(b.max)).multiplyScalar(0.5), all); break; } else boxLines(m.matrixWorld, m.userData.size, new Vector3(), sel.length === 1 && st.part === m.userData.part ? one : all);
+    if (st.bare || st.walk) all.length = one.length = 0;
     draw(outline, all); draw(chosen, one);
+    held = sel.length > 0 && !st.bare && !st.walk; if (held) { const b = union(sel.map((n) => worldBox(n.item))); barAt.set((b.min[0] + b.max[0]) / 2, b.max[1], (b.min[2] + b.max[2]) / 2); const f = sel.length === 1 ? make(sel[0].item).box : null; if (f) spinAt.set((f.min[0] + f.max[0]) / 2, f.min[1], f.max[2] + 260).applyMatrix4(sel[0].group.matrixWorld); spins = !!f && !!st.room && !sel[0].item.locked && !(sel[0].item.kind === "piece" && ["wall", "ceiling"].includes(template(sel[0].item.tpl)!.on ?? "")); } else spins = false;
     const pts: number[] = [];
-    ruled = st.dims && sel.length > 0 && !(st.apart > 0);
+    ruled = st.dims && !st.bare && !st.walk && sel.length > 0 && !(st.apart > 0);
     if (ruled) {
       const lone = sel.length === 1 ? sel[0] : null, m = new Matrix4();
       let b: Box;
@@ -160,13 +279,24 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
     e.style.visibility = on && v.z < 1 ? "visible" : "hidden";
     e.style.transform = `translate(${((v.x + 1) / 2) * W}px, ${((1 - v.y) / 2) * H}px) translate(-50%, -50%)`;
   };
-  function paint() {
-    renderer.render(scene, camera);
+function paint() {
+    facing(); renderer.render(scene, camera); overlay();
+  }
+  function overlay() {
+    if (!st?.bare) { renderer.autoClear = false; renderer.render(over, camera); renderer.autoClear = true; }
     hooks.dims.forEach((d, i) => place(d, labels[i], ruled));
-    place(hooks.tape, tapeAt, ends.length === 2); place(hooks.dot, dotAt, dotOn);
+    place(hooks.tape, tapeAt, ends.length === 2); place(hooks.dot, dotAt, dotOn); place(hooks.spin, spinAt, spins && !dragging());
+    { const v = barAt.clone().project(camera), W = host.clientWidth, H = host.clientHeight, bw = hooks.bar.offsetWidth / 2 + 8, y = ((1 - v.y) / 2) * H - 34; hooks.bar.style.visibility = held && v.z < 1 && !dragging() ? "visible" : "hidden"; hooks.bar.style.transform = `translate(${Math.max(bw, Math.min(W - bw, ((v.x + 1) / 2) * W))}px, ${Math.max(62, Math.min(H - 90, y))}px) translate(-50%, -100%)`; }
     const e = camera.matrixWorldInverse.elements;
     hooks.cube.style.transform = `matrix3d(${[e[0], -e[1], e[2], 0, -e[4], e[5], -e[6], 0, e[8], -e[9], e[10], 0, 0, 0, 0, 1].map((n) => +n.toFixed(5)).join(",")})`;
   }
+  /** One exposure, with the camera moved across an open lens when the picture should have depth. */
+  function expose() {
+    const i = lens.count, at = camera.position.clone(), q = camera.quaternion.clone(); pose(i);
+    if (st!.lens > 0 && camera === persp) { const [a, b] = drops(i, 0), r = Math.sqrt(a) * st!.lens, t = b * Math.PI * 2; camera.translateX(Math.cos(t) * r); camera.translateY(Math.sin(t) * r); camera.lookAt(orbit.target); camera.updateMatrixWorld(); }
+    lens.add(scene, camera); camera.position.copy(at); camera.quaternion.copy(q); camera.updateMatrixWorld();
+  }
+  function develop() { lens.show(st?.bare ? 0.35 : 0); overlay(); }
 
   /* ---------- Camera ---------- */
   const half = () => Math.tan(MathUtils.degToRad(persp.fov / 2));
@@ -187,7 +317,17 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
     const far = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const p = new Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(c); return p.dot(dir) + Math.max(Math.abs(p.dot(up)) / tall, Math.abs(p.dot(side)) / broad); });
     return Math.max(...far) * 1.32; // leaves space for the measurements around it
   }
+  const frame = () => { const r = st?.room; if (!r) return bounds(); const e = extent(r.pts); return new Box3(new Vector3(e.x0, 0, e.z0), new Vector3(e.x1, r.h * 0.8, e.z1)); };
+  /** Stands somewhere and looks at something. */
+  function look(at: V3, to: V3, fov = persp.fov, ms = 900) {
+    if (camera !== persp) { camera = persp; orbit.object = persp; gizmo.camera = persp; }
+    const p0 = persp.position.clone(), t0 = orbit.target.clone(), f0 = persp.fov, p1 = v3(at), t1 = v3(to), t = performance.now();
+    const set = (k: number) => { persp.position.lerpVectors(p0, p1, k); orbit.target.lerpVectors(t0, t1, k); persp.fov = f0 + (fov - f0) * k; persp.updateProjectionMatrix(); persp.lookAt(orbit.target); };
+    if (calm || ms <= 0) { fly = null; set(1); return wake(3); }
+    fly = (now) => { const k = Math.min(1, Math.max(0, (now - t) / ms)); set(k * k * (3 - 2 * k)); return k < 1; }; wake(3);
+  }
   function go(to: { view?: ViewName; box?: Box3 }, quick = calm) {
+    if (camera === persp && persp.fov !== st?.fov) { persp.fov = st?.fov ?? 30; persp.updateProjectionMatrix(); }
     const s0 = new Spherical().setFromVector3(heading()), t0 = orbit.target.clone(), d0 = reach();
     const [phi, theta] = to.view ? VIEWS[to.view] : [s0.phi, s0.theta], t1 = to.box ? to.box.getCenter(new Vector3()) : t0;
     let turn = theta - s0.theta; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -299,19 +439,89 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
     } else draw(tapeLine, []);
     wake();
   }
-  const onDown = (e: PointerEvent) => { if (e.isPrimary && e.button === 0) down = { x: e.clientX, y: e.clientY, onGizmo: !!gizmo.axis && !!gizmo.object }; };
+  /* Moving furniture about a room by hand: it follows the pointer over the floor and settles against walls and neighbours. */
+  let slide: { it: Item; off: Vector3; plane: Plane; others: Item[]; with_: Item[]; next: Item[]; live: boolean } | null = null;
+  const dragging = () => !!slide?.live, bad = new Color("#c4472f");
+  const over_ = (e: PointerEvent, plane: Plane) => { const r = el.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2); ray.setFromCamera(mouse, camera); return ray.ray.intersectPlane(plane, new Vector3()); };
+  function grab(e: PointerEvent) {
+    if (!st?.room || st.walk || st.bare || st.apart > 0 || st.tool === "measure" || st.tool === "size" || st.tool === "rotate") return;
+    const h = hit(e), it = h && st.items.find((i) => i.id === h.object.userData.id); if (!h || !it || it.locked) return;
+    if (e.pointerType === "touch" && !st.ids.includes(it.id)) return; // one finger looks round, unless it lands on what is chosen
+    const wall = it.kind === "piece" && template(it.tpl)!.on === "wall", plane = wall ? new Plane().setFromNormalAndCoplanarPoint(new Vector3(0, 0, 1).applyEuler(new Euler(0, MathUtils.degToRad(it.rot[1]), 0)), h.point) : new Plane(new Vector3(0, 1, 0), -h.point.y);
+    const moved = st.ids.includes(it.id) ? st.items.filter((i) => st!.ids.includes(i.id) && i.id !== it.id && !i.locked) : [], with_ = [...new Set([it, ...moved].flatMap((i) => riders(i, st!.items)).concat(moved))].filter((i) => i.id !== it.id);
+    slide = { it, off: v3(it.pos).sub(h.point), plane, others: st.items.filter((i) => i.id !== it.id && !with_.includes(i)), with_, next: st.items, live: false }; orbit.enabled = false;
+  }
+  function pull(e: PointerEvent) {
+    const s = slide!, p = over_(e, s.plane); if (!p || !st?.room) return; p.add(s.off);
+    const b = extent(st.room.pts), at: P2 = [Math.min(b.x1 + 400, Math.max(b.x0 - 400, p.x)), Math.min(b.z1 + 400, Math.max(b.z0 - 400, p.z))]; let next = drop(s.it, at, s.others, st.room, st.snap && !e.altKey);
+    if (s.it.kind === "piece" && template(s.it.tpl)!.on === "wall") next = { ...next, pos: [next.pos[0], Math.max(0, Math.min(st.room.h - 50, Math.round((s.plane.normal.y ? s.it.pos[1] : p.y) / 10) * 10)), next.pos[2]] };
+    const turned = MathUtils.degToRad(next.rot[1] - s.it.rot[1]), q = new Quaternion().setFromEuler(new Euler(0, turned, 0)), rest = s.with_.map((i): Item => { const d = v3(i.pos).sub(v3(s.it.pos)).applyQuaternion(q); return { ...i, pos: [next.pos[0] + d.x, i.pos[1] + next.pos[1] - s.it.pos[1], next.pos[2] + d.z].map((v) => Math.round(v * 10) / 10) as V3, rot: [i.rot[0], i.rot[1] + next.rot[1] - s.it.rot[1], i.rot[2]] }; });
+    s.next = [next, ...rest]; s.live = true; for (const i of s.next) put(nodes.get(i.id)!, i);
+    const wrong = faults(next, s.others, st.room).some((f) => f.kind !== "front" && f.kind !== "window"); (outline.material as LineBasicMaterial).color = wrong ? bad : new Color(st.ink.line);
+    if (!st.ids.includes(s.it.id)) hooks.pick({ id: s.it.id, part: "" }, false);
+    arrange(); mark(); wake();
+  }
+  function let_go() { const s = slide; slide = null; orbit.enabled = true; if (!s?.live) return false; (outline.material as LineBasicMaterial).color = new Color(st!.ink.line); hooks.commit(s.next); return true; }
+  // The round handle in front of a piece turns it; a tap turns it a quarter
+  const onSpin = (e: PointerEvent) => {
+    const it = st?.items.find((i) => i.id === st!.ids[0]); if (!it || it.locked || !e.isPrimary) return; e.preventDefault(); e.stopPropagation(); hooks.spin.setPointerCapture(e.pointerId);
+    const plane = new Plane(new Vector3(0, 1, 0), -it.pos[1]), f = make(it).box, c = new Vector3((f.min[0] + f.max[0]) / 2, 0, (f.min[2] + f.max[2]) / 2), mid = c.clone().applyMatrix4(nodes.get(it.id)!.group.matrixWorld), load = riders(it, st!.items), x0 = e.clientX, y0 = e.clientY; let next: Item[] = [], far = false;
+    const to = (deg: number) => { const a = MathUtils.degToRad(deg), p = c.clone().applyEuler(new Euler(0, a, 0)), q = new Euler(0, MathUtils.degToRad(deg - it.rot[1]), 0), me: Item = { ...it, rot: [it.rot[0], deg, it.rot[2]], pos: [Math.round(mid.x - p.x), it.pos[1], Math.round(mid.z - p.z)] }; next = [me, ...load.map((i): Item => { const d = v3(i.pos).sub(mid).applyEuler(q); return { ...i, pos: [mid.x + d.x, i.pos[1], mid.z + d.z], rot: [i.rot[0], i.rot[1] + deg - it.rot[1], i.rot[2]] }; })]; };
+    const move = (m: PointerEvent) => { if (!far && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return; far = true; const p = over_(m, plane); if (!p) return; let deg = MathUtils.radToDeg(Math.atan2(p.x - mid.x, p.z - mid.z)); const step = st!.snap && !m.altKey ? 15 : 1; deg = Math.round(deg / step) * step; to(deg); for (const i of next) put(nodes.get(i.id)!, i); arrange(); mark(); wake(); };
+    const up = () => { hooks.spin.removeEventListener("pointermove", move); hooks.spin.removeEventListener("pointerup", up); hooks.spin.removeEventListener("pointercancel", up); if (!far) to((it.rot[1] + 90) % 360); hooks.commit(next); };
+    hooks.spin.addEventListener("pointermove", move); hooks.spin.addEventListener("pointerup", up); hooks.spin.addEventListener("pointercancel", up);
+  };
+  hooks.spin.addEventListener("pointerdown", onSpin);
+
+  /* Walking through the room at eye level */
+  const keys = new Set<string>(); let yaw = 0, pitch = 0, look_: { x: number; y: number } | null = null, pad: [number, number] = [0, 0], lastStep = 0, home: { p: Vector3; t: Vector3; fov: number } | null = null;
+  const solid = (x: number, z: number) => { const r = st!.room; if (r && !inside(r.pts, [x, z])) return true; if (r) for (const w of wallsOf(r)) { const d = (x - w.a[0]) * w.in[0] + (z - w.a[1]) * w.in[1], t = (x - w.a[0]) * w.dir[0] + (z - w.a[1]) * w.dir[1]; if (d > -1 && d < 220 && t > -220 && t < w.len + 220) return true; } const me: P2[] = [[x - 190, z - 190], [x + 190, z - 190], [x + 190, z + 190], [x - 190, z + 190]]; return st!.items.some((i) => { if (i.hidden || person(i)) return false; const f = footOf(i); return f.hi > 120 && f.lo < st!.eye && meet(f.pts, me); }); };
+  /** Takes one stride; true while walking, so that drawing goes on. */
+  function stride(): boolean {
+    if (!st?.walk) return false;
+    persp.quaternion.setFromEuler(new Euler(pitch, yaw, 0, "YXZ")); persp.position.y = st.eye - 100; persp.updateMatrixWorld();
+    orbit.target.copy(persp.position).add(new Vector3(0, 0, -1200).applyQuaternion(persp.quaternion));
+    const has = (...k: string[]) => k.some((x) => keys.has(x)), f = (has("w", "arrowup") ? 1 : 0) - (has("s", "arrowdown") ? 1 : 0) + pad[1], s = (has("d", "arrowright") ? 1 : 0) - (has("a", "arrowleft") ? 1 : 0) + pad[0], now = performance.now(), dt = Math.min(0.1, (now - (lastStep || now)) / 1000); lastStep = now;
+    if (!f && !s) { lastStep = 0; return false; }
+    const v = 1500 * dt, dx = (-Math.sin(yaw) * f + Math.cos(yaw) * s) * v, dz = (-Math.cos(yaw) * f - Math.sin(yaw) * s) * v, p = persp.position, stuck = solid(p.x, p.z);
+    if (stuck || !solid(p.x + dx, p.z)) p.x += dx; if (stuck || !solid(p.x, p.z + dz)) p.z += dz; // slides along what it meets
+    if (st.room && !inside(st.room.pts, [p.x, p.z])) { p.x -= dx; p.z -= dz; }
+    return true;
+  }
+  const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "");
+  const onKey = (e: KeyboardEvent) => { if (!st?.walk || typing()) return; const k = e.key.toLowerCase(); if (!["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) return; if (e.type === "keydown") { keys.add(k); e.preventDefault(); e.stopPropagation(); } else keys.delete(k); wake(3); };
+  addEventListener("keydown", onKey, true); addEventListener("keyup", onKey, true);
+  function enter() {
+    home = { p: persp.position.clone(), t: orbit.target.clone(), fov: persp.fov }; if (camera !== persp) { camera = persp; orbit.object = persp; gizmo.camera = persp; } fly = null; keys.clear(); pad = [0, 0];
+    const r = st!.room, b = frame(), door = r?.open.find((o) => o.kind !== "window" && o.kind !== "balcony"); let p = new Vector3(centre.x, 0, b.max.z - 500);
+    if (r) { const w = wallsOf(r)[door?.wall ?? 0], q = along(w, door?.at ?? w.len / 2, 420); p = new Vector3(q[0], 0, q[1]); for (let i = 0; i < 40 && solid(p.x, p.z); i++) p.lerp(centre.clone().setY(0), 0.08); } else p = new Vector3(centre.x, 0, b.max.z + 2200);
+    persp.position.copy(p).setY(st!.eye - 100); yaw = Math.atan2(-(centre.x - p.x), -(centre.z - p.z)); pitch = -0.08; persp.fov = 62; persp.updateProjectionMatrix(); orbit.enabled = false; wake(3);
+  }
+  function leave() { orbit.enabled = true; if (home) { persp.position.copy(home.p); orbit.target.copy(home.t); persp.fov = home.fov; persp.updateProjectionMatrix(); persp.lookAt(orbit.target); home = null; } wake(3); }
+
+  const onDown = (e: PointerEvent) => {
+    if (!e.isPrimary || e.button !== 0) { if (slide && !slide.live) { slide = null; orbit.enabled = true; } return; }
+    down = { x: e.clientX, y: e.clientY, onGizmo: !!gizmo.axis && !!gizmo.object };
+    if (st?.walk) { look_ = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); return; }
+    if (!down.onGizmo) grab(e);
+  };
+  const onDouble = (e: MouseEvent) => { if (st?.walk || st?.bare) return; const h = hit(e as PointerEvent); if (h) hooks.twice(h.object.userData.id); };
   const onUp = (e: PointerEvent) => {
-    const d = down; down = null;
+    const d = down; down = null; look_ = null; if (let_go()) return;
     if (!d || !st || d.onGizmo || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;
     const h = hit(e);
     if (st.tool === "measure") { if (!h) return; if (ends.length === 2) ends.length = 0; ends.push(snapPoint(h, e)); return tape(); }
+    if (st.walk || st.bare) { if (h && (h.object.userData.swing || h.object.userData.slide)) return hooks.open(h.object.userData.id); const w = ray.intersectObjects(shell.targets(), false)[0]; if (w?.object.userData.open) hooks.open(w.object.userData.open); return; }
+    if (st.room) { const w = ray.intersectObjects(shell.targets(), false)[0]; if (w?.object.userData.open && (!h || w.distance < h.distance)) return hooks.opening(w.object.userData.open); }
     hooks.pick(h ? { id: h.object.userData.id, part: h.object.userData.part } : null, e.shiftKey || e.ctrlKey || e.metaKey);
   };
   const onHover = (e: PointerEvent) => {
+    if (look_ && st?.walk) { yaw += (e.clientX - look_.x) * 0.0042; pitch = Math.max(-1.3, Math.min(1.3, pitch + (e.clientY - look_.y) * 0.0036)); look_ = { x: e.clientX, y: e.clientY }; return wake(3); }
+    if (slide && down && (slide.live || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5)) return pull(e);
     if (st?.tool !== "measure" || e.buttons) return;
     const h = hit(e); dotOn = !!h; if (h) dotAt.copy(snapPoint(h, e)); wake(1);
   };
-  el.addEventListener("pointerdown", onDown); el.addEventListener("pointerup", onUp); el.addEventListener("pointermove", onHover);
+  el.addEventListener("pointerdown", onDown); el.addEventListener("pointerup", onUp); el.addEventListener("pointermove", onHover); el.addEventListener("pointercancel", onUp); el.addEventListener("dblclick", onDouble);
 
   function size() {
     const W = host.clientWidth, H = host.clientHeight;
@@ -326,14 +536,15 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   let first = true;
 
   /** Draws once at another size, without grid, measurements or handles. */
-  function shot(W: number, H: number, bg: string, type = "image/png", quality?: number): string {
+  function shot(W: number, H: number, bg: string, type = "image/png", quality?: number, n = 24): string {
     const max = renderer.capabilities.maxTextureSize, k = Math.min(1, max / W, max / H), w = Math.round(W * k), h = Math.round(H * k), a0 = persp.aspect, d = reach(), dir = heading(), old = camera;
-    extras.visible = false; scene.background = new Color(bg);
+    under.visible = false; for (const x of nodes.values()) if (person(x.item)) x.group.visible = false; if (stale) { stale = false; capture(); under.visible = false; } 
     renderer.setPixelRatio(1); renderer.setSize(w, h, false); persp.aspect = w / h; persp.updateProjectionMatrix();
     if (old === flatCam) { const t = d * half(); Object.assign(flatCam, { top: t, bottom: -t, left: (-t * w) / h, right: (t * w) / h, zoom: 1 }); flatCam.updateProjectionMatrix(); }
-    renderer.render(scene, camera);
-    const url = el.toDataURL(type, quality);
-    extras.visible = true; scene.background = null; renderer.setPixelRatio(ratio); persp.aspect = a0; persp.updateProjectionMatrix();
+    facing(); lens.reset(); for (let i = 0; i < Math.max(1, n); i++) expose(); lens.show();
+    const sheet = document.createElement("canvas"); sheet.width = w; sheet.height = h; const ink = sheet.getContext("2d")!; ink.fillStyle = bg; ink.fillRect(0, 0, w, h); ink.drawImage(el, 0, 0);
+    const url = sheet.toDataURL(type, quality);
+    under.visible = true; lens.reset(); renderer.setPixelRatio(mode === "performance" ? Math.min(1, ratio) : ratio); arrange(); persp.aspect = a0; persp.updateProjectionMatrix();
     if (old === flatCam) aim(dir, d);
     size(); paint();
     return url;
@@ -342,30 +553,38 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   return {
     set(next: StageState) {
       const prev = st; st = next;
+      if (prev?.quality !== next.quality) { mode = next.quality === "auto" ? "studio" : next.quality; slow = 0; tune(); }
+      if (prev?.room !== next.room) { shell.set(next.room); away = []; }
+      if (prev?.ajar !== next.ajar) shell.swing(next.ajar);
       if (!prev || prev.ink !== next.ink) {
         const line = new Color(next.ink.line);
         for (const l of [outline, chosen, rule, guide, tapeLine]) (l.material as LineBasicMaterial).color = line;
         (gridMinor.material as LineBasicMaterial).color = new Color(next.ink.grid); (gridMajor.material as LineBasicMaterial).color = new Color(next.ink.major);
         (floor.material as ShadowMaterial).opacity = next.ink.shadow;
       }
-      gridMinor.visible = gridMajor.visible = next.grid;
+      gridMinor.visible = gridMajor.visible = next.grid && !next.room && !next.bare;
       if (!prev || prev.items !== next.items) {
         const keep = new Set(next.items.map((i) => i.id));
         for (const [id, n] of nodes) if (!keep.has(id)) { empty(n.group); root.remove(n.group); nodes.delete(id); }
         for (const it of next.items) {
           let n = nodes.get(it.id);
-          if (!n) { n = { item: it, group: new Group(), seed: (seeds += 53) }; root.add(n.group); nodes.set(it.id, n); }
+          if (!n) { n = { item: it, group: new Group(), seed: (seeds += 53), one: false }; root.add(n.group); nodes.set(it.id, n); }
           if (n.item !== it || !n.group.children.length) put(n, it);
         }
       }
-      if (persp.fov !== next.fov) { const d = reach() * half(), dir = heading(); persp.fov = next.fov; persp.updateProjectionMatrix(); aim(dir, d / half()); }
+      if (prev && prev.fov !== next.fov || !prev) { const d = reach() * half(), dir = heading(); persp.fov = next.fov; persp.updateProjectionMatrix(); aim(dir, d / half()); }
       if ((camera === flatCam) !== next.ortho) { const d = reach(), dir = heading(); camera = next.ortho ? flatCam : persp; orbit.object = camera; gizmo.camera = camera; aim(dir, d); }
       if (next.tool !== "measure") { dotOn = false; if (ends.length) { ends.length = 0; tape(); } }
-      arrange(); light(); mark(); hold(); wake(2);
-      if (first) { first = false; go({ view: "iso", box: bounds() }, true); }
+      arrange();
+      if (!prev || prev.items !== next.items || prev.room !== next.room || prev.ajar !== next.ajar) light();
+      if (!!prev?.walk !== next.walk) (next.walk ? enter : leave)();
+      facing(); mark(); hold(); wake(2);
+      if (first || (prev && !prev.room !== !next.room)) { first = false; go({ view: "iso", box: frame() }, true); }
     },
-    view(v: ViewName) { go({ view: v, box: bounds() }); },
-    focus(ids: string[]) { const its = st?.items.filter((i) => ids.includes(i.id)) ?? []; const b = its.length ? union(its.map(worldBox)) : null; go({ box: b ? new Box3(v3(b.min), v3(b.max)) : bounds() }); },
+    view(v: ViewName) { go({ view: v, box: frame() }); },
+    look, /** The walking pad on a phone: sideways and forwards, -1 to 1. */ pad(x: number, y: number) { pad = [x, y]; wake(3); },
+    where: () => ({ at: camera.position.toArray() as V3, to: orbit.target.toArray() as V3, fov: persp.fov }), busy: () => goal() > 0 && lens.count < goal(),
+    focus(ids: string[]) { const its = st?.items.filter((i) => ids.includes(i.id)) ?? []; const b = its.length ? union(its.map(worldBox)) : null; go({ box: b ? new Box3(v3(b.min), v3(b.max)) : frame() }); },
     turn(x: number, y: number) { const s = new Spherical().setFromVector3(heading()), d = reach(); s.theta += x; s.phi = Math.min(Math.PI - 0.01, Math.max(0.01, s.phi + y)); aim(new Vector3().setFromSpherical(s), d); wake(2); },
     zoom(by: number) { aim(heading(), Math.min(30000, Math.max(120, reach() * by))); wake(2); },
     shot,
@@ -375,21 +594,20 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
       const out = new Group(), mats = new Map<string, MeshStandardMaterial>(); out.scale.setScalar(0.001);
       for (const n of visible()) {
         const g = new Group(); g.name = n.item.name; g.position.copy(n.group.position); g.rotation.copy(n.group.rotation); out.add(g);
-        make(n.item).parts.forEach((p, i) => {
-          if (p.hidden) return;
-          const m = material(p.look.m), key = `${p.look.m}${p.look.c ?? ""}`, src = (n.group.children[i] as Mesh).geometry, geo = new BufferGeometry();
+        for (const c of n.group.children as Mesh[]) {
+          const { look: l, name, gone } = c.userData; if (gone) continue;
+          const m = material(l.m), key = `${l.m}${l.c ?? ""}`, src = c.geometry, geo = new BufferGeometry();
           for (const a of ["position", "normal"]) geo.setAttribute(a, src.getAttribute(a));
-          if (src.index) geo.setIndex(src.index);
-          if (!mats.has(key)) mats.set(key, new MeshStandardMaterial({ name: m.label.en, color: p.look.f === "paint" && p.look.c ? p.look.c : new Color(m.light).lerp(new Color(m.dark), 0.35), metalness: m.kind === "metal" ? 1 : 0, roughness: 0.6 }));
-          const mesh = new Mesh(geo, mats.get(key)); mesh.name = p.name.en; mesh.position.set(...p.pos); g.add(mesh);
-        });
+          if (!mats.has(key)) mats.set(key, new MeshStandardMaterial({ name: m.label.en, color: l.c && (l.f === "paint" || !takesFinish(m)) ? l.c : new Color(m.light).lerp(new Color(m.dark), 0.35), metalness: m.kind === "metal" ? 1 : 0, roughness: 0.6 }));
+          const mesh = new Mesh(geo, mats.get(key)); mesh.name = name; mesh.position.copy(c.userData.at); if (c.userData.tilt && !n.one) mesh.rotation.copy(c.rotation); g.add(mesh);
+        }
       }
       const data = await new GLTFExporter().parseAsync(out, { binary: true });
       mats.forEach((m) => m.dispose());
       return new Blob([data as ArrayBuffer], { type: "model/gltf-binary" });
     },
     dispose() {
-      dead = true; cancelAnimationFrame(raf); ro.disconnect(); orbit.dispose(); gizmo.detach(); gizmo.dispose();
+      dead = true; cancelAnimationFrame(raf); ro.disconnect(); shell.dispose(); lens.dispose(); room_?.dispose(); glassy?.dispose(); orbit.dispose(); removeEventListener("keydown", onKey, true); removeEventListener("keyup", onKey, true); hooks.spin.removeEventListener("pointerdown", onSpin); el.removeEventListener("pointercancel", onUp); el.removeEventListener("dblclick", onDouble); gizmo.detach(); gizmo.dispose();
       el.removeEventListener("pointerdown", onDown); el.removeEventListener("pointerup", onUp); el.removeEventListener("pointermove", onHover);
       nodes.forEach((n) => empty(n.group)); env.dispose(); renderer.dispose(); el.remove();
     },

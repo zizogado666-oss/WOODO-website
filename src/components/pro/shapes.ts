@@ -1,0 +1,165 @@
+import { BoxGeometry, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, PlaneGeometry, Shape, SphereGeometry, Vector2 } from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { Part, V3 } from "./kit.ts";
+
+/* Every form a part can take. All are drawn from numbers, centred on the part, in millimetres. */
+const rnd = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+const flat = (g: BufferGeometry) => (g.index ? g.toNonIndexed() : g);
+const lathe = (pts: [number, number][], n: number) => new LatheGeometry(pts.map((p) => new Vector2(...p)), n);
+const scaleZ = (g: BufferGeometry, k: number) => { if (Math.abs(k - 1) > 1e-3) g.scale(1, 1, k); return g; };
+
+/** A cushion: a box with round corners whose broad faces swell a little, like something stuffed. */
+function cushion([w, h, d]: V3, r: number): BufferGeometry {
+  const half = [w / 2, h / 2, d / 2], R = Math.min(r, ...half), n = R > 24 ? 14 : 8, g = new BoxGeometry(2, 2, 2, n, n, n), p = g.getAttribute("position"), thin = half.indexOf(Math.min(...half)), puff = R >= 40 ? 0.13 : 0;
+  // Two thirds of the grid lines sit in the rounded zone, where the shape turns
+  const spread = (t: number, H: number) => { const a = Math.abs(t), k = 0.36, flatPart = H - R; return Math.sign(t) * (a < k ? (a / k) * flatPart : flatPart + ((a - k) / (1 - k)) * R); };
+  for (let i = 0; i < p.count; i++) {
+    const c = [p.getX(i), p.getY(i), p.getZ(i)].map((t, j) => spread(t, half[j])), core = c.map((v, j) => Math.max(R - half[j], Math.min(half[j] - R, v))), off = c.map((v, j) => v - core[j]);
+    // push cube-shaped corners onto a ball
+    const u = off.map((v) => v / (R || 1)), [a, b, e] = u.map((v) => v * v), q = [u[0] * Math.sqrt(1 - b / 2 - e / 2 + (b * e) / 3), u[1] * Math.sqrt(1 - e / 2 - a / 2 + (e * a) / 3), u[2] * Math.sqrt(1 - a / 2 - b / 2 + (a * b) / 3)];
+    const out = core.map((v, j) => v + q[j] * R);
+    if (puff) { const [x, y] = [0, 1, 2].filter((j) => j !== thin).map((j) => out[j] / half[j]); out[thin] *= 1 - puff + puff * (1 - x ** 4) * (1 - y ** 4); }
+    p.setXYZ(i, out[0], out[1], out[2]);
+  }
+  g.deleteAttribute("uv"); g.deleteAttribute("normal");
+  return smooth(g);
+}
+/** Joins equal points so light rolls over the whole form without seams. */
+function smooth(g: BufferGeometry): BufferGeometry {
+  const p = g.getAttribute("position"), map = new Map<string, number>(), pos: number[] = [], idx: number[] = [], src = g.index;
+  for (let i = 0, n = src ? src.count : p.count; i < n; i++) { const j = src ? src.getX(i) : i, k = [p.getX(j), p.getY(j), p.getZ(j)].map((v) => Math.round(v * 20)).join(); let at = map.get(k); if (at === undefined) { at = pos.length / 3; map.set(k, at); pos.push(p.getX(j), p.getY(j), p.getZ(j)); } idx.push(at); }
+  const out = new BufferGeometry(); out.setAttribute("position", new Float32BufferAttribute(pos, 3)); out.setIndex(idx); out.computeVertexNormals();
+  return flat(out);
+}
+function round([w, h, d]: V3, r: number): BufferGeometry {
+  const R = w / 2, k = Math.min(r, h / 2, R), puff = k >= 40 ? h * 0.05 : 0, pts: [number, number][] = [[0, -h / 2]];
+  for (let i = 0; i <= 8; i++) { const a = (i / 8) * (Math.PI / 2); pts.push([R - k + Math.sin(a) * k, -h / 2 + k - Math.cos(a) * k]); }
+  for (let i = 0; i <= 8; i++) { const a = (i / 8) * (Math.PI / 2); pts.push([R - k + Math.cos(a) * k, h / 2 - puff - k + Math.sin(a) * k]); }
+  for (let i = 1; i <= 6; i++) pts.push([(R - k) * (1 - i / 6), h / 2 - puff * (1 - i / 6) ** 2]);
+  return flat(scaleZ(lathe(pts, 56), d / w));
+}
+/** Legs, shades, pots; wide and low ones are hollow, like bowls and plates. */
+function taper([w, h, d]: V3, k: number): BufferGeometry {
+  const top = w / 2 / Math.max(1, k), foot = top * k, n = w > 100 ? 64 : 24; // the wider end fills the given width
+  if (k < 1 && h < w * 0.6 && w > 100) {
+    const t = Math.min(6, h * 0.35), at = (y: number) => foot + (top - foot) * Math.sqrt(Math.max(0, Math.min(1, y))), pts: [number, number][] = [[0, -h / 2], [foot, -h / 2]];
+    for (let i = 1; i <= 10; i++) pts.push([at(i / 10), -h / 2 + (h * i) / 10]);
+    for (let i = 10; i >= 1; i--) pts.push([Math.max(1, at(i / 10) - t), Math.max(-h / 2 + t, -h / 2 + (h * i) / 10 - 0.5)]);
+    pts.push([0, -h / 2 + t]);
+    return toCreasedNormals(scaleZ(lathe(pts, n), d / w), 0.8);
+  }
+  return flat(scaleZ(new CylinderGeometry(top, foot, h, n, 1), d / w));
+}
+function bend([w, h, d]: V3, k: number): BufferGeometry {
+  const g = new RoundedBoxGeometry(w, h, d, 1, 1), b = new BoxGeometry(w, h, d, 28, 1, 1), p = b.getAttribute("position"); g.dispose();
+  for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - k * (1 - (2 * p.getX(i) / w) ** 2));
+  return toCreasedNormals(b, 0.7);
+}
+function drape([w, h, d]: V3, seed: number): BufferGeometry {
+  const nx = Math.max(24, Math.min(260, Math.round(w / 11))), ny = 10, make = (back: number) => {
+    const g = new PlaneGeometry(w, h, nx, ny), p = g.getAttribute("position"), folds = Math.max(3, Math.round(w / 105));
+    for (let i = 0; i < p.count; i++) { const u = p.getX(i) / w + 0.5, v = p.getY(i) / h + 0.5, a = u * folds * Math.PI * 2 + rnd(seed) * 6, low = 1 - v; p.setZ(i, (Math.sin(a + Math.sin(u * 9 + seed) * 0.7 * low) * 0.34 + Math.sin(a * 0.5 + 1 + low * 0.8) * 0.12 * low) * d - back); }
+    g.computeVertexNormals();
+    if (back) { const x = g.index!; for (let i = 0; i < x.count; i += 3) { const t = x.getX(i); x.setX(i, x.getX(i + 1)); x.setX(i + 1, t); } g.computeVertexNormals(); }
+    return flat(g);
+  };
+  return mergeGeometries([make(0), make(3)])!;
+}
+/** Leaves, each a small folded blade with a thickness of nothing, drawn from both sides. */
+function leaves([w, h, d]: V3, n: number, kind: string, seed: number): BufferGeometry {
+  const pos: number[] = [], nor: number[] = [], add = (a: number[], b: number[], c: number[]) => {
+    const u = b.map((v, i) => v - a[i]), v = c.map((x, i) => x - a[i]), m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m) || 1, q = m.map((x) => x / l);
+    pos.push(...a, ...b, ...c, ...a, ...c, ...b); for (let i = 0; i < 3; i++) nor.push(...q); for (let i = 0; i < 3; i++) nor.push(...q.map((x) => -x));
+  };
+  if (kind === "branch") { // stems that fan out of a vase, with leaves on both sides
+    const m = 7; for (let b = 0; b < m; b++) { const r = (j: number) => rnd(seed + b * 5.1 + j * 2.3), a = (b / m) * 6.28 + r(1), out = (0.2 + 0.26 * r(2)) * w, tall = h * (0.62 + 0.36 * r(3)), pt = (t: number) => [Math.cos(a) * out * t ** 1.7, -h / 2 + tall * t, Math.sin(a) * out * t ** 1.7 * (d / w)], s = [-Math.sin(a) * 1.6, 0, Math.cos(a) * 1.6], per = Math.floor(n / m);
+      for (let i = 0; i < 8; i++) { const p = pt(i / 8), q = pt((i + 1) / 8), A = p.map((v, j) => v + s[j]), B = p.map((v, j) => v - s[j]), C = q.map((v, j) => v + s[j]), D = q.map((v, j) => v - s[j]); add(A, C, B); add(B, C, D); }
+      for (let i = 0; i < per; i++) { const t = 0.35 + (0.65 * (i + 1)) / per, p = pt(t), k = i % 2 ? 1 : -1, l = w * 0.1 * (1.1 - t * 0.4), dir = [Math.cos(a + k * 1.1) * l, l * 0.55, Math.sin(a + k * 1.1) * l], mid = p.map((v, j) => v + dir[j] * 0.45), side = [-Math.sin(a + k * 1.1) * l * 0.17, l * 0.05, Math.cos(a + k * 1.1) * l * 0.17], tip = p.map((v, j) => v + dir[j]), L = mid.map((v, j) => v + side[j]), R = mid.map((v, j) => v - side[j]); add(p, L, R); add(L, tip, R); } }
+    n = 0;
+  }
+  for (let i = 0; i < n; i++) {
+    const r = (j: number) => rnd(seed + i * 7.3 + j * 1.9), blade = kind === "blade", spin = r(1) * Math.PI * 2, y = blade ? -h / 2 : (r(2) - 0.5) * h * 0.86, R = blade ? w * 0.08 * r(3) : Math.sqrt(Math.max(0.04, 1 - (y / (h / 2)) ** 2)) * (w / 2) * (0.35 + 0.5 * r(3));
+    const long = blade ? h * (0.55 + 0.42 * r(4)) : kind === "fig" ? Math.min(w, h) * (0.2 + 0.09 * r(4)) : Math.min(w, h) * (0.055 + 0.03 * r(4)), wide = blade ? Math.max(18, w * 0.085) : long * (kind === "fig" ? 0.62 : 0.27), rise = blade ? 1.38 + r(5) * 0.14 : -0.5 + r(5) * 1.3, curl = blade ? 0.12 : 0.9;
+    const c = [Math.cos(spin) * R, y, Math.sin(spin) * R * (d / w)], side = [-Math.sin(spin), 0, Math.cos(spin)], pts: number[][][] = [], S = 5; let a = rise, at = [...c];
+    for (let s = 0; s <= S; s++) { const t = s / S, half = blade ? (wide / 2) * (1 - t ** 3) : (wide / 2) * Math.sin(Math.PI * Math.min(1, t * 0.94 + 0.05)) ** 0.75, lift = half * 0.28; pts.push([at.map((v, j) => v + side[j] * half + (j === 1 ? lift : 0)), at, at.map((v, j) => v - side[j] * half + (j === 1 ? lift : 0))]); a -= curl / S; at = [at[0] + Math.cos(a) * Math.cos(spin) * (long / S), at[1] + Math.sin(a) * (long / S), at[2] + Math.cos(a) * Math.sin(spin) * (long / S)]; }
+    for (let s = 0; s < S; s++) for (const e of [0, 1]) { const [A, B, C, D] = [pts[s][e], pts[s][e + 1], pts[s + 1][e], pts[s + 1][e + 1]]; add(A, C, B); add(B, C, D); }
+  }
+  const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new Float32BufferAttribute(nor, 3));
+  const p = g.getAttribute("position"), lim = [w / 2, h / 2, d / 2]; for (let i = 0; i < p.count; i++) p.setXYZ(i, ...([p.getX(i), p.getY(i), p.getZ(i)].map((v, j) => Math.max(-lim[j], Math.min(lim[j], v))) as V3));
+  return g;
+}
+
+/* ---------- The person: a smooth, featureless figure, there only to show scale ---------- */
+type Bone = [a: V3, b: V3, ra: number, rb: number, flat?: number]; // flat: how thick front to back against side to side
+const mirror = (l: Bone[]): Bone[] => [...l, ...l.map(([a, b, x, y, f]): Bone => [[-a[0], a[1], a[2]], [-b[0], b[1], b[2]], x, y, f])];
+const trunk = (y: number): Bone[] => [[[0, 1585 + y, 14], [0, 1625 + y, 4], 70, 78, 1.14], [[0, 1430 + y, -6], [0, 1530 + y, 6], 53, 50], [[-105, 1375 + y, -6], [105, 1375 + y, -6], 72, 72], [[-55, 1270 + y, 4], [55, 1270 + y, 4], 112, 112, 0.92], [[-32, 1100 + y, 2], [32, 1100 + y, 2], 104, 104, 0.88], [[-58, 960 + y, -6], [58, 960 + y, -6], 108, 108, 0.96]];
+const BODY: Record<string, Bone[]> = {
+  stand: [...trunk(0), ...mirror([[[86, 920, 0], [92, 500, 6], 86, 55], [[92, 500, 6], [94, 95, -14], 56, 36], [[96, 34, -40], [108, 28, 120], 32, 27], [[176, 1385, -8], [206, 1105, -20], 50, 38], [[206, 1105, -20], [204, 865, 28], 37, 27], [[204, 850, 32], [196, 755, 48], 27, 18, 1.3]])],
+  walk: [...trunk(0), [[86, 920, 0], [92, 510, 120], 86, 56], [[92, 510, 120], [92, 105, 215], 56, 36], [[94, 48, 205], [102, 60, 350], 32, 26], [[-86, 920, 0], [-92, 505, -25], 86, 56], [[-92, 505, -25], [-92, 135, -230], 56, 36], [[-94, 72, -255], [-102, 30, -115], 32, 26],
+    [[176, 1385, -8], [206, 1110, -100], 50, 38], [[206, 1110, -100], [204, 890, -60], 37, 27], [[204, 875, -54], [200, 785, -34], 27, 18, 1.3], [[-176, 1385, -8], [-204, 1115, 60], 50, 38], [[-204, 1115, 60], [-190, 930, 190], 37, 27], [[-190, 920, 200], [-184, 860, 265], 27, 18, 1.3]],
+  sit: [...trunk(-391), ...mirror([[[88, 525, 10], [100, 515, 430], 84, 58], [[100, 515, 430], [100, 95, 440], 57, 36], [[102, 34, 415], [112, 28, 575], 32, 27], [[176, 994, -8], [214, 725, 20], 50, 38], [[214, 725, 20], [135, 618, 235], 37, 27], [[132, 614, 245], [116, 600, 335], 27, 18]])],
+};
+const figures = new Map<string, BufferGeometry>();
+function figure(size: V3, pose: string): BufferGeometry {
+  let g = figures.get(pose);
+  if (!g) { g = blend(BODY[pose] ?? BODY.stand); figures.set(pose, g); }
+  const c = g.clone(), b = g.boundingBox!, k = b.max.toArray().map((v, i) => size[i] / (v - b.min.getComponent(i)));
+  c.translate(...(b.min.toArray().map((v, i) => -(v + b.max.getComponent(i)) / 2) as V3)); c.scale(...(k as V3)); return c;
+}
+/** Joins rounded bones into one skin and meshes it (surface nets on a 15 mm grid). */
+function blend(bones: Bone[]): BufferGeometry {
+  const step = 15, at = (x: number, y: number, z: number) => {
+    let s = 0; const K = 26;
+    for (const [a, b, ra, rb, f = 1] of bones) { const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ap = [x - a[0], y - a[1], (z - a[2]) / f + 0], l = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2 || 1, t = Math.max(0, Math.min(1, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / l)), D = Math.hypot(ap[0] - ab[0] * t, ap[1] - ab[1] * t, ap[2] - ab[2] * t) - (ra + (rb - ra) * t); if (D < 220) s += Math.exp(-D / K); }
+    return s > 0 ? -K * Math.log(s) : 200;
+  };
+  const lo = [-260, -15, -330], n = [36, 120, 66], id = (i: number, j: number, k: number) => i + (n[0] + 1) * (j + (n[1] + 1) * k), v = new Float32Array((n[0] + 1) * (n[1] + 1) * (n[2] + 1)), cell = new Int32Array(v.length).fill(-1), pos: number[] = [], idx: number[] = [];
+  for (let k = 0; k <= n[2]; k++) for (let j = 0; j <= n[1]; j++) for (let i = 0; i <= n[0]; i++) v[id(i, j, k)] = at(lo[0] + i * step, lo[1] + j * step, lo[2] + k * step);
+  const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]], off = (c: number) => [c & 1, (c >> 1) & 1, c >> 2];
+  for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) {
+    const c = [0, 1, 2, 3, 4, 5, 6, 7].map((q) => { const o = off(q); return v[id(i + o[0], j + o[1], k + o[2])]; }), neg = c.filter((x) => x < 0).length; if (!neg || neg === 8) continue;
+    const sum = [0, 0, 0]; let m = 0; for (const [a, b] of E) if (c[a] < 0 !== c[b] < 0) { const t = c[a] / (c[a] - c[b]), A = off(a), B = off(b); for (let q = 0; q < 3; q++) sum[q] += A[q] + (B[q] - A[q]) * t; m++; }
+    cell[id(i, j, k)] = pos.length / 3; pos.push(lo[0] + (i + sum[0] / m) * step, lo[1] + (j + sum[1] / m) * step, lo[2] + (k + sum[2] / m) * step);
+  }
+  for (let k = 1; k < n[2]; k++) for (let j = 1; j < n[1]; j++) for (let i = 1; i < n[0]; i++) {
+    const here = v[id(i, j, k)] < 0, quad = (a: number, b: number, c: number, d: number, flip: boolean) => (flip ? idx.push(a, c, b, a, d, c) : idx.push(a, b, c, a, c, d));
+    if (here !== v[id(i + 1, j, k)] < 0) quad(cell[id(i, j - 1, k - 1)], cell[id(i, j, k - 1)], cell[id(i, j, k)], cell[id(i, j - 1, k)], !here);
+    if (here !== v[id(i, j + 1, k)] < 0) quad(cell[id(i - 1, j, k - 1)], cell[id(i - 1, j, k)], cell[id(i, j, k)], cell[id(i, j, k - 1)], !here);
+    if (here !== v[id(i, j, k + 1)] < 0) quad(cell[id(i - 1, j - 1, k)], cell[id(i, j - 1, k)], cell[id(i, j, k)], cell[id(i - 1, j, k)], !here);
+  }
+  const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const out = flat(g); out.computeBoundingBox(); return out;
+}
+
+/** The bare form of a part: position and normal only, never indexed. */
+export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose">, seed: number): BufferGeometry {
+  const [w, h, d] = p.size, k = p.k ?? 1; let g: BufferGeometry;
+  switch (p.shape) {
+    case "cyl": {
+      const ax = p.axis ?? 1, u = ax === 0 ? h : w, v = ax === 2 ? h : d;
+      g = flat(new CylinderGeometry(u / 2, u / 2, p.size[ax], u > 300 ? 96 : u > 60 ? 48 : 24, 1));
+      if (ax === 0) g.rotateZ(Math.PI / 2).scale(1, 1, v / u); else if (ax === 2) g.rotateX(Math.PI / 2).scale(1, v / u, 1); else g.scale(1, 1, v / u);
+      break;
+    }
+    case "flute": {
+      const n = Math.max(3, Math.round(w / 20)), step = w / n, deep = Math.min(5, d / 3), s = new Shape();
+      s.moveTo(-w / 2, d / 2); s.lineTo(-w / 2, -d / 2 + deep);
+      for (let i = 0; i < n; i++) for (let j = 1; j <= 6; j++) s.lineTo(-w / 2 + (i + j / 6) * step, -d / 2 + deep - Math.sin((j / 6) * Math.PI) * deep);
+      s.lineTo(w / 2, d / 2); s.closePath();
+      const e = new ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); // drawn flat, then stood up with its waves to the front
+      e.rotateX(-Math.PI / 2); e.translate(0, -h / 2, 0);
+      g = toCreasedNormals(e, 0.9); break;
+    }
+    case "taper": g = taper(p.size, k); break;
+    case "bend": g = bend(p.size, k); break;
+    case "soft": g = p.axis === 1 ? round(p.size, k) : cushion(p.size, k); break;
+    case "ball": g = flat(new SphereGeometry(0.5, 48, 28)); g.scale(w, h, d); break;
+    case "drape": g = drape(p.size, seed); break;
+    case "leaf": g = leaves(p.size, k, p.pose ?? "fig", seed); break;
+    case "figure": g = figure(p.size, p.pose ?? "stand"); break;
+    default: g = new RoundedBoxGeometry(w, h, d, 1, Math.min(1.2, Math.min(w, h, d) / 4));
+  }
+  for (const a of Object.keys(g.attributes)) if (a !== "position" && a !== "normal") g.deleteAttribute(a);
+  g.clearGroups();
+  return g;
+}

@@ -127,7 +127,7 @@ const dining = (n: number, tables?: string): Step => (p, v) => {
 /** Chairs round a table, tucked a third of the way in. */
 function seats(p: Plan, t: Item, n: number, chair = p.s.chair) {
   const s = sizeOf(t), c = p.new(chair), cd = sizeOf(c)[2], cw = sizeOf(c)[0], round = t.kind === "piece" && ["round", "pedestal"].includes(t.tpl);
-  if (round) { const k = Math.min(n, Math.floor((Math.PI * (s[0] + cd)) / (cw + 160))); for (let i = 0; i < k; i++) { const a = ((i + 0.5) / k) * 360, R = s[0] / 2 + cd * 0.2, q = turn([0, 0, R], [0, a, 0]); p.by(t, chair, q[0], q[2], { rot: a + 180 }); } return; }
+  if (round) { const k = Math.min(n, Math.floor((Math.PI * (s[0] + cd)) / (cw + 160))); for (let i = 0; i < k; i++) { const a = ((i + 0.5) / k) * 360, R = s[0] / 2 + cd * 0.36, q = turn([0, 0, R], [0, a, 0]); p.by(t, chair, q[0], q[2], { rot: a + 180 }); } return; }
   const side = Math.min(Math.ceil(n / 2), Math.floor((s[0] - 200) / (cw + 60))); let left_ = n;
   for (const z of [-1, 1]) for (let i = 0; i < side && left_ > 0; i++, left_--) p.by(t, chair, ((i + 0.5) / side - 0.5) * (s[0] - 160), z * (s[2] / 2 + cd * 0.2), { rot: z < 0 ? 0 : 180 });
   if (left_ > 0 && s[0] >= 1600) for (const x of [-1, 1]) if (left_-- > 0) p.by(t, chair, x * (s[0] / 2 + cd * 0.24), 0, { rot: x < 0 ? 90 : -90 });
