@@ -9,6 +9,7 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
   const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const open = async (path = "/en/studio/pro", opts = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", ...opts });
+    await ctx.addInitScript(() => { if (!localStorage.getItem("woodo-pro/ui")) localStorage.setItem("woodo-pro/ui", '{"tools":false}'); });
     await ctx.addInitScript(() => { const raf = window.requestAnimationFrame.bind(window), at = {}; window.busiest = 0; window.requestAnimationFrame = (f) => raf((t) => { at[t] = (at[t] ?? 0) + 1; window.busiest = Math.max(window.busiest, at[t]); f(t); }); window.open = (u) => { window.sent = String(u); return null; }; if (!localStorage.getItem("woodo-pro/ui")) localStorage.setItem("woodo-pro/ui", JSON.stringify({ quality: "performance" })); });
     const p = await ctx.newPage(), errors = []; p.setDefaultTimeout(60000);
     p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => m.type() === "error" && errors.push(m.text()));

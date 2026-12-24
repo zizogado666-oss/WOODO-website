@@ -13,7 +13,7 @@ export type Appliance = {
 const sheet = (model: string, path: string) => ({ model, url: `https://media3.bosch-home.com/Documents/specsheet/${path}.pdf` });
 export const appliances: Appliance[] = [
   { id: "oven60", slot: "oven", label: { en: "Oven, 60 cm", ar: "فرن ٦٠ سم" }, w: [560, 568], h: [585, 595], d: 550, body: [594, 595, 548], from: sheet("Bosch HBS534BB0B", "en-GB/HBS534BB0B") },
-  { id: "compact", slot: "oven", label: { en: "Compact oven, 45 cm high", ar: "فرن مدمج بارتفاع ٤٥ سم" }, w: [560, 568], h: [450, 455], d: 550, body: [594, 455, 548], from: sheet("Bosch CMG633BS1B", "en-AU/CMG633BS1B") },
+  { id: "compact", slot: "oven", label: { en: "Compact oven, 45 cm high", ar: "فرن مدمج بارتفاع ٤٥ سم" }, w: [560, 568], h: [450, 455], d: 550, body: [594, 455, 548], from: sheet("Bosch CMG633BS1", "en-EG/CMG633BS1") },
   { id: "oven90", slot: "oven", label: { en: "Wide oven, 90 cm", ar: "فرن عريض ٩٠ سم" }, w: [860, 864], h: [477, 480], d: 560, body: [896, 475, 577], from: sheet("Bosch VBC5580S0", "en-MT/VBC5580S0") },
   { id: "micro", slot: "micro", label: { en: "Built-in microwave", ar: "ميكروويف مدمج" }, w: [560, 568], h: [362, 365], d: 300, body: [594, 382, 317], from: sheet("Bosch BFL523MS0B", "en-MY/BFL523MS0B") },
   { id: "hob60", slot: "hob", label: { en: "Induction hob, 60 cm", ar: "بوتاجاز كهربائي ٦٠ سم" }, w: [560, 560], h: [51, 51], d: 51, z: 495, body: [592, 51, 522], from: sheet("Bosch PIE631BB5E", "en-IE/PIE631BB5E") },

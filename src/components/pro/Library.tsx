@@ -5,6 +5,8 @@ import { Icon, useSay, useT } from "./bits";
 import { groups, template, templates, type Group } from "./furniture";
 import { make, newPiece, sizeOf, type Item } from "./project";
 
+/** What is being dragged out of the library. Browsers hide the data of a drag until it is let go. */
+export const lifted = { tpl: "" };
 /** The rooms people shop by, and what each one needs. */
 const ROOMS: [string, L, Group[]][] = [["all", { en: "Everything", ar: "الكل" }, []], ["living", groups.living, ["living", "seat"]], ["bedroom", groups.bedroom, ["bedroom"]], ["dining", groups.dining, ["dining"]], ["office", groups.office, ["office"]], ["kitchen", groups.kitchen, ["kitchen", "appliance"]], ["wall", groups.wall, ["wall"]], ["props", { en: "Lamps, plants, rugs and people", ar: "إضاءة ونباتات وسجاد وأشخاص" }, ["light", "decor", "people"]], ["build", groups.build, ["build"]]];
 const width = new Map<string, number>(), wide = (id: string) => width.get(id) ?? width.set(id, sizeOf(newPiece([], id, id))[0]).get(id)!;
@@ -16,8 +18,8 @@ export function Library({ onAdd, onBoard, liked, onLike, recent, like }: Library
   const found = useMemo(() => { const of = ROOMS.find(([v]) => v === room)![2]; return templates.filter((x) => !x.old && (!words || `${x.label.en} ${x.label.ar} ${groups[x.group].en} ${groups[x.group].ar}`.toLowerCase().includes(words)) && (!of.length || of.includes(x.group)) && (show === "all" || (show === "made" ? !x.prop : liked.includes(x.id))) && (!max || wide(x.id) <= max) && (!old || (x.id !== old.id && !!x.prop === !!old.prop && (x.group === old.group || x.gen === old.gen)))); }, [words, room, show, liked, max, old]);
   const tile = (x: (typeof templates)[0]) => (
     <li key={x.id} className="relative">
-      <button type="button" data-tpl={x.id} draggable onDragStart={(e) => { e.dataTransfer.setData("text/woodo", x.id); e.dataTransfer.effectAllowed = "copy"; }} onClick={() => onAdd(x.id)} className="group block w-full cursor-pointer text-start leading-tight">
-        <span className="block overflow-hidden"><Thumb id={x.id} className="transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none" /></span><span className="mt-1.5 block">{t(x.label)}</span><span className="block text-[12px] text-(--dim)">{x.prop ? t({ en: "For the scene", ar: "للمشهد فقط" }) : t({ en: `${say(wide(x.id))} wide`, ar: `عرض ${say(wide(x.id))}` })}</span>
+      <button type="button" data-tpl={x.id} draggable onDragStart={(e) => { e.dataTransfer.setData("text/woodo", x.id); e.dataTransfer.effectAllowed = "copy"; lifted.tpl = x.id; }} onDragEnd={() => { lifted.tpl = ""; }} onClick={() => onAdd(x.id)} className="group block w-full cursor-pointer text-start leading-tight">
+        <span className="block overflow-hidden"><Thumb id={x.id} className="transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none" /></span><span className="mt-1.5 block">{t(x.label)}</span><span className="block text-[12px] text-(--dim)">{x.group === "appliance" ? t({ en: "Drag it onto a cabinet", ar: "اسحبه فوق وحدة" }) : x.prop ? t({ en: "For the scene", ar: "للمشهد فقط" }) : t({ en: `${say(wide(x.id))} wide`, ar: `عرض ${say(wide(x.id))}` })}</span>
       </button>
       <button type="button" aria-pressed={liked.includes(x.id)} aria-label={t({ en: `Favourite: ${x.label.en}`, ar: `مفضلة: ${x.label.ar}` })} onClick={() => onLike(x.id)} className="absolute end-0 top-0 grid h-9 w-9 cursor-pointer place-items-center text-[#2a211a] opacity-45 hover:opacity-100 focus-visible:opacity-100 aria-pressed:opacity-100"><Icon name="heart" className={liked.includes(x.id) ? "fill-current" : ""} /></button>
     </li>

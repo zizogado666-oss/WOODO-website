@@ -6,8 +6,8 @@ const page = `<body style="margin:0;background:#e3ded3"><div id="host" style="wi
 const at = "/src/components/pro/", all = await Promise.all(["stage", "room", "auto", "views", "project", "furniture", "styles"].map((f) => import(at + f + ".ts"))); Object.assign(window, ...all.map((m) => ({ ...m })));
 const d = () => document.createElement("div"), no = () => {};
 window.base = { items: [], room: null, ids: [], part: null, tool: "select", snap: true, step: 10, ortho: false, local: false, fov: 30, apart: 0, alone: false, grid: false, dims: false, ink: { line: "#2f74c0", grid: "#bbb", major: "#999", shadow: 0.34 }, ajar: [], quality: "studio", walk: false, eye: 1700, bare: true, lens: 0 };
-window.s = createStage(document.getElementById("host"), { pick: no, commit: no, say: String, open: no, opening: no, twice: no, pace: no, cube: d(), dims: [d(), d(), d()], tape: d(), dot: d(), bar: d(), spin: d() });
-window.piece = (id, style) => { const it = newPiece([], id, id); s.set({ ...base, bare: id !== "person", items: [style ? dress(it, styleOf(style)) : it] }); s.view("iso"); return 0.8; };
+window.s = createStage(document.getElementById("host"), { pick: no, commit: no, say: String, open: no, opening: no, twice: no, pace: no, tell: no, fitted: no, cube: d(), dims: [d(), d(), d()], tape: d(), dot: d(), bar: d(), spin: d() });
+window.piece = (id, style) => { let it = newPiece([], id, id); if (template(id).gen === "elbow") it = { ...it, rot: [0, -75, 0] }; s.set({ ...base, bare: id !== "person", items: [style ? dress(it, styleOf(style)) : it] }); s.view("iso"); return 0.8; };
 window.room = (type, style, preset, seed = 0) => { const r = newRoom(type), x = design(r, style, [], (l) => l.en, seed); x.room = { ...x.room, light: { ...x.room.light, preset, lamps: ["evening", "hotel"].includes(preset) } }; s.set({ ...base, ...x }); const v = shots(x.items, x.room)[0]; s.look(v.at, v.to, v.fov, 0); };
 window.ready = 1;
 </script>`;

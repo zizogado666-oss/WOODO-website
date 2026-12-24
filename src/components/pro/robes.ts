@@ -7,7 +7,7 @@ import { wallsOf, type Room } from "./room.ts";
 import { paramsOf } from "./tops.ts";
 
 /* Wardrobes and dressing rooms: height, division and inside worked out from the sizes clothes and boards need. */
-export const isRobe = (it: Item): it is Piece => it.kind === "piece" && ["wardrobe", "sliding", "closet"].includes(it.tpl);
+export const isRobe = (it: Item): boolean => it.kind === "piece" && ["wardrobe", "sliding", "closet"].includes(it.tpl);
 const GAP = 20; // left under the ceiling so that a tall body can be stood up and levelled
 /** As tall as the room allows. `left` is what stays open above it. */
 export function toCeiling(it: Piece, r: Room): { item: Piece; left: number } { const item = resize(it, 1, r.h - GAP - it.pos[1]) as Piece; return { item, left: Math.round(r.h - it.pos[1] - sizeOf(item)[1]) }; }

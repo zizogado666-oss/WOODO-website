@@ -1,3 +1,5 @@
+import type { L } from "@/lib/i18n";
+import { fitInto, hostAt, looseApp, type Verdict } from "./fitting";
 import {
   Box3, BufferGeometry, Color, CubeCamera, DataUtils, DirectionalLight, Euler, Float32BufferAttribute, Group, HemisphereLight, HalfFloatType, LineBasicMaterial, LineSegments, MathUtils, Matrix4, Mesh,
   MeshStandardMaterial, MOUSE, NeutralToneMapping, Object3D, OrthographicCamera, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Quaternion, Raycaster, Scene, ShadowMaterial,
@@ -25,7 +27,13 @@ export type StageState = {
   ink: { line: string; grid: string; major: string; shadow: number };
   /** Covered by another screen: nothing is drawn until it is seen again. */ paused?: boolean;
 };
+/** What would happen if the thing being dragged were let go here. "free" is a spot in the open. */
+export type Tell = { level: "ok" | "change" | "no" | "free"; text: L; x: number; y: number };
 export type Hooks = {
+  /** Says how a dragged thing fits where it is. Null when the drag ends. */
+  tell(v: Tell | null): void;
+  /** An appliance was let go over a cabinet: the finished fitting, or the reason it cannot be done. */
+  fitted(v: Verdict): void;
   /** A click on a board, or on nothing. */
   pick(hit: { id: string; part: string } | null, more: boolean): void;
   /** The end of a drag: everything that moved, turned or changed size. */
@@ -80,7 +88,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const lineMat = (o: number, top = true) => new LineBasicMaterial({ transparent: true, opacity: o, depthTest: !top });
   const lines = (m: LineBasicMaterial, order = 5) => { const l = new LineSegments(new BufferGeometry(), m); l.renderOrder = order; l.frustumCulled = false; (m.depthTest ? under : extras).add(l); return l; };
   const draw = (l: LineSegments, pts: number[]) => { l.geometry.dispose(); l.geometry = new BufferGeometry().setAttribute("position", new Float32BufferAttribute(pts, 3)); };
-  const gridMinor = lines(lineMat(0.35, false), 0), gridMajor = lines(lineMat(0.7, false), 0), outline = lines(lineMat(0.55, false)), chosen = lines(lineMat(1)), rule = lines(lineMat(1)), guide = lines(lineMat(1)), tapeLine = lines(lineMat(1));
+  const gridMinor = lines(lineMat(0.35, false), 0), gridMajor = lines(lineMat(0.7, false), 0), outline = lines(lineMat(0.55, false)), chosen = lines(lineMat(1)), aim_ = lines(lineMat(1)), rule = lines(lineMat(1)), guide = lines(lineMat(1)), tapeLine = lines(lineMat(1));
   { // floor grid: 10 cm squares, stronger every metre
     const a: number[] = [], b: number[] = [];
     for (let i = -50; i <= 50; i++) { const p = i * 100, to = i % 10 ? a : b; to.push(p, -0.5, -5000, p, -0.5, 5000, -5000, -0.5, p, 5000, -0.5, p); }
@@ -457,8 +465,22 @@ function paint() {
     wake();
   }
   /* Moving furniture about a room by hand: it follows the pointer over the floor and settles against walls and neighbours. */
-  let slide: { it: Item; off: Vector3; plane: Plane; others: Item[]; with_: Item[]; next: Item[]; live: boolean } | null = null;
-  const dragging = () => !!slide?.live, bad = new Color("#c4472f");
+  let slide: { it: Item; off: Vector3; plane: Plane; others: Item[]; with_: Item[]; next: Item[]; live: boolean; fit: Verdict | null } | null = null;
+  const dragging = () => !!slide?.live, TONE = { ok: new Color("#2f8f4e"), change: new Color("#c98a12"), no: new Color("#c4472f"), free: new Color("#7b746b") };
+  const screen = (e: { clientX: number; clientY: number }) => { const q = el.getBoundingClientRect(); return { x: e.clientX - q.left, y: e.clientY - q.top }; };
+  /** Draws a box round a thing in the colour of the verdict. Two boxes, one just inside the other, so that it reads as a heavier line. */
+  const ring = (its: Item[], level: Tell["level"]) => { const out: number[] = []; for (const i of its) { const b = make(i).box, m = new Matrix4().makeRotationFromEuler(new Euler(...i.rot.map(MathUtils.degToRad) as V3)).setPosition(v3(i.pos)), mid = v3(b.min).add(v3(b.max)).multiplyScalar(0.5); for (const k of [4, 14]) boxLines(m, [0, 1, 2].map((a) => b.max[a] - b.min[a] + k) as V3, mid, out); } (aim_.material as LineBasicMaterial).color = TONE[level]; draw(aim_, out); };
+  const unring = () => { draw(aim_, []); hooks.tell(null); };
+  /** How an ordinary piece stands in the place it is being taken to. */
+  const stands = (it: Item, others: Item[], from?: Item): Omit<Tell, "x" | "y"> => {
+    const all = faults(it, others, st!.room!), f = all.find((x) => x.kind !== "front" && x.kind !== "window") ?? all[0], o = f?.other?.name; if (!f) { const wall = wallsOf(st!.room!).some((w) => footOf(it).pts.some((p) => { const d = (p[0] - w.a[0]) * w.in[0] + (p[1] - w.a[1]) * w.in[1], u = (p[0] - w.a[0]) * w.dir[0] + (p[1] - w.a[1]) * w.dir[1]; return d < 45 && u > 0 && u < w.len; })); return wall || (from && from.pos.every((v, i) => v === it.pos[i])) ? { level: "ok", text: { en: "Fits here", ar: "مناسبة هنا" } } : { level: "free", text: { en: "Free space", ar: "مساحة خالية" } }; }
+    if (f.kind === "front") return { level: "change", text: o ? { en: `Cannot open fully: ${o} is in the way`, ar: `لا تفتح بالكامل: ${o} في الطريق` } : { en: "Too close to a wall to open", ar: "قريبة من الحائط ولا تفتح" } };
+    if (f.kind === "window") return { level: "change", text: { en: "Covers part of the window", ar: "تغطي جزءًا من الشباك" } };
+    return { level: "no", text: f.kind === "over" ? { en: `Overlaps ${o}`, ar: `تتداخل مع ${o}` } : f.kind === "door" ? { en: "Blocks a door", ar: "تسد بابًا" } : f.kind === "tall" ? { en: "Taller than the ceiling", ar: "أعلى من السقف" } : { en: "Goes through a wall", ar: "تخترق الحائط" } };
+  };
+  let asked = { key: "", v: null as Verdict | null };
+  /** An appliance over a cabinet. The answer is kept until it is over another one. */
+  const over_cab = (it: Item, at: P2, others: Item[]): Verdict | null => { const a = looseApp(it), host_ = a && hostAt(a, at, others); if (!a || !host_) return null; const key = `${a.id}/${host_.id}`; if (asked.key !== key) asked = { key, v: fitInto(a, host_, st!.items, st!.room, it.id) }; return asked.v; };
   const over_ = (e: PointerEvent, plane: Plane) => { const r = el.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2); ray.setFromCamera(mouse, camera); return ray.ray.intersectPlane(plane, new Vector3()); };
   function grab(e: PointerEvent) {
     if (!st?.room || st.walk || st.bare || st.apart > 0 || st.tool === "measure" || st.tool === "size" || st.tool === "rotate") return;
@@ -466,7 +488,7 @@ function paint() {
     if (e.pointerType === "touch" && !st.ids.includes(it.id)) return; // one finger looks round, unless it lands on what is chosen
     const wall = it.kind === "piece" && template(it.tpl)!.on === "wall", plane = wall ? new Plane().setFromNormalAndCoplanarPoint(new Vector3(0, 0, 1).applyEuler(new Euler(0, MathUtils.degToRad(it.rot[1]), 0)), h.point) : new Plane(new Vector3(0, 1, 0), -h.point.y);
     const moved = st.ids.includes(it.id) ? st.items.filter((i) => st!.ids.includes(i.id) && i.id !== it.id && !i.locked) : [], with_ = [...new Set([it, ...moved].flatMap((i) => riders(i, st!.items)).concat(moved))].filter((i) => i.id !== it.id);
-    slide = { it, off: v3(it.pos).sub(h.point), plane, others: st.items.filter((i) => i.id !== it.id && !with_.includes(i)), with_, next: st.items, live: false }; orbit.enabled = false;
+    slide = { it, off: v3(it.pos).sub(h.point), plane, others: st.items.filter((i) => i.id !== it.id && !with_.includes(i)), with_, next: st.items, live: false, fit: null }; orbit.enabled = false;
   }
   function pull(e: PointerEvent) {
     const s = slide!, p = over_(e, s.plane); if (!p || !st?.room) return; p.add(s.off);
@@ -474,11 +496,12 @@ function paint() {
     if (s.it.kind === "piece" && template(s.it.tpl)!.on === "wall") next = { ...next, pos: [next.pos[0], Math.max(0, Math.min(st.room.h - 50, Math.round((s.plane.normal.y ? s.it.pos[1] : p.y) / 10) * 10)), next.pos[2]] };
     const turned = MathUtils.degToRad(next.rot[1] - s.it.rot[1]), q = new Quaternion().setFromEuler(new Euler(0, turned, 0)), rest = s.with_.map((i): Item => { const d = v3(i.pos).sub(v3(s.it.pos)).applyQuaternion(q); return { ...i, pos: [next.pos[0] + d.x, i.pos[1] + next.pos[1] - s.it.pos[1], next.pos[2] + d.z].map((v) => Math.round(v * 10) / 10) as V3, rot: [i.rot[0], i.rot[1] + next.rot[1] - s.it.rot[1], i.rot[2]] }; });
     s.next = [next, ...rest]; s.live = true; for (const i of s.next) put(nodes.get(i.id)!, i);
-    const wrong = faults(next, s.others, st.room).some((f) => f.kind !== "front" && f.kind !== "window"); (outline.material as LineBasicMaterial).color = wrong ? bad : new Color(st.ink.line);
+    s.fit = over_cab(s.it, [p.x, p.z], s.others); const how = s.fit ?? stands(next, s.others, s.it), shown = s.fit ? st.items.find((i) => i.id === s.fit!.host) : null;
+    ring(shown ? [shown] : [next], how.level); hooks.tell({ level: how.level, text: how.text, ...screen(e) }); (outline.material as LineBasicMaterial).color = TONE[how.level];
     if (!st.ids.includes(s.it.id)) hooks.pick({ id: s.it.id, part: "" }, false);
     arrange(); mark(); wake();
   }
-  function let_go() { const s = slide; slide = null; orbit.enabled = true; if (!s?.live) return false; (outline.material as LineBasicMaterial).color = new Color(st!.ink.line); hooks.commit(s.next); return true; }
+  function let_go() { const s = slide; slide = null; orbit.enabled = true; if (!s?.live) return false; (outline.material as LineBasicMaterial).color = new Color(st!.ink.line); unring(); asked.key = ""; if (s.fit) { for (const i of [s.it, ...s.with_]) put(nodes.get(i.id)!, i); arrange(); mark(); wake(); hooks.fitted(s.fit); } else hooks.commit(s.next); return true; }
   // The round handle in front of a piece turns it; a tap turns it a quarter
   const onSpin = (e: PointerEvent) => {
     const it = st?.items.find((i) => i.id === st!.ids[0]); if (!it || it.locked || !e.isPrimary) return; e.preventDefault(); e.stopPropagation(); hooks.spin.setPointerCapture(e.pointerId);
@@ -600,6 +623,12 @@ function paint() {
     },
     view(v: ViewName) { go({ view: v, box: frame() }); },
     look, /** The walking pad on a phone: sideways and forwards, -1 to 1. */ pad(x: number, y: number) { pad = [x, y]; wake(3); },
+    /** Shows where something from the library would land, before it is let go. Null clears it. */
+    preview(it: Item | null, x = 0, y = 0) {
+      const p = it && over_({ clientX: x, clientY: y } as PointerEvent, new Plane(new Vector3(0, 1, 0), 0)); if (!it || !p || !st) { asked.key = ""; unring(); return wake(); }
+      const at: P2 = [p.x, p.z], v = over_cab(it, at, st.items), q = screen({ clientX: x, clientY: y }); if (v) ring(st.items.filter((i) => i.id === v.host), v.level); else if (!st.room) { ring([{ ...it, pos: [p.x, it.pos[1], p.z] }], "free"); return wake(); } else { const n = drop(it, at, st.items, st.room, st.snap), how = stands(n, st.items); ring([n], how.level); hooks.tell({ ...how, ...q }); return wake(); }
+      hooks.tell({ level: v.level, text: v.text, ...q }); wake();
+    },
     /** The spot on the floor under a point on the screen. */ floorAt(x: number, y: number): [number, number] | null { const p = over_({ clientX: x, clientY: y } as PointerEvent, new Plane(new Vector3(0, 1, 0), 0)); return p ? [p.x, p.z] : null; },
     where: () => ({ at: camera.position.toArray() as V3, to: orbit.target.toArray() as V3, fov: persp.fov }), busy: () => goal() > 0 && lens.count < goal(),
     focus(ids: string[]) { const its = st?.items.filter((i) => ids.includes(i.id)) ?? []; const b = its.length ? union(its.map(worldBox)) : null; go({ box: b ? new Box3(v3(b.min), v3(b.max)) : frame() }); },

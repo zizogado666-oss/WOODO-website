@@ -10,6 +10,7 @@ import { template } from "./furniture";
 import { isProp, type Item, type Scene } from "./project";
 import type { Room } from "./room";
 import { styleOf, styles } from "./styles";
+import { zoneOf } from "./tops";
 
 const CASTS: [string, L, string][] = [["a", { en: "Modern Minimal", ar: "بساطة حديثة" }, "minimal"], ["b", { en: "Warm Luxury", ar: "فخامة دافئة" }, "luxury"], ["c", { en: "Contemporary Elegant", ar: "أناقة معاصرة" }, "warm"]];
 const isBuilt = (i: Item) => i.kind === "piece" && template(i.tpl)!.group === "build";
@@ -73,13 +74,15 @@ export function FindingCard({ f, room, items, onTry, onIgnore, onShow, onNote }:
     </li>
   );
 }
-export function Advice(p: AdviceProps & { okay: string[]; onDesign: () => void; onStyle: () => void; onClear: () => void; onSet: (id: string) => void; names: (l: L) => string }) {
+export function Advice(p: AdviceProps & { okay: string[]; onDesign: () => void; onKitchen: () => void; onCorner: () => void; onStyle: () => void; onClear: () => void; onSet: (id: string) => void; names: (l: L) => string }) {
   const { room, items, found, onTry, okay, names } = p, t = useT(), [more, setMore] = useState<ReturnType<typeof missing> | null>(null), safe = found.some((f) => f.fixes.some((x) => x.safe)), props = items.filter(isLittle).length;
   useEffect(() => setMore(null), [items, room]);
   return (
     <>
       <Section title={t({ en: "Automatic design", ar: "التصميم التلقائي" })}>
         <button type="button" className="pro-b pro-go" onClick={p.onDesign}><Icon name="ideas" />{t({ en: "Design my room for me", ar: "صمم غرفتي لي" })}</button>
+        {(room.type === "kitchen" || room.type === "open" || items.some((i) => zoneOf(i))) && <button type="button" className="pro-b pro-line" data-act="kitchen" onClick={p.onKitchen}>{items.some((i) => zoneOf(i)) ? t({ en: "Complete my kitchen", ar: "أكمل مطبخي" }) : t({ en: "Plan my kitchen", ar: "خطط مطبخي" })}</button>}
+        <button type="button" className="pro-b pro-line" data-act="corner" onClick={p.onCorner}>{t({ en: "Make a corner unit", ar: "اصنع وحدة ركن" })}</button>
         <button type="button" className="pro-b pro-line" onClick={p.onStyle}>{t({ en: "Add lamps, plants and small objects", ar: "أضف إضاءة ونباتات وأشياء صغيرة" })}</button>
         {props > 0 && <button type="button" className="pro-b pro-line" onClick={p.onClear}>{t({ en: `Clear the ${props} small objects`, ar: `أزل الأشياء الصغيرة (${props})` })}</button>}
       </Section>

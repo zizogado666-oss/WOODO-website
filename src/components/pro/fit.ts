@@ -1,6 +1,7 @@
 import type { L } from "@/lib/i18n";
 import { template, templates, type V3 } from "./furniture.ts";
 import { isProp, make, newPiece, resize, sizeOf, turn, worldBox, type Item, type Piece } from "./project.ts";
+import { kitchenRules } from "./rules.ts";
 import { retop } from "./tops.ts";
 import { along, bounds, inside, isDoor, wallsOf, type Opening, type P2, type Room, type Wall } from "./room.ts";
 
@@ -199,7 +200,7 @@ export function walk(items: Item[], r: Room): { lost: Item[]; share: number } {
   const b = bounds(r.pts), nx = Math.ceil((b.x1 - b.x0) / CELL), nz = Math.ceil((b.z1 - b.z0) / CELL), solid = items.filter((i) => !soft(i) && !["wall", "ceiling", "top"].includes(on(i) ?? "") && !["chair", "person"].includes(gen(i)) && footOf(i).lo < 1200 && footOf(i).hi > 60).map((it) => ({ it, f: footOf(it) }));
   if (nx * nz > 250000) return { lost: [], share: 1 };
   const free = new Uint8Array(nx * nz), R = 290, at = (i: number, j: number): P2 => [b.x0 + (i + 0.5) * CELL, b.z0 + (j + 0.5) * CELL]; let open = 0;
-  const walls = wallsOf(r), distTo = (q: P2[], p: P2) => { let best = Infinity; for (let i = 0; i < q.length; i++) { const [x, z] = q[i], [X, Z] = q[(i + 1) % q.length], l = (X - x) ** 2 + (Z - z) ** 2 || 1, t = Math.min(1, Math.max(0, ((p[0] - x) * (X - x) + (p[1] - z) * (Z - z)) / l)); best = Math.min(best, Math.hypot(p[0] - x - t * (X - x), p[1] - z - t * (Z - z))); } return best; };
+  const walls = wallsOf(r);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const p = at(i, j); if (!inside(r.pts, p) || distTo(r.pts, p) < R - 60 || solid.some(({ f }) => insideOf(f.pts, p, 1) || distTo(f.pts, p) < R)) continue; free[j * nx + i] = 1; open++; }
   const queue: number[] = [], doors = r.open.filter((o) => o.kind !== "window");
   for (const o of doors.length ? doors : []) { const p = along(walls[o.wall], o.at, 420), i = Math.floor((p[0] - b.x0) / CELL), j = Math.floor((p[1] - b.z0) / CELL); for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) { const n = (j + dj) * nx + i + di; if (i + di >= 0 && i + di < nx && j + dj >= 0 && j + dj < nz && free[n] === 1) { free[n] = 2; queue.push(n); } } }
@@ -253,8 +254,13 @@ export function check(items: Item[], r: Room, okay: string[] = []): Finding[] {
   const used = shown.filter((i) => !soft(i) && !["wall", "ceiling", "top"].includes(on(i) ?? "")).reduce((n, i) => { const s = sizeOf(i); return n + s[0] * s[2]; }, 0) / floor;
   if (used > 0.48) say("full", "idea", [], `Furniture covers ${Math.round(used * 100)}% of the floor. Under 45% feels easier to live in.`, `الأثاث يغطي ${Math.round(used * 100)}% من الأرضية. أقل من ٤٥% أكثر راحة.`);
   for (const b of beds) if (sizeOf(b)[0] > 1500) { const box = make(b).box, sideClear = [-1, 1].map((s) => { const z = flatten(b, [s < 0 ? box.min[0] - 600 : box.max[0] + 5, 0, -200], [s < 0 ? box.min[0] - 5 : box.max[0] + 600, 1000, box.max[2]]); return cornersIn(r, z, 60) && !shown.some((i) => i.id !== b.id && !soft(i) && gen(i) !== "lamp" && level(footOf(i), z) && meet(footOf(i).pts, z.pts)); }); if (!sideClear.some(Boolean)) say(`bed:${b.id}`, "warn", [b], `Neither side of ${b.name} has 60 cm to get in.`, `لا توجد ٦٠ سم على أي من جانبي ${b.name}.`, [moveFix(b, r)]); }
+  kitchenRules(shown, r, say);
   return out.sort((a, b) => ["stop", "warn", "idea"].indexOf(a.level) - ["stop", "warn", "idea"].indexOf(b.level));
 }
+/** From a point to the nearest edge of an outline. */
+const distTo = (q: P2[], p: P2) => { let best = Infinity; for (let i = 0; i < q.length; i++) { const [x, z] = q[i], [X, Z] = q[(i + 1) % q.length], l = (X - x) ** 2 + (Z - z) ** 2 || 1, t = Math.min(1, Math.max(0, ((p[0] - x) * (X - x) + (p[1] - z) * (Z - z)) / l)); best = Math.min(best, Math.hypot(p[0] - x - t * (X - x), p[1] - z - t * (Z - z))); } return best; };
+/** The clear distance between two things on the floor plan, 0 when they touch. */
+export function reachBetween(a: Item, b: Item): number { const p = footOf(a).pts, q = footOf(b).pts; let best = meet(p, q) ? 0 : Infinity; for (const c of p) best = Math.min(best, distTo(q, c)); for (const c of q) best = Math.min(best, distTo(p, c)); return best; }
 /** Runs every safe fix that leaves the room better off, and nothing else. */
 export function improve(items: Item[], r: Room, okay: string[] = []): { items: Item[]; fixed: Finding[] } {
   const mark = (all: Finding[]) => all.reduce((n, f) => n + { stop: 100, warn: 10, idea: 1 }[f.level], 0), fixed: Finding[] = [], tried = new Set<string>();

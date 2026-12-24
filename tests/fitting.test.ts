@@ -11,6 +11,7 @@ import { newRoom, outline, wallsOf, type Room } from "../src/components/pro/room
 import { isTop, kindOf, paramsOf, retop, zoneOf } from "../src/components/pro/tops.ts";
 import { cutList, hardware } from "../src/components/pro/workshop.ts";
 import { backTo } from "../src/components/pro/fit.ts";
+import { kitchenFor } from "../src/components/pro/auto.ts";
 import { autoDivide, inside, isRobe, planDressing, toCeiling } from "../src/components/pro/robes.ts";
 
 const en = (l: { en: string }) => l.en, app = (id: string) => appliance(id)!;
@@ -125,4 +126,14 @@ test("wardrobes reach the ceiling, divide into bays that hold, and fill a corner
   const d = autoDivide(it); assert.equal(paramsOf(d).cols, 3); assert.equal(sizeOf(d)[0], 3000); assert.equal(paramsOf(inside({ ...it, raw: { ...it.raw, d: 400 } }, "hanging").item).rails, 0, "no rail in a shallow body");
   const k = planDressing(r, [], en, (tpl, raw) => newPiece([], tpl, tpl, raw))!; sound(k.items, r, "dressing"); assert.ok(k.items.some((i) => i.kind === "piece" && i.tpl === "robecorner")); assert.ok(k.items.filter(isRobe).length >= 2); assert.ok(k.items.some((i) => i.kind === "piece" && i.tpl === "dresser") || k.notes.length);
   const small = planDressing({ ...room(2400, 2400, [door(2, 700)]), type: "dressing" }, [], en, (tpl, raw) => newPiece([], tpl, tpl, raw)); if (small) { assert.ok(!small.items.some((i) => i.kind === "piece" && i.tpl === "dresser"), "no island forced into a small room"); assert.ok(small.notes.length); }
+});
+test("a planned kitchen passes the studio's own checks, and a hob too close under a cabinet does not", () => {
+  const bad: string[] = [];
+  for (const [w, d] of [[4200, 3200], [5200, 4200], [6000, 5000]]) for (const shape of ["auto", "single", "L", "U", "galley", "island"] as const) for (const hob of ["hob60", "gas60"]) {
+    const r = { ...room(w, d, [door(2, 700)]), type: "kitchen" }, k = kitchenFor(r, [], { ...usual, shape, hob }, en); if (!k) continue;
+    for (const f of check(k.items, r)) if (f.level !== "idea" || /^(dish|nohood)/.test(f.key)) bad.push(`${w} ${shape} ${hob}: ${f.text.en}`);
+  }
+  assert.deepEqual([...new Set(bad)], []);
+  const r = { ...room(4600, 3600, [door(2, 700)]), type: "kitchen" }, k = kitchenFor(r, [], { ...usual, shape: "single" }, en)!, cab = k.items.find((i) => appIn(i).some((a) => a.slot === "hob"))!, gas = fitInto(appliance("gas60")!, cab, k.items, r).items!, f = check(gas, r).find((x) => x.key.startsWith("hood"))!;
+  assert.ok(f, "a gas hob asks for more height"); assert.ok(!check(f.fixes[0].run(gas)!, r).some((x) => x.key.startsWith("hood")), "and raising the wall cabinets settles it");
 });

@@ -40,18 +40,18 @@ export const saveSheet = (s: SheetSet) => write(SHEET, s);
 
 export type Theme = "dark" | "light" | "warm";
 export type Ui = { theme: Theme; left: number; right: number; dock: number; open: { left: boolean; right: boolean; dock: boolean };
-  /** Shows cut lists, costs and single boards. Off for customers. */ pro: boolean; quality: "auto" | "performance" | "studio" | "cinematic"; liked: string[]; recent: string[] };
-export const uiDefaults: Ui = { theme: "warm", left: 280, right: 300, dock: 260, open: { left: true, right: true, dock: false }, pro: false, quality: "auto", liked: [], recent: [] };
+  /** Shows cut lists, the price list, costs and single boards. On, because this is the owner's own edition: it must be off before customers get the studio. */ pro: boolean; quality: "auto" | "performance" | "studio" | "cinematic"; liked: string[]; recent: string[] };
+export const uiDefaults: Ui = { theme: "warm", left: 280, right: 300, dock: 260, open: { left: true, right: true, dock: false }, pro: true, quality: "auto", liked: [], recent: [] };
 const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 200) : []);
 export function loadUi(): Ui {
   const o = (read(UI) ?? {}) as Partial<Ui>, d = uiDefaults, open = (o.open ?? {}) as Partial<Ui["open"]>;
   return {
     theme: o.theme === "light" || o.theme === "dark" ? o.theme : "warm", left: n(o.left, 220, 460, d.left), right: n(o.right, 260, 480, d.right), dock: n(o.dock, 140, 700, d.dock),
     open: { left: open.left !== false, right: open.right !== false, dock: open.dock === true },
-    pro: o.pro === true, quality: o.quality === "performance" || o.quality === "studio" || o.quality === "cinematic" ? o.quality : "auto", liked: ids(o.liked), recent: ids(o.recent),
+    pro: (o as { tools?: boolean }).tools !== false, quality: o.quality === "performance" || o.quality === "studio" || o.quality === "cinematic" ? o.quality : "auto", liked: ids(o.liked), recent: ids(o.recent),
   };
 }
-export const saveUi = (u: Ui) => write(UI, u);
+export const saveUi = (u: Ui) => write(UI, { ...u, tools: u.pro });
 
 export function download(name: string, data: Blob | string) {
   const url = typeof data === "string" ? data : URL.createObjectURL(data), a = document.createElement("a");
