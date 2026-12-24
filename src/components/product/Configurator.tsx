@@ -17,7 +17,7 @@ const T = {
   custom: { en: "Made to my size", ar: "على مقاسي" },
   standardNote: { en: "As shown in the pictures", ar: "كما يظهر في الصور" },
   customNote: { en: "Tell us the size on WhatsApp", ar: "أخبرنا بالمقاس على واتساب" },
-  photos: { en: "Photos show the standard version in", ar: "الصور تُظهر النسخة القياسية من" },
+  photos: { en: "Pictures show the standard version in", ar: "الصور تُظهر النسخة القياسية من" },
   request: { en: "Your request", ar: "طلبك" },
   options: { en: "Options are a request: we confirm availability, price and delivery date with you on WhatsApp.", ar: "الخيارات طلب مبدئي: نؤكد التوفر والسعر وموعد التسليم معك على واتساب." },
   customForm: { en: "Describe a change", ar: "صف تعديلًا" },

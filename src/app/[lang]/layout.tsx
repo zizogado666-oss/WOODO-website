@@ -4,6 +4,7 @@ import { fonts } from "../fonts";
 import "../globals.css";
 import { dir, isLang, locales, ui } from "@/lib/i18n";
 import { site } from "@/lib/site";
+import Chrome from "@/components/Chrome";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import WhatsAppFab from "@/components/WhatsAppFab";
@@ -40,10 +41,9 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
       <head><script dangerouslySetInnerHTML={{ __html: boot }} /></head>
       <body className="min-h-svh flex flex-col">
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-[60] focus:bg-ink focus:text-paper focus:px-4 focus:py-2 ">{ui.skip[lang]}</a>
-        <Header lang={lang} />
+        <Chrome><Header lang={lang} /></Chrome>
         <main id="main" className="flex-1">{children}</main>
-        <Footer lang={lang} />
-        <WhatsAppFab lang={lang} />
+        <Chrome><Footer lang={lang} /><WhatsAppFab lang={lang} /></Chrome>
         <RevealObserver />
       </body>
     </html>

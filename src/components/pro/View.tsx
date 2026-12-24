@@ -1,0 +1,58 @@
+"use client";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Length, unitName, useSay, useT } from "./bits";
+import type { V3 } from "./furniture";
+import type { Item } from "./project";
+import type { Hooks, Stage, StageState, ViewName } from "./stage";
+import { show, type Unit } from "./units";
+import type { Lang } from "@/lib/i18n";
+
+const FACES: [ViewName, { en: string; ar: string }, string][] = [
+  ["front", { en: "Front", ar: "أمام" }, ""], ["back", { en: "Back", ar: "خلف" }, "rotateY(180deg)"], ["right", { en: "Right", ar: "يمين" }, "rotateY(90deg)"],
+  ["left", { en: "Left", ar: "يسار" }, "rotateY(-90deg)"], ["top", { en: "Top", ar: "أعلى" }, "rotateX(90deg)"], ["bottom", { en: "Under", ar: "أسفل" }, "rotateX(-90deg)"],
+];
+const AXES = [{ en: "Width", ar: "العرض" }, { en: "Height", ar: "الارتفاع" }, { en: "Depth", ar: "العمق" }];
+
+type Props = { state: StageState; stage: RefObject<Stage | null>; lang: Lang; unit: Unit; label: string; onPick: Hooks["pick"]; onCommit: (next: Item[]) => void; sizes: V3 | null; editable: boolean[]; onSize: (axis: 0 | 1 | 2, mm: number) => void; hot: number | null; children?: ReactNode };
+/** The 3D view with its measurements, which can be typed into, and the view cube. */
+export default function View({ state, stage, lang, unit, label, onPick, onCommit, sizes, editable, onSize, hot, children }: Props) {
+  const host = useRef<HTMLDivElement>(null), cube = useRef<HTMLDivElement>(null), tape = useRef<HTMLDivElement>(null), dot = useRef<HTMLDivElement>(null), dims = useRef<(HTMLDivElement | null)[]>([]);
+  const [failed, setFailed] = useState(false), t = useT(), say = useSay();
+  const now = useRef({ onPick, onCommit, state, unit, lang });
+  now.current = { onPick, onCommit, state, unit, lang };
+
+  useEffect(() => {
+    let off = false;
+    import("./stage").then(({ createStage }) => {
+      if (off) return;
+      stage.current = createStage(host.current!, {
+        pick: (h, more) => now.current.onPick(h, more), commit: (n) => now.current.onCommit(n), say: (mm) => `${show(mm, now.current.unit)} ${unitName[now.current.unit][now.current.lang]}`,
+        cube: cube.current!, dims: dims.current as HTMLElement[], tape: tape.current!, dot: dot.current!,
+      });
+      stage.current.set(now.current.state);
+      host.current!.dataset.ready = "true";
+    }).catch((e) => { console.error(e); if (!off) setFailed(true); });
+    return () => { off = true; stage.current?.dispose(); stage.current = null; };
+  }, [stage]);
+  useEffect(() => stage.current?.set(state), [stage, state]);
+
+  if (failed) return <div className="grid h-full place-items-center p-8 text-center"><p className="max-w-[44ch]">{t({ en: "The 3D view needs WebGL, which this browser has turned off. The library, sizes, cut list and drawings still work.", ar: "العرض ثلاثي الأبعاد يحتاج WebGL وهو غير متاح في هذا المتصفح. المكتبة والمقاسات وقائمة القطع والرسومات ما زالت تعمل." })}</p></div>;
+  return (
+    <div className="relative h-full overflow-hidden">
+      <div dir="ltr" className="absolute inset-0">
+        <div ref={host} role="img" aria-label={label} className="h-full w-full" />
+        {AXES.map((a, i) => (
+          <div key={i} ref={(e) => { dims.current[i] = e; }} className="pro-label" data-hot={hot === i} data-axis={i}>
+            {sizes && (editable[i] ? <Length bare label={t(a)} value={sizes[i]} onChange={(v) => onSize(i as 0 | 1 | 2, v as number)} /> : <span title={t(a)}>{say(sizes[i])}</span>)}
+          </div>
+        ))}
+        <div ref={tape} className="pro-label pro-tape border-0 bg-(--mark) px-2 py-0.5 text-[13px] font-medium text-(--mark-ink)" />
+        <div ref={dot} className="pro-label pro-dot" />
+        <div className="absolute top-5 right-5 grid h-[84px] w-[84px] place-items-center [perspective:420px]" role="group" aria-label={t({ en: "Views", ar: "زوايا العرض" })}>
+          <div ref={cube} className="pro-cube">{FACES.map(([v, l, tf]) => <button key={v} type="button" onClick={() => stage.current?.view(v)} style={{ transform: `${tf} translateZ(29px)` }}>{t(l)}</button>)}</div>
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}

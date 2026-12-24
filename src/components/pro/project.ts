@@ -1,0 +1,208 @@
+import type { L } from "@/lib/i18n";
+import type { Spec } from "../studio/model.ts";
+import { bays } from "../studio/model.ts";
+import { build, defsOf, lookOf, resolve, template, type Build, type Issue, type Looks, type Part, type Raw, type Role, type Side, type V3, type Value } from "./furniture.ts";
+import { isFinish, isMaterial, type Look } from "./materials.ts";
+import { units, type Unit } from "./units.ts";
+
+type Common = { id: string; name: string; pos: V3; rot: V3; hidden?: boolean; locked?: boolean };
+/** A piece made from a template. `own` holds changes to single boards, by board key, so they survive a resize. */
+export type Piece = Common & { kind: "piece"; tpl: string; raw: Raw; looks: Looks; own: Record<string, { look?: Look; hidden?: boolean; grain?: 0 | 1 | 2 }> };
+/** One free board or round part. Its position is its centre. */
+export type Board = Common & { kind: "board"; shape: Part["shape"]; axis?: 0 | 1 | 2; size: V3; look: Look; grain: 0 | 1 | 2; band: Side[] };
+export type Item = Piece | Board;
+export type Version = { at: number; name: string; items: Item[] };
+export type Project = { v: 1; id: string; name: string; unit: Unit; items: Item[]; updated: number; hours: number; versions: Version[] };
+
+export const uid = () => Math.random().toString(36).slice(2, 10);
+export const blank = (name: string, unit: Unit = "mm"): Project => ({ v: 1, id: uid(), name, unit, items: [], updated: Date.now(), hours: 0, versions: [] });
+
+/* ---------- Geometry ---------- */
+const rad = Math.PI / 180;
+/** Rotates a point by degrees about x, y and z, in the same order as the 3D view (three.js "XYZ"). */
+export function turn([x, y, z]: V3, [a, b, c]: V3): V3 {
+  const [ca, sa, cb, sb, cc, sc] = [Math.cos(a * rad), Math.sin(a * rad), Math.cos(b * rad), Math.sin(b * rad), Math.cos(c * rad), Math.sin(c * rad)];
+  [x, y] = [x * cc - y * sc, x * sc + y * cc];
+  [x, z] = [x * cb + z * sb, -x * sb + z * cb];
+  [y, z] = [y * ca - z * sa, y * sa + z * ca];
+  return [x, y, z];
+}
+export const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export type Box = { min: V3; max: V3 };
+const boxOf = (pts: V3[]): Box => ({
+  min: [0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i]))) as V3, max: [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i]))) as V3,
+});
+const corners = ({ min, max }: Box): V3[] => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]]);
+const partBox = (p: Part): Box => ({ min: p.pos.map((v, i) => v - p.size[i] / 2) as V3, max: p.pos.map((v, i) => v + p.size[i] / 2) as V3 });
+const placed = (b: Box, it: Common): Box => boxOf(corners(b).map((c) => add(turn(c, it.rot), it.pos)));
+export const union = (bs: Box[]): Box => boxOf(bs.flatMap((b) => [b.min, b.max]));
+
+export type Made = Omit<Build, "parts"> & { parts: (Part & { look: Look; hidden?: boolean })[]; p?: Record<string, number>; bad: string[]; box: Box };
+const memo = new WeakMap<Item, Made>(); // items are never changed in place, so the item itself is the key
+export function make(it: Item): Made {
+  const old = memo.get(it);
+  if (old) return old;
+  let out: Made;
+  if (it.kind === "board") {
+    const part = { key: "board", name: { en: it.name, ar: it.name }, role: "body" as Role, shape: it.shape, axis: it.axis, size: it.size, pos: [0, 0, 0] as V3, grain: it.grain, band: it.band, look: it.look };
+    out = { parts: [part], ware: [], issues: [], bad: [], box: partBox(part) };
+  } else {
+    const b = build(template(it.tpl)!, it.raw, it.looks);
+    const parts = b.parts.map((p) => { const o = it.own[p.key]; return { ...p, grain: o?.grain ?? p.grain, look: o?.look ?? lookOf(it.looks, p.role), hidden: o?.hidden }; });
+    out = { ...b, parts, box: parts.length ? union(parts.map(partBox)) : { min: [0, 0, 0], max: [0, 0, 0] } };
+  }
+  memo.set(it, out);
+  return out;
+}
+export const worldBox = (it: Item): Box => placed(make(it).box, it);
+export const sizeOf = (it: Item): V3 => { const b = make(it).box; return [0, 1, 2].map((i) => b.max[i] - b.min[i]) as V3; };
+
+const hits = (a: Box, b: Box, slack = 1) => [0, 1, 2].every((i) => a.min[i] < b.max[i] - slack && b.min[i] < a.max[i] - slack);
+/** Pairs of things that occupy the same space. For pieces at an odd angle this errs on the side of a warning. */
+export function clashes(items: Item[]): [Item, Item][] {
+  const seen = items.filter((i) => !i.hidden), boxes = seen.map(worldBox), out: [Item, Item][] = [];
+  const inner = new Map<Item, Box[]>(), parts = (it: Item) => inner.get(it) ?? inner.set(it, make(it).parts.map((p) => placed(partBox(p), it))).get(it)!;
+  for (let i = 0; i < seen.length; i++) for (let j = i + 1; j < seen.length; j++)
+    if (hits(boxes[i], boxes[j]) && parts(seen[i]).some((a) => parts(seen[j]).some((b) => hits(a, b)))) out.push([seen[i], seen[j]]);
+  return out;
+}
+
+/* ---------- Editing. Every function returns new items and leaves the old ones alone, which is what makes undo safe. ---------- */
+const named = (items: Item[], name: string) => { let n = name, i = 2; while (items.some((x) => x.name === n)) n = `${name} ${i++}`; return n; };
+/** The next free place on the floor, to the right of everything else. */
+const spot = (items: Item[], w: number) => (items.length ? Math.round(Math.max(...items.map((i) => worldBox(i).max[0])) + 300 + w / 2) : 0);
+
+export function newPiece(items: Item[], tpl: string, name: string, raw: Raw = {}, looks?: Looks): Piece {
+  const t = template(tpl)!, it: Piece = { id: uid(), kind: "piece", tpl, name: named(items, name), pos: [0, 0, 0], rot: [0, 0, 0], raw, looks: looks ?? t.looks, own: {} };
+  const hung = resolve(t, raw).p.base === "wall" ? 1400 : t.id === "float" ? 1200 : 0;
+  return { ...it, pos: [spot(items, sizeOf(it)[0]), hung, 0] };
+}
+export function newBoard(items: Item[], shape: "box" | "cyl", name: string): Board {
+  const size: V3 = shape === "box" ? [800, 18, 300] : [40, 700, 40];
+  return { id: uid(), kind: "board", shape, axis: 1, name: named(items, name), pos: [spot(items, size[0]), size[1] / 2, 0], rot: [0, 0, 0], size, look: { m: shape === "box" ? "oak-block" : "oak-euro", f: "oil" }, grain: shape === "box" ? 0 : 1, band: [] };
+}
+export const patch = (items: Item[], ids: string[], fn: (i: Item) => Item) => items.map((i) => (ids.includes(i.id) && !i.locked ? fn(i) : i));
+export const setValue = (it: Piece, key: string, v: Value): Piece => ({ ...it, raw: { ...it.raw, [key]: v } });
+
+const DIM = ["w", "h", "d"] as const;
+/** Gives an item a new outside size along one axis. Pieces are rebuilt, never stretched. */
+export function resize(it: Item, axis: 0 | 1 | 2, to: number): Item {
+  if (it.kind === "board") {
+    const size = [...it.size] as V3;
+    size[axis] = Math.min(6000, Math.max(3, Math.round(to * 10) / 10));
+    if (it.shape === "cyl" && axis !== (it.axis ?? 1)) for (const k of [0, 1, 2] as const) if (k !== (it.axis ?? 1)) size[k] = size[axis];
+    return { ...it, size };
+  }
+  const t = template(it.tpl)!, d = defsOf(t).find((x) => x.key === DIM[axis]);
+  if (!d || d.type !== "len") return it;
+  const extra = sizeOf(it)[axis] - (make(it).p![d.key] as number); // some pieces measure their inside (a bed is sized by its mattress)
+  const key = d.key === "d" && make(it).p!.shape === ("round" as unknown as number) ? "w" : d.key;
+  return setValue(it, key, Math.min(d.max, Math.max(d.min, Math.round(to - extra))));
+}
+const shift = (it: Item, by: V3): Item => ({ ...it, pos: add(it.pos, by) });
+export function copies(items: Item[], ids: string[], count: number, axis: 0 | 1 | 2, gap: number): Item[] {
+  const src = items.filter((i) => ids.includes(i.id));
+  if (!src.length) return [];
+  const b = union(src.map(worldBox)), step = b.max[axis] - b.min[axis] + gap, out: Item[] = [];
+  for (let n = 1; n <= count; n++) for (const s of src) { const by: V3 = [0, 0, 0]; by[axis] = step * n; out.push({ ...shift(s, by), id: uid(), name: named([...items, ...out], s.name.replace(/ \d+$/, "")), locked: false }); }
+  return out;
+}
+/** A mirrored copy of loose boards, across the right-hand side of the selection. */
+export function mirrored(items: Item[], ids: string[]): Item[] {
+  const src = items.filter((i) => ids.includes(i.id) && i.kind === "board");
+  if (!src.length) return [];
+  const at = union(src.map(worldBox)).max[0];
+  return src.map((s) => ({ ...s, id: uid(), locked: false, name: named(items, s.name.replace(/ \d+$/, "")), pos: [2 * at - s.pos[0], s.pos[1], s.pos[2]], rot: [s.rot[0], -s.rot[1], -s.rot[2]] }) as Item);
+}
+/** Lines things up on one side, or on their middles, of the space they take together. */
+export function align(items: Item[], ids: string[], axis: 0 | 1 | 2, to: "min" | "mid" | "max"): Item[] {
+  const src = items.filter((i) => ids.includes(i.id));
+  if (src.length < 2) return items;
+  const at = (b: Box) => (to === "mid" ? (b.min[axis] + b.max[axis]) / 2 : b[to][axis]), goal = at(union(src.map(worldBox)));
+  return patch(items, ids, (i) => { const by: V3 = [0, 0, 0]; by[axis] = goal - at(worldBox(i)); return shift(i, by); });
+}
+export const KERF = 3;
+/** Saws a board in two, `at` mm from its left, lower or back end. The saw takes 3 mm. */
+export function saw(b: Board, axis: 0 | 1 | 2, at: number, name: (n: number) => string): [Board, Board] | null {
+  const whole = b.size[axis], rest = whole - at - KERF;
+  if (b.shape !== "box" || at < 3 || rest < 3) return null;
+  const piece = (len: number, centre: number, n: number): Board => {
+    const size = [...b.size] as V3, off: V3 = [0, 0, 0];
+    size[axis] = len; off[axis] = centre;
+    const cut = (["x", "y", "z"] as const)[axis] + (n === 1 ? "+" : "-");
+    return { ...b, id: uid(), name: name(n), size, pos: add(b.pos, turn(off, b.rot)), band: b.band.filter((s) => s !== cut) };
+  };
+  return [piece(at, -whole / 2 + at / 2, 1), piece(rest, whole / 2 - rest / 2, 2)];
+}
+/** Turns a piece into loose boards that can be edited one by one. The rules that linked them are gone afterwards. */
+export const breakApart = (it: Piece, name: (l: L) => string): Board[] =>
+  make(it).parts.filter((p) => !p.hidden).map((p) => ({ id: uid(), kind: "board", name: name(p.name), pos: add(it.pos, turn(p.pos, it.rot)), rot: it.rot, shape: p.shape, axis: p.axis, size: p.size, look: p.look, grain: p.grain, band: p.band ?? [] }));
+
+/* ---------- Undo ---------- */
+export type History = { past: Item[][]; items: Item[]; future: Item[][]; tag: string };
+/** Records a change. Changes that share a tag (typing in one field, nudging with the arrows) undo together. */
+export const record = (h: History, items: Item[], tag = ""): History =>
+  items === h.items ? h : tag && tag === h.tag ? { ...h, items, future: [] } : { past: [...h.past.slice(-199), h.items], items, future: [], tag };
+export const undo = (h: History): History => (h.past.length ? { past: h.past.slice(0, -1), items: h.past[h.past.length - 1], future: [h.items, ...h.future], tag: "" } : h);
+export const redo = (h: History): History => (h.future.length ? { past: [...h.past, h.items], items: h.future[0], future: h.future.slice(1), tag: "" } : h);
+
+/* ---------- From the customer studio ---------- */
+/** Rebuilds a customer's design (centimetres) as an editable piece. `arch` is true when a curved top had to be left out. */
+export function fromSpec(s: Spec, name: string): { item: Piece; arch: boolean } {
+  const painted = s.wood === "painted", sheet: Look = painted ? { m: "mdf", f: "paint", c: "#b9532f" } : { m: `${s.wood}-block`, f: "oil" };
+  const solid: Look = { m: painted ? "beech" : s.wood === "oak" ? "oak-euro" : "walnut", f: painted ? "paint" : "oil", ...(painted ? { c: "#b9532f" } : {}) };
+  const size = { w: s.w * 10, h: s.h * 10, d: s.d * 10 };
+  const [tpl, raw, looks]: [string, Raw, Looks] =
+    s.t === "shelf" ? ["bookcase", { ...size, cols: bays(s), shelves: s.n, back: s.back, bh: 60 }, { body: sheet }]
+    : s.t === "side" ? ["nil", { ...size, cols: s.n, bh: 140 }, { body: sheet, leg: solid }]
+    : s.t === "bench" ? ["bench", { ...size, slats: Math.round(s.d / 7), leg: 60 }, { body: solid }]
+    : ["dining", { ...size, leg: 55, inset: 30, ah: 80 }, { body: solid }];
+  return { item: newPiece([], tpl, name, raw, looks), arch: s.t === "shelf" && s.top === "arch" };
+}
+
+/* ---------- Reading saved files. Anything may be in there, so every field is checked. ---------- */
+const num = (v: unknown, lo: number, hi: number): number | null => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null);
+const text = (v: unknown, max = 120) => (typeof v === "string" ? v.slice(0, max) : "");
+const vec = (v: unknown, lo: number, hi: number): V3 | null => { if (!Array.isArray(v) || v.length !== 3) return null; const r = v.map((x) => num(x, lo, hi)); return r.includes(null) ? null : (r as V3); };
+const colour = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined);
+const readLook = (v: unknown): Look | undefined => { const o = v as Look; return o && typeof o === "object" && isMaterial(o.m) && isFinish(o.f) ? { m: o.m, f: o.f, ...(colour(o.c) ? { c: o.c } : {}) } : undefined; };
+const axisOf = (v: unknown): 0 | 1 | 2 | undefined => (v === 0 || v === 1 || v === 2 ? v : undefined);
+const SIDES = ["x-", "x+", "y-", "y+", "z-", "z+"];
+
+function readItem(v: unknown): Item | null {
+  const o = v as Record<string, unknown>;
+  if (!o || typeof o !== "object") return null;
+  const pos = vec(o.pos, -1e5, 1e5), rot = vec(o.rot, -3600, 3600);
+  if (!pos || !rot) return null;
+  const common: Common = { id: text(o.id, 20) || uid(), name: text(o.name) || "Item", pos, rot, ...(o.hidden === true ? { hidden: true } : {}), ...(o.locked === true ? { locked: true } : {}) };
+  if (o.kind === "board") {
+    const size = vec(o.size, 1, 6000), look = readLook(o.look);
+    if (!size || !look) return null;
+    return { ...common, kind: "board", shape: o.shape === "cyl" || o.shape === "flute" ? o.shape : "box", axis: axisOf(o.axis), size, look, grain: axisOf(o.grain) ?? 0, band: Array.isArray(o.band) ? (o.band.filter((s) => SIDES.includes(s)) as Side[]) : [] };
+  }
+  const t = o.kind === "piece" && typeof o.tpl === "string" ? template(o.tpl) : undefined;
+  if (!t) return null;
+  const raw: Raw = {}, looks: Looks = {}, own: Piece["own"] = {}, src = (o.raw ?? {}) as Raw;
+  for (const d of defsOf(t)) {
+    const x = src[d.key];
+    if (typeof x === "number" || typeof x === "boolean" || typeof x === "string") raw[d.key] = x;
+    else if (x && typeof x === "object" && typeof x.f === "string" && units.includes(x.u)) raw[d.key] = { f: x.f.slice(0, 200), u: x.u };
+  }
+  for (const [k, x] of Object.entries((o.looks ?? {}) as object)) { const l = readLook(x); if (l && ["body", "top", "front", "back", "leg", "inner", "metal", "glass"].includes(k)) looks[k as Role] = l; }
+  for (const [k, x] of Object.entries((o.own ?? {}) as object).slice(0, 400)) if (x && typeof x === "object" && k !== "__proto__") own[k] = { look: readLook(x.look), hidden: x.hidden === true, grain: axisOf(x.grain) };
+  return { ...common, kind: "piece", tpl: t.id, raw, looks, own };
+}
+const readItems = (v: unknown): Item[] => {
+  const ids = new Set<string>();
+  return (Array.isArray(v) ? v.slice(0, 1000) : []).map(readItem).filter((i): i is Item => !!i).map((i) => { const id = ids.has(i.id) ? uid() : i.id; ids.add(id); return { ...i, id }; });
+};
+export function readProject(v: unknown): Project | null {
+  const o = v as Record<string, unknown>;
+  if (!o || typeof o !== "object" || o.v !== 1 || !Array.isArray(o.items)) return null;
+  return {
+    v: 1, id: text(o.id, 20) || uid(), name: text(o.name) || "Untitled", unit: units.includes(o.unit as Unit) ? (o.unit as Unit) : "mm", items: readItems(o.items),
+    updated: num(o.updated, 0, 1e14) ?? Date.now(), hours: num(o.hours, 0, 1e5) ?? 0,
+    versions: (Array.isArray(o.versions) ? o.versions.slice(0, 20) : []).filter((x) => x && typeof x === "object").map((x) => ({ at: num(x.at, 0, 1e14) ?? 0, name: text(x.name), items: readItems(x.items) })),
+  };
+}
+export const issuesOf = (items: Item[]): { it: Item; issue: Issue }[] => items.filter((i) => !i.hidden).flatMap((it) => make(it).issues.map((issue) => ({ it, issue })));
