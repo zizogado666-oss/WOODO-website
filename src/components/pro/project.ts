@@ -52,8 +52,8 @@ export function make(it: Item): Made {
     out = { parts: [part], ware: [], issues: [], bad: [], box: partBox(part) };
   } else {
     const b = build(template(it.tpl)!, it.raw, it.looks);
-    const parts = b.parts.map((p) => { const o = it.own[p.key]; return { ...p, grain: o?.grain ?? p.grain, look: o?.look ?? lookOf(it.looks, p.role), hidden: o?.hidden }; });
-    out = { ...b, parts, box: parts.length ? union(parts.map(partBox)) : { min: [0, 0, 0], max: [0, 0, 0] } };
+    const parts = b.parts.map((p) => { const o = it.own[p.key]; return { ...p, grain: o?.grain ?? p.grain, look: o?.look ?? p.fixed ?? lookOf(it.looks, p.role), hidden: o?.hidden }; });
+    out = { ...b, parts, box: parts.length ? union((parts.some((q) => !q.through) ? parts.filter((q) => !q.through) : parts).map(partBox)) : { min: [0, 0, 0], max: [0, 0, 0] } };
   }
   memo.set(it, out);
   return out;
@@ -65,7 +65,7 @@ const hits = (a: Box, b: Box, slack = 1) => [0, 1, 2].every((i) => a.min[i] < b.
 /** Pairs of things that occupy the same space. For pieces at an odd angle this errs on the side of a warning. */
 export function clashes(items: Item[]): [Item, Item][] {
   const seen = items.filter((i) => !i.hidden), boxes = seen.map(worldBox), out: [Item, Item][] = [];
-  const inner = new Map<Item, Box[]>(), parts = (it: Item) => inner.get(it) ?? inner.set(it, make(it).parts.map((p) => placed(partBox(p), it))).get(it)!;
+  const inner = new Map<Item, Box[]>(), parts = (it: Item) => inner.get(it) ?? inner.set(it, make(it).parts.filter((p) => !p.through).map((p) => placed(partBox(p), it))).get(it)!;
   for (let i = 0; i < seen.length; i++) for (let j = i + 1; j < seen.length; j++)
     if (!thin(seen[i]) && !thin(seen[j]) && hits(boxes[i], boxes[j]) && parts(seen[i]).some((a) => parts(seen[j]).some((b) => hits(a, b)))) out.push([seen[i], seen[j]]);
   return out;

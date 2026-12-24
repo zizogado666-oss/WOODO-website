@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, PlaneGeometry, Shape, SphereGeometry, Vector2 } from "three";
+import { BoxGeometry, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Path, PlaneGeometry, Shape, SphereGeometry, Vector2 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Part, V3 } from "./kit.ts";
@@ -132,7 +132,7 @@ function blend(bones: Bone[]): BufferGeometry {
 }
 
 /** The bare form of a part: position and normal only, never indexed. */
-export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose">, seed: number): BufferGeometry {
+export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "holes">, seed: number): BufferGeometry {
   const [w, h, d] = p.size, k = p.k ?? 1; let g: BufferGeometry;
   switch (p.shape) {
     case "cyl": {
@@ -149,6 +149,15 @@ export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose">, se
       const e = new ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); // drawn flat, then stood up with its waves to the front
       e.rotateX(-Math.PI / 2); e.translate(0, -h / 2, 0);
       g = toCreasedNormals(e, 0.9); break;
+    }
+    case "shaker": { // four rails round a sunken middle, in one piece
+      const f = Math.min(k, w / 3, h / 3), box = (a: number, b: number, c: number, x: number, y: number, z: number) => new RoundedBoxGeometry(a, b, c, 1, 0.8).translate(x, y, z);
+      g = mergeGeometries([box(f, h, d, -w / 2 + f / 2, 0, 0), box(f, h, d, w / 2 - f / 2, 0, 0), box(w - 2 * f, f, d, 0, h / 2 - f / 2, 0), box(w - 2 * f, f, d, 0, -h / 2 + f / 2, 0), box(w - 2 * f, h - 2 * f, d - 6, 0, 0, -3)]); break;
+    }
+    case "slab": {
+      const s = new Shape([new Vector2(-w / 2, -d / 2), new Vector2(w / 2, -d / 2), new Vector2(w / 2, d / 2), new Vector2(-w / 2, d / 2)]);
+      for (const [x, z, a, b] of p.holes ?? []) s.holes.push(new Path([new Vector2(x - a / 2, -z - b / 2), new Vector2(x - a / 2, -z + b / 2), new Vector2(x + a / 2, -z + b / 2), new Vector2(x + a / 2, -z - b / 2)])); // drawn flat, so front and back change places
+      const e = new ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); e.rotateX(-Math.PI / 2); e.translate(0, -h / 2, 0); g = toCreasedNormals(e, 0.5); break;
     }
     case "taper": g = taper(p.size, k); break;
     case "bend": g = bend(p.size, k); break;

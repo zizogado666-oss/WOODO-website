@@ -1,6 +1,9 @@
 import type { L } from "@/lib/i18n";
 import { defsOf, template, type Looks, type Raw, type V3 } from "./furniture.ts";
 import { backTo, check, faults, fits, footOf, gaps, riders, walk } from "./fit.ts";
+import { completeKitchen, planKitchen, usual, type Want } from "./kitchen.ts";
+import { planDressing } from "./robes.ts";
+import { isTop, zoneOf } from "./tops.ts";
 import type { Look } from "./materials.ts";
 import { make, newPiece, sizeOf, turn, type Item, type Piece } from "./project.ts";
 import { area, along, bounds, wallsOf, type P2, type Room, type Wall } from "./room.ts";
@@ -21,7 +24,9 @@ export function dress(it: Item, s: Style): Item {
     if (s.top && ["coffeeround", "coffeeoval", "island", "console", "pedestal"].includes(t.id)) looks.top = { m: s.top, f: "raw" };
     if (["chair", "lounge", "bed"].includes(t.gen)) looks.soft = t.gen === "bed" ? { m: "linen", f: "raw", c: s.seat.c } : t.gen === "chair" ? s.second : s.seat;
     if (t.gen === "bed") { looks.accent = { m: "cotton", f: "raw", c: "#efe9dd" }; looks.back = s.second; }
-  } else if (t.gen === "sofa" || t.gen === "pouf") { looks.soft = t.id === "club" || t.gen === "pouf" ? s.second : s.seat; looks.accent = t.id === "club" ? s.seat : s.second; looks.leg = solid; }
+  } else if (t.gen === "unit" || t.gen === "elbow") { looks.metal = metal; if (t.group === "bedroom") looks.body = sheet; else looks.front = s.front?.paint ? { m: "mdf", f: "paint", c: s.front.paint } : sheet; }
+  else if (t.gen === "worktop") looks.top = { m: s.top ?? (s.solid.startsWith("walnut") ? "granite" : "marble"), f: "raw" };
+  else if (t.gen === "sofa" || t.gen === "pouf") { looks.soft = t.id === "club" || t.gen === "pouf" ? s.second : s.seat; looks.accent = t.id === "club" ? s.seat : s.second; looks.leg = solid; }
   else if (t.gen === "rug") { looks.soft = { m: "wool", f: "raw", c: s.rug[0] }; looks.accent = { m: "wool", f: "raw", c: s.rug[1] }; }
   else if (t.gen === "curtain") { looks.soft = { m: "linen", f: "raw", c: s.curtain }; looks.metal = metal; }
   else if (t.gen === "lamp") looks.metal = metal;
@@ -33,6 +38,7 @@ export function dress(it: Item, s: Style): Item {
 const shaped = (tpl: string, s: Style, raw: Raw): Raw => {
   const t = template(tpl)!, has = (k: string) => defsOf(t).some((d) => d.key === k), out: Raw = { ...raw };
   if (t.gen === "cabinet" && !raw.handle) { out.handle = s.handle; if (s.front?.flute && !["bookcase", "shelving", "closet", "divider"].includes(tpl)) out.flute = true; if (["taper", "round"].includes(s.legs)) out.round = true; }
+  if ((t.gen === "unit" || t.gen === "elbow") && !raw.handle) { out.handle = s.handle; if (s.front?.flute) out.flute = true; }
   if (t.gen === "table" && has("legs") && !["post"].includes(t.set.legs as string) && !raw.legs) { out.legs = s.legs; if (s.legs === "frame") out.leg = 45; }
   if (t.gen === "lamp" && !raw.shade) out.shade = s.shade;
   return out;
@@ -146,19 +152,13 @@ export function fillShelves(p: Plan, it: Item) {
   const cols = [...new Set(boards.filter((b) => /shelf/.test(b.key)).map((b) => Math.round(b.pos[0])))];
   for (const c of cols) { const ys = boards.filter((b) => Math.abs(b.pos[0] - c) < 2 || b.key === "bottom").map((b) => b.pos[1] + b.size[1] / 2).sort((a, b) => a - b), w = boards.find((b) => /shelf/.test(b.key) && Math.abs(b.pos[0] - c) < 2)!.size[0]; ys.forEach((y, i) => { n++; if ((i + n) % 5 === 4) return; const space = (ys[i + 1] ?? sizeOf(it)[1]) - y; if (space < 275) return; const k = (i * 3 + n) % 3, kind = k === 2 ? (space > 330 && i % 2 ? "bowl" : "stack") : "books", wide = kind === "books" ? Math.min(w - 40, w * (0.45 + 0.4 * p.rand())) : 240, x = p.new(kind, { w: Math.round(wide) }), off = kind === "books" ? (n % 2 ? -1 : 1) * (w - wide - 30) / 2 : 0, q = turn([c + off, 0, 10], [0, it.rot[1], 0]); p.items.push({ ...x, pos: [it.pos[0] + q[0], it.pos[1] + y, it.pos[2] + q[2]], rot: [0, it.rot[1], 0] }); }); }
 }
+/** One kitchen in the room's own style. Used by the automatic design, and by "Plan my kitchen" with the person's own choices. */
+const freshIn = (s: Style, names: (l: L) => string) => (items: Item[], tpl: string, raw: Raw = {}) => newPiece(items, tpl, names(template(tpl)!.label), shaped(tpl, s, raw));
+export function kitchenFor(r: Room, items: Item[], want: Want, names: (l: L) => string, seed = 0) { const s = styleOf(r.style), k = want.shape === "keep" ? completeKitchen(r, items, names, freshIn(s, names), (i) => dress(i, s) as Piece, want) : planKitchen(r, items, want, names, freshIn(s, names), (i) => dress(i, s) as Piece, seed), had = new Set(items.map((i) => i.id)), old = items.some(isTop); return k && { ...k, items: k.items.map((i) => (isTop(i) && !had.has(i.id) && !old ? dress(i, s) : i)) }; }
+export function dressingFor(r: Room, items: Item[], names: (l: L) => string, seed = 0) { const s = styleOf(r.style); return planDressing(r, items, names, (tpl, raw) => dress(freshIn(s, names)(items, tpl, raw), s) as Piece, seed); }
 const kitchen: Step = (p, v) => {
-  if (p.has("base", "drawersbase", "island")) return; const order = wallsOf(p.r).sort((a, b) => clearness(p.r, b) - clearness(p.r, a)), run = (w: Wall, tall: boolean, corner?: "start" | "end") => {
-    const zone = gaps(p.r, w, p.items, [], 10, 900, 620).sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0]; if (!zone || zone[1] - zone[0] < 1200) return; let [a, b] = zone; if (tall && corner === "start") a = Math.max(a, 640); if (tall && corner === "end") b = Math.min(b, w.len - 640);
-    const put = (tpl: string, raw: Raw, up?: number, off = 0) => { const it = p.new(tpl, raw), wd = sizeOf(it)[0]; const x = backTo({ ...it, pos: [0, up ?? it.pos[1], 0] }, w, a + off + wd / 2, 0); if (!faults(x, p.items, p.r).some((f) => f.kind !== "front")) { p.items.push(x); return x; } return null; };
-    if (!tall && corner) { const near = corner === "start" ? a < 10 : b > w.len - 10, off = corner === "start" ? 0 : b - a - 600; if (near) { put("base", { w: 600, doors: 0, over: true }, undefined, off); put("upper", { w: 600, doors: 0 }, 1450, off); if (corner === "start") a += 600; else b -= 600; } } // the corner itself has open shelves: a door there could not open
-    if (tall && b - a > 2600) { if (put("fridge", {})) a += 755; if (b - a > 2400 && put("pantry", { h: 2200 })) a += 600; }
-    const n = Math.max(1, Math.round((b - a) / 850)), wd = Math.min(1000, Math.floor((b - a) / n)), hob = Math.floor(n / 2), sink = n > 2 ? hob - 1 : 0;
-    for (let i = 0; i < n; i++) { const base = put(i % 2 ? "drawersbase" : "base", { w: wd, over: true }, undefined, i * wd); if (base && tall) { if (i === hob) { const h = p.new("hob"); p.items.push({ ...h, pos: [base.pos[0], footOf(base).hi, base.pos[2]], rot: base.rot }); } else if (i === sink) { const s = p.new("sink", { h: 110, w: 460, d: 340 }), q = turn([0, 0, 40], [0, base.rot[1], 0]); p.items.push({ ...s, pos: [base.pos[0] + q[0], footOf(base).hi, base.pos[2] + q[2]], rot: base.rot }); } } if (base) put("upper", { w: wd }, 1450, i * wd); }
-  };
-  // Three kinds of kitchen: one run with an island, two facing runs, and an L.
-  const face = (w: Wall) => Math.abs(w.dir[0] * order[0].dir[0] + w.dir[1] * order[0].dir[1]) > 0.7, next = v % 3 ? order.slice(1).find((w) => face(w) === (v % 3 === 1)) : null, n = p.r.pts.length, turn_ = next && v % 3 === 2 ? ((order[0].i + 1) % n === next.i ? 1 : (next.i + 1) % n === order[0].i ? -1 : 0) : 0;
-  run(order[0], true, turn_ ? (turn_ > 0 ? "end" : "start") : undefined); if (next) run(next, false, turn_ ? (turn_ > 0 ? "start" : "end") : undefined);
-  if (!next) { const w = order[0], at = along(w, w.len / 2, 580 + 1100 + 400); for (const wide of [2200, 1800, 1500, 1200]) { const it = p.new("island", { w: wide, d: 800 }), x: Item = { ...it, pos: [at[0], 0, at[1]], rot: [0, w.rot + 180, 0] }; if (fits(x, p.items, p.r)) { p.take(x); for (let i = 0, n = Math.floor(wide / 600); i < n; i++) p.by(x, "barstool", ((i + 0.5) / n - 0.5) * wide * 0.9, -400 - 200, { rot: 0 }); for (const k of [-0.25, 0.25]) p.by(x, p.s.shade === "globe" ? "globe" : "pendant", k * wide, 0, { up: p.r.h - 900, raw: { h: 900, w: 260 } }); break; } } }
+  if (p.has("island") || p.items.some((i) => zoneOf(i))) return; const big = area(p.r.pts) > 15e6, k = kitchenFor(p.r, p.items, { ...usual, shape: big && v % 3 === 0 ? "island" : "auto" }, p.names, v); if (!k) return; p.items = k.items;
+  const x = p.items.find((i) => i.kind === "piece" && i.tpl === "island"); if (x) { const wide = sizeOf(x)[0], n = Math.floor(wide / 600); for (const side of [-1, 1]) { let put = 0; for (let i = 0; i < n; i++) if (p.by(x, "barstool", ((i + 0.5) / n - 0.5) * wide * 0.9, side * (sizeOf(x)[2] / 2 + 230), { rot: side < 0 ? 0 : 180 })) put++; if (put) break; } for (const q of [-0.25, 0.25]) p.by(x, p.s.shade === "globe" ? "globe" : "pendant", q * wide, 0, { up: p.r.h - 900, raw: { h: 900, w: 260 } }); }
 };
 const washing: Step = (p, v) => {
   const v1 = p.has("vanity") ? null : p.wall("vanity", { widths: [1400, 1200, 1000, 800], up: 350 }); if (v1) { p.top(v1, "sink", 0, { back: -0.03 }); p.above(v1, "mirror", 1050, { raw: { w: Math.min(900, sizeOf(v1)[0] * 0.8), h: 1000, face: 40 } }); for (const k of [-1, 1]) p.above(v1, "walllamp", 1500, { x: k * (sizeOf(v1)[0] * 0.4 + 170) }); }
@@ -167,7 +167,7 @@ const washing: Step = (p, v) => {
 const storeWall = (tpl: string, widths: number[]): Step => (p) => { if (p.has(tpl)) return; const it = p.wall(tpl, { widths }); if (!it || !p.s.much) return; p.top(it, "vase", -0.8); p.top(it, "tablelamp", 0.85); if (p.s.much) p.above(it, "art", footOf(it).hi + 350, { raw: { w: Math.min(1100, sizeOf(it)[0] * 0.5), h: 750 } }); };
 const receive: Step = (p) => { if (!p.has("reception")) { const w = wallsOf(p.r).sort((a, b) => clearness(p.r, b) - clearness(p.r, a))[0], at = along(w, w.len / 2, 1500), it = { ...p.new("reception", { w: Math.min(2600, w.len * 0.5) }), pos: [at[0], 0, at[1]] as V3, rot: [0, w.rot, 0] as V3 }; if (!faults(it, p.items, p.r).some((f) => f.kind !== "front")) { p.take(it); p.by(it, p.s.chair, 0, -700, { rot: 0 }); p.top(it, "vase", 0.85); } } if (!p.gen("sofa").length) { p.wall("sofa2"); p.wall("club"); } };
 const arriving: Step = (p) => { storeWall("console", [1400, 1200, 1000])(p, 0); p.wall("shoes", { widths: [1200, 900, 600], from: "corner" }); if (!p.has("mirror")) p.wall("mirror", { raw: { w: 700 } }); p.wall("bench", { widths: [1200, 900], from: "corner" }); };
-const wearing: Step = (p, v) => { p.wall(v % 3 === 1 ? "sliding" : "closet", { widths: [2800, 2400, 2000, 1600], raw: { h: Math.min(2400, p.r.h - 60) } }); p.wall("closet", { widths: [2400, 2000, 1600, 1200], raw: { h: Math.min(2400, p.r.h - 60) } }); if (v % 3 === 2) { const d = p.wall("dressing", { widths: [1200, 1000, 900] }); if (d) p.by(d, "pouf", 0, 560); } const m = middle(p.r), it = { ...p.new(v % 3 ? "bench" : "dresser", v % 3 ? { w: 1100 } : { w: 1200, d: 500 }), pos: [m[0], 0, m[1]] as V3 }; if (fits(it, p.items, p.r)) p.take(it); else { const s = { ...p.new("pouf"), pos: [m[0], 0, m[1]] as V3 }; if (fits(s, p.items, p.r)) p.take(s); } if (!p.has("mirror")) p.wall("mirror"); for (const c of p.items.filter((i) => i.kind === "piece" && i.tpl === "closet")) hang(p, c); };
+const wearing: Step = (p, v) => { if (v % 3 === 0 && !p.gen("elbow").length && !p.has("wardrobe", "sliding", "closet")) { const k = dressingFor(p.r, p.items, p.names, v); if (k) { p.items = k.items; if (!p.has("mirror")) p.wall("mirror"); if (!p.has("dresser")) { const m = middle(p.r), s = { ...p.new("pouf"), pos: [m[0], 0, m[1]] as V3 }; if (fits(s, p.items, p.r)) p.take(s); } for (const c of p.items.filter((i) => i.kind === "piece" && i.tpl === "closet")) hang(p, c); return; } } p.wall(v % 3 === 1 ? "sliding" : "closet", { widths: [2800, 2400, 2000, 1600], raw: { h: Math.min(2400, p.r.h - 60) } }); p.wall("closet", { widths: [2400, 2000, 1600, 1200], raw: { h: Math.min(2400, p.r.h - 60) } }); if (v % 3 === 2) { const d = p.wall("dressing", { widths: [1200, 1000, 900] }); if (d) p.by(d, "pouf", 0, 560); } const m = middle(p.r), it = { ...p.new(v % 3 ? "bench" : "dresser", v % 3 ? { w: 1100 } : { w: 1200, d: 500 }), pos: [m[0], 0, m[1]] as V3 }; if (fits(it, p.items, p.r)) p.take(it); else { const s = { ...p.new("pouf"), pos: [m[0], 0, m[1]] as V3 }; if (fits(s, p.items, p.r)) p.take(s); } if (!p.has("mirror")) p.wall("mirror"); for (const c of p.items.filter((i) => i.kind === "piece" && i.tpl === "closet")) hang(p, c); };
 /** Clothes on the open rails, folded things on the shelves. */
 function hang(p: Plan, it: Item) { for (const r of make(it).parts.filter((x) => x.key.endsWith("-rail"))) { const w = r.size[0] * 0.8, x = p.new("clothes", { w: Math.round(w), n: Math.min(12, Math.round(w / 65)) }), q = turn([r.pos[0], 0, r.pos[2]], [0, it.rot[1], 0]); p.items.push({ ...x, pos: [it.pos[0] + q[0], it.pos[1] + r.pos[1] + 40, it.pos[2] + q[2]], rot: [0, it.rot[1], 0] }); } fillShelves(p, it); }
 const showing: Step = (p, v) => { seating(p, v); p.wall("display"); p.wall("bookcase"); dining(6)(p, v); };
@@ -206,7 +206,7 @@ export function design(r: Room, styleId: string, keep: Item[], names: (l: L) => 
   return { room: best!.room, items: best!.items };
 }
 /** What each kind of piece is worth to a layout, so that a room without a wardrobe loses to one with it. */
-const LEAD: Record<string, number> = { bed: 30, sofa: 25, table: 7, cabinet: 7, lounge: 3, chair: 2, slatted: 3, lamp: 1, rug: 2, fixture: 6 };
+const LEAD: Record<string, number> = { bed: 30, sofa: 25, table: 7, cabinet: 7, lounge: 3, chair: 2, slatted: 3, lamp: 1, rug: 2, fixture: 6, unit: 6, elbow: 9, worktop: 1 };
 const worth = (items: Item[]) => { const had = new Set<string>(); return items.reduce((n, i) => { if (i.kind !== "piece") return n; const v = LEAD[template(i.tpl)!.gen] ?? 0, k = had.has(i.tpl) ? 0.3 : 1; had.add(i.tpl); return n + v * k; }, 0); };
 function lay(r: Room, styleId: string, keep: Item[], names: (l: L) => string, seed: number): { room: Room; items: Item[] } {
   const s = styleOf(styleId), room = restyleRoom(r, s), p = new Plan(room, s, keep, names, seed);

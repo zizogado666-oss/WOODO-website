@@ -160,8 +160,8 @@ export function stamp(g: BufferGeometry, [across, long, deep]: number[], o: numb
   return g;
 }
 /** Builds a part's shape and stores where every point lies inside the tree it was cut from. */
-export function geometry(p: Pick<Part, "shape" | "axis" | "size" | "grain" | "band" | "k" | "pose"> & { look: Look }, seed: number): BufferGeometry {
-  const g = form(p, seed), [a, b] = [0, 1, 2].filter((k) => k !== p.grain).sort((x, y) => p.size[y] - p.size[x]), long = p.grain, hard = p.shape === "box" || p.shape === "cyl" || p.shape === "flute";
+export function geometry(p: Pick<Part, "shape" | "axis" | "size" | "grain" | "band" | "k" | "pose" | "holes"> & { look: Look }, seed: number): BufferGeometry {
+  const g = form(p, seed), [a, b] = [0, 1, 2].filter((k) => k !== p.grain).sort((x, y) => p.size[y] - p.size[x]), long = p.grain, hard = p.shape === "box" || p.shape === "cyl" || p.shape === "flute" || p.shape === "slab";
   return stamp(g, [a, long, b], [rnd(seed) * 4000, rnd(seed + 5) * 4000, rnd(seed + 9) * 60], p.look, hard ? (face, plus, deep) => {
     const side = "xyz"[face] + (plus ? "+" : "-"), raw = face !== b && !(p.band ?? []).some((x) => x === side);
     return [raw ? (face === long ? 2 : 1) : 0, deep + p.size[b] / 2];

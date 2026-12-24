@@ -189,7 +189,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
   const calm = useDeferredValue(items), found = useMemo(() => (room ? check(calm, room, meta.okay) : []), [calm, room, meta.okay]), mine = found.filter((f) => f.level !== "idea" && f.items.some((i) => ids.includes(i.id)));
   const data: DockData | null = useMemo(() => {
     if (!ui.pro) return null;
-    const rows = cutList(calm), plan = sheetPlan(rows, sheet), checks: Check[] = [
+    const rows = cutList(calm), plan = sheetPlan(rows, sheet, prices.sizes), checks: Check[] = [
       ...issuesOf(calm).map(({ it, issue }) => ({ ...issue, items: [it] })),
       ...(room ? found.filter((f) => f.level !== "idea").map((f) => ({ level: f.level as "stop" | "warn", items: f.items, text: f.text })) : clashes(calm).map((items) => ({ level: "warn" as const, items, text: { en: "They take up the same space.", ar: "يشغلان المساحة نفسها." } }))),
       ...plan.flatMap((s) => s.tooBig.map((r) => ({ level: "warn" as const, items: calm.filter((i) => r.keys.some((k) => k.startsWith(`${i.id}/`))), text: { en: `Board ${r.code} is larger than one sheet.`, ar: `اللوح ${r.code} أكبر من اللوح الخام.` } }))),
@@ -246,7 +246,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
     cmd("p-left", "Library and scene panel", "لوحة المكتبة والمشهد", undefined, () => panel("left")), cmd("p-right", "Properties panel", "لوحة الخصائص", undefined, () => panel("right")), ...(ui.pro ? tabs : []).map(([v, l]) => cmd(`tab-${v}`, l.en, l.ar, undefined, () => { setTab(v); setUi((u) => ({ ...u, open: { ...u.open, dock: true } })); setSheetOpen("dock"); })),
     ...THEMES.map(([v, l]) => cmd(`theme-${v}`, `${l.en} theme`, `مظهر ${l.ar}`, undefined, () => setUi((u) => ({ ...u, theme: v })))), cmd("lang", "العربية (Arabic)", "English", undefined, () => location.assign(`/${other(lang)}/studio/pro`)), cmd("site", "Back to the website", "العودة إلى الموقع", undefined, () => location.assign(`/${lang}`)), cmd("full", "Full screen", "ملء الشاشة", "Shift+F", full),
     cmd("find", "Find a command", "ابحث عن أمر", "Ctrl+K", () => setDialog("find")), cmd("keys", "Keyboard and mouse", "لوحة المفاتيح والماوس", "?", () => setDialog("keys")),
-    ...templates.map((x) => cmd(`add-${x.id}`, `Add ${x.label.en.toLowerCase()}`, `أضف ${x.label.ar}`, undefined, () => addPiece(x.id))),
+    ...templates.filter((x) => !x.old).map((x) => cmd(`add-${x.id}`, `Add ${x.label.en.toLowerCase()}`, `أضف ${x.label.ar}`, undefined, () => addPiece(x.id))),
   ];
   const run = (id: string) => commands.find((c) => c.id === id)!.run(), keysOf = (id: string) => commands.find((c) => c.id === id)?.keys;
   const latest = useRef({ commands, ids, view, nudge, pickIds, part, tool, quiet: walk ? () => setWalk(false) : show_ ? () => setShow(null) : null, busy: welcome || !!wizard });
@@ -304,7 +304,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
     {!sel.length && room ? <Advice {...tell} found={found} ignored={meta.okay.length} okay={meta.okay} names={t} onReset={() => setMeta((m) => ({ ...m, okay: [] }))} onDesign={() => setDialog("auto")} onStyle={styleRoom} onClear={tidyAway} onSet={addGroup} />
       : <Properties key={`${ids.join()}${part ?? ""}`} pro={ui.pro} top={warnings || undefined} onCompare={() => setDialog("woods")} onMatch={matchAll} items={items} ids={ids} part={part} unit={unit} step={view.step} onUnit={(u) => setMeta((m) => ({ ...m, unit: u }))} onStep={(n) => setView((v) => ({ ...v, step: n }))} onHot={setHot} change={change} add={add} act={act} />}</div>;
   const tabList = tabs.map(([v, l]) => [v, l, v === "check" && data?.checks.length ? `${data.checks.length}` : undefined] as [Tab, L, string?]);
-  const dock = data && <Dock tab={tab} data={data} unit={unit} active={one ? `${one.id}/${one.kind === "board" ? "board" : (part ?? "")}` : null} sheet={sheet} prices={prices} hours={meta.hours}
+  const dock = data && <Dock items={calm} tab={tab} data={data} unit={unit} active={one ? `${one.id}/${one.kind === "board" ? "board" : (part ?? "")}` : null} sheet={sheet} prices={prices} hours={meta.hours}
     onRow={(r) => { const at = r.keys[0].indexOf("/"), id = r.keys[0].slice(0, at), key = r.keys[0].slice(at + 1); pickIds([id], key === "board" ? null : key); }} onSheet={(s) => { setSheet(s); saveSheet(s); }} onPrices={(p) => { setPrices(p); if (!savePrices(p)) setSaved("no"); }} onHours={(hours) => setMeta((m) => ({ ...m, hours }))} onShow={(its) => { pickIds(its.map((i) => i.id)); stage.current?.focus(its.map((i) => i.id)); }} />;
   const status = saved === "yes" ? t({ en: "Saved in this browser", ar: "محفوظ في هذا المتصفح" }) : saved === "busy" ? t({ en: "Saving", ar: "جارٍ الحفظ" }) : t({ en: "Not saved. Export a project file.", ar: "لم يُحفظ. صدّر ملف المشروع." });
   const showing = walk || !!show_, tools = TOOLS.map(([v, l, k, icon]) => <IconButton key={v} icon={icon} label={t(l)} keys={k} on={tool === v} onClick={() => setTool(v)} />);
@@ -398,7 +398,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
           onRestore={(i) => { const v = project.versions[i]; setTrial(null); setHist((h) => record(h, v.items, "", v.room ?? null)); pickIds([]); setDialog(""); setNote(t({ en: "Went back to the saved version. Undo returns to where you were.", ar: "رجعت إلى النسخة المحفوظة. التراجع يعيدك لما كنت عليه." })); }} />}
       </div>
       {paper?.kind === "customer" && <Summary project={project} shot={paper.shot} />}
-      {paper?.kind === "shop" && <Drawing project={project} rows={cutList(items)} plan={sheetPlan(cutList(items), sheet)} ware={hardware(items)} sheet={sheet} shot={paper.shot} />}
+      {paper?.kind === "shop" && <Drawing project={project} rows={cutList(items)} plan={sheetPlan(cutList(items), sheet, prices.sizes)} ware={hardware(items)} sheet={sheet} shot={paper.shot} />}
     </Env>
   );
 }

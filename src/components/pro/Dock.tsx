@@ -6,10 +6,12 @@ import { material } from "./materials";
 import type { Item } from "./project";
 import type { Issue } from "./furniture";
 import { show, type Unit } from "./units";
+import { amount } from "./pricelist";
+import PriceList, { today } from "./PriceList";
 import { offcuts, type CostLine, type costs, type hardware, type Prices, type Row, type Sheet, type SheetSet, type Stock } from "./workshop";
 
-export type Tab = "cut" | "sheets" | "ware" | "cost" | "check";
-export const tabs: [Tab, L][] = [["cut", { en: "Cut list", ar: "قائمة القطع" }], ["sheets", { en: "Sheet layouts", ar: "تقسيم الألواح" }], ["ware", { en: "Hardware", ar: "الإكسسوارات" }], ["cost", { en: "Cost", ar: "التكلفة" }], ["check", { en: "Checks", ar: "المراجعة" }]];
+export type Tab = "cut" | "sheets" | "ware" | "cost" | "prices" | "check";
+export const tabs: [Tab, L][] = [["cut", { en: "Cut list", ar: "قائمة القطع" }], ["sheets", { en: "Sheet layouts", ar: "تقسيم الألواح" }], ["ware", { en: "Hardware", ar: "الإكسسوارات" }], ["cost", { en: "Cost", ar: "التكلفة" }], ["prices", { en: "Price list", ar: "قائمة الأسعار" }], ["check", { en: "Checks", ar: "المراجعة" }]];
 export type Check = { text: L; level: Issue["level"]; items: Item[] };
 export type DockData = { rows: Row[]; plan: Stock[]; ware: ReturnType<typeof hardware>; cost: ReturnType<typeof costs>; checks: Check[] };
 
@@ -45,16 +47,16 @@ export function SheetDrawing({ s, o, active, onPick }: { s: Sheet; o: SheetSet; 
   );
 }
 
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${`${d.getMonth() + 1}`.padStart(2, "0")}-${`${d.getDate()}`.padStart(2, "0")}`; };
 const egp = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 0 });
 
-type Props = { tab: Tab; data: DockData; unit: Unit; active: string | null; onRow: (r: Row) => void; sheet: SheetSet; onSheet: (s: SheetSet) => void; prices: Prices; onPrices: (p: Prices) => void; hours: number; onHours: (n: number) => void; onShow: (items: Item[]) => void };
-export default function Dock({ tab, data, unit, active, onRow, sheet, onSheet, prices, onPrices, hours, onHours, onShow }: Props) {
+type Props = { items: Item[]; tab: Tab; data: DockData; unit: Unit; active: string | null; onRow: (r: Row) => void; sheet: SheetSet; onSheet: (s: SheetSet) => void; prices: Prices; onPrices: (p: Prices) => void; hours: number; onHours: (n: number) => void; onShow: (items: Item[]) => void };
+export default function Dock({ items, tab, data, unit, active, onRow, sheet, onSheet, prices, onPrices, hours, onHours, onShow }: Props) {
   const t = useT(), say = useSay(), { rows, plan, ware, cost, checks } = data, code = rows.find((r) => active && r.keys.includes(active))?.code;
   const none = <p className="p-4 text-(--dim)">{t({ en: "Add a piece and its boards are listed here.", ar: "أضف قطعة لتظهر ألواحها هنا." })}</p>;
   if (tab === "check") return checks.length ? (
     <ul className="py-2">{checks.map((c, i) => <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5"><span className={`max-w-[80ch] flex-1 ${c.level === "stop" ? "text-(--alert)" : ""}`}><strong className="font-medium">{c.items.map((x) => x.name).join(t({ en: " and ", ar: " و" }))}</strong>. {t(c.text)}</span><button type="button" className="pro-b pro-line" onClick={() => onShow(c.items)}>{t({ en: "Show", ar: "أظهر" })}</button></li>)}</ul>
   ) : <p className="p-4 text-(--dim)">{t({ en: "Nothing to fix. The studio looks for overlapping pieces, impossible sizes, shelves that would sag, tipping, and boards larger than a sheet. A maker should still check joints and fixings.", ar: "لا توجد مشاكل. يبحث الاستوديو عن القطع المتداخلة والمقاسات المستحيلة والأرفف التي قد تنحني وخطر الانقلاب والألواح الأكبر من اللوح الخام. وتبقى مراجعة الوصلات والتثبيت على النجار." })}</p>;
+  if (tab === "prices") return <PriceList items={items} prices={prices} onPrices={onPrices} />;
   if (!rows.length) return none;
 
   if (tab === "cut") return <CutTable rows={rows} onRow={onRow} active={active} unit={unit} />;
@@ -73,9 +75,9 @@ export default function Dock({ tab, data, unit, active, onRow, sheet, onSheet, p
         {!plan.length && <p className="text-(--dim)">{t({ en: "This project uses solid wood only, so there are no sheets to cut.", ar: "المشروع كله خشب صلب، فلا توجد ألواح للتقسيم." })}</p>}
         {plan.map((s) => (
           <section key={s.m + s.t}>
-            <h3 className="mb-2 font-medium">{t(material(s.m).label)}{t({ en: ",", ar: "،" })} {say(s.t)} <span className="font-normal text-(--dim)">{t({ en: `${s.sheets.length} ${s.sheets.length === 1 ? "sheet" : "sheets"}, ${Math.round(s.used * 100)}% used`, ar: `عدد الألواح ${s.sheets.length}، المستخدم ${Math.round(s.used * 100)}%` })}</span></h3>
+            <h3 className="mb-2 font-medium">{t(material(s.m).label)}{t({ en: ",", ar: "،" })} {say(s.t)} <span className="font-normal text-(--dim)">{t({ en: `${s.sheets.length} ${s.sheets.length === 1 ? "sheet" : "sheets"}, ${Math.round(s.used * 100)}% used`, ar: `عدد الألواح ${s.sheets.length}، المستخدم ${Math.round(s.used * 100)}%` })}{s.size !== sheet && t({ en: `, sheet ${s.size.l} × ${s.size.w} mm`, ar: `، اللوح ${s.size.l} × ${s.size.w} مم` })}</span></h3>
             {s.tooBig.length > 0 && <p className="mb-2 text-(--alert)">{t({ en: `${s.tooBig.map((r) => r.code).join(", ")}: longer or wider than this sheet. Use a larger sheet or join boards.`, ar: `${s.tooBig.map((r) => r.code).join("، ")}: أكبر من هذا اللوح. استخدم لوحًا أكبر أو اجمع لوحين.` })}</p>}
-            <div dir="ltr" className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">{s.sheets.map((x, i) => <SheetDrawing key={i} s={x} o={sheet} active={code} onPick={(c) => onRow(rows.find((r) => r.code === c)!)} />)}</div>
+            <div dir="ltr" className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">{s.sheets.map((x, i) => <SheetDrawing key={i} s={x} o={s.size} active={code} onPick={(c) => onRow(rows.find((r) => r.code === c)!)} />)}</div>
           </section>
         ))}
       </div>
@@ -89,9 +91,9 @@ export default function Dock({ tab, data, unit, active, onRow, sheet, onSheet, p
   /* Costs */
   const price = (l: CostLine, v: string): string | void => {
     if (!v.trim()) { const unitPrices = { ...prices.unit }; delete unitPrices[l.key]; return onPrices({ ...prices, unit: unitPrices }); }
-    const n = Number(v.replace(/,/g, "").replace(/[٠-٩]/g, (d) => `${"٠١٢٣٤٥٦٧٨٩".indexOf(d)}`));
-    if (!Number.isFinite(n) || n < 0) return t({ en: "Type a price in EGP.", ar: "اكتب السعر بالجنيه." });
-    onPrices({ ...prices, unit: { ...prices.unit, [l.key]: { v: n, on: today() } } });
+    const n = amount(v);
+    if (n === null) return t({ en: "Type a price in EGP.", ar: "اكتب السعر بالجنيه." });
+    onPrices({ ...prices, unit: { ...prices.unit, [l.key]: { ...prices.unit[l.key], v: n, on: today() } } });
   };
   const total = (l: L, v: number, strong = false) => <p className={`flex justify-between gap-6 ${strong ? "border-t border-(--line) pt-2 text-[17px] font-medium" : ""}`}><span className={strong ? "" : "text-(--dim)"}>{t(l)}</span><span className="tabular-nums">{egp(v)}</span></p>;
   return (

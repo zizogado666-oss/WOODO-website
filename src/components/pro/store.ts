@@ -27,8 +27,9 @@ const n = (v: unknown, lo: number, hi: number, or: number) => (typeof v === "num
 const PRICES = "woodo-pro/prices", SHEET = "woodo-pro/sheet", UI = "woodo-pro/ui";
 export function loadPrices(): Prices {
   const o = (read(PRICES) ?? {}) as Partial<Prices>, d = priceDefaults, unit: Prices["unit"] = {};
-  for (const [k, x] of Object.entries(o.unit ?? {})) if (x && typeof x.v === "number" && x.v >= 0 && Number.isFinite(x.v)) unit[k] = { v: x.v, on: String(x.on ?? "").slice(0, 10) };
-  return { unit, waste: n(o.waste, 0, 200, d.waste), overhead: n(o.overhead, 0, 300, d.overhead), margin: n(o.margin, 0, 90, d.margin), vat: n(o.vat, 0, 50, d.vat) };
+  for (const [k, x] of Object.entries(o.unit ?? {})) if (x && typeof x.v === "number" && x.v >= 0 && Number.isFinite(x.v)) unit[k] = { v: x.v, on: String(x.on ?? "").slice(0, 10), ...(typeof x.by === "string" && x.by ? { by: x.by.slice(0, 60) } : {}) };
+  const sizes: NonNullable<Prices["sizes"]> = {}; for (const [k, x] of Object.entries(o.sizes ?? {})) if (Array.isArray(x) && x.length === 2 && x.every((v) => typeof v === "number" && v >= 300 && v <= 6000)) sizes[k] = [x[0], x[1]];
+  return { unit, sizes, waste: n(o.waste, 0, 200, d.waste), overhead: n(o.overhead, 0, 300, d.overhead), margin: n(o.margin, 0, 90, d.margin), vat: n(o.vat, 0, 50, d.vat) };
 }
 export const savePrices = (p: Prices) => write(PRICES, p);
 export function loadSheet(): SheetSet {

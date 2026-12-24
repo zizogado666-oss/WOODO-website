@@ -1,9 +1,13 @@
 import type { L } from "@/lib/i18n";
 import { material, type Look } from "./materials.ts";
 import { int, Kit, len, lookOf, mm, mmAr, more, pick, yes, type Build, type Def, type Gen, type Looks, type P, type Part, type Raw, type V3 } from "./kit.ts";
+import { appliances } from "./appliances.ts";
+import { drawer, FACE, faced, FLUTED, handle, hingesFor, RUNNERS } from "./joinery.ts";
+import { kitchenGens } from "./cabinetry.ts";
 import { madeGens, propGens } from "./props.ts";
 import { evaluate } from "./units.ts";
 export * from "./kit.ts";
+export { hingesFor } from "./joinery.ts";
 
 /** How far a shelf bends under a full row of books (30 kg per metre), simply supported at both ends. */
 export const sag = (span: number, depth: number, t: number, stiff: number) => (5 * 0.3 * span ** 4) / (384 * stiff * ((depth * t ** 3) / 12));
@@ -11,34 +15,6 @@ function checkSag(k: Kit, span: number, depth: number, t: number, look: Look) {
   const bend = sag(span, depth, t, material(look.m).stiff);
   if (bend > span / 200) k.warn(`A ${mm(span)} shelf would bend about ${bend.toFixed(1)} mm under books. Use a thicker board, a stiffer material or one more bay.`, `رف بطول ${mmAr(span)} قد ينحني حوالي ${bend.toFixed(1)} مم تحت الكتب. استخدم لوحًا أسمك أو خامة أقوى أو أضف قسمًا.`);
 }
-
-const RUNNERS = [600, 550, 500, 450, 400, 350, 300, 250];
-const BOX = 15, SLIDE = 13; // drawer box sides, and the space a ball-bearing runner takes on each side
-/** A drawer: face, box and runners. `x0..x1` is the clear opening, `y0..y1` the height the box may use. `z` is the plane the face sits on. */
-function drawer(k: Kit, id: string, face: { x: number; y: number; w: number; h: number; t: number }, x0: number, x1: number, y0: number, y1: number, z: number, deep: number, flute: boolean) {
-  const run = RUNNERS.find((r) => r <= deep - 10), out = (run ?? 250) * 0.75, moves = { slide: [0, 0, out] as V3 };
-  k.add(`${id}-face`, "Drawer front", "واجهة درج", "front", [face.w, face.h, face.t], [face.x, face.y, z + face.t / 2 + (face.t > 0 ? 2 : 0)], flute ? 1 : 0, ["x-", "x+", "y-", "y+"], { ...(flute ? FLUTED : {}), slide: [0, 0, out] });
-  if (!run) return k.stop("Too shallow for drawer runners. They need at least 260 mm inside.", "العمق لا يكفي لمجاري الأدراج. تحتاج ٢٦٠ مم على الأقل من الداخل.");
-  const bw = x1 - x0 - 2 * SLIDE, bh = y1 - y0 - 6, cx = (x0 + x1) / 2, cz = z - run / 2, cy = y0 + 6 + bh / 2;
-  if (bh < 50) return k.stop("The drawers are too low to hold a box. Use fewer drawers or a taller space.", "الأدراج منخفضة جدًا. قلّل عددها أو زد الارتفاع.");
-  for (const [s, a] of [["l", -1], ["r", 1]] as const) k.add(`${id}-side-${s}`, "Drawer side", "جنب درج", "inner", [BOX, bh, run], [cx + a * (bw / 2 - BOX / 2), cy, cz], 2, ["y+"], moves);
-  for (const [s, a] of [["b", -1], ["f", 1]] as const) k.add(`${id}-end-${s}`, "Drawer end", "طرف درج", "inner", [bw - 2 * BOX, bh, BOX], [cx, cy, cz + a * (run / 2 - BOX / 2)], 0, ["y+"], moves);
-  k.add(`${id}-base`, "Drawer bottom", "قاع درج", "inner", [bw, 6, run], [cx, y0 + 3, cz], 0, undefined, moves);
-  k.need(`runner-${run}`, `Drawer runners, ${run} mm (pair)`, `مجرى درج ${run} مم (زوج)`, 1);
-}
-const FLUTED: Partial<Part> = { shape: "flute", note: { en: "Fluted face, 20 mm pitch", ar: "وجه مضلع، كل ٢٠ مم" } };
-
-function handle(k: Kit, id: string, style: string, x: number, y: number, z: number, upright: boolean, moves: Partial<Part>) {
-  if (style === "bar") {
-    k.add(id, "Bar handle", "مقبض طولي", "metal", upright ? [10, 160, 10] : [160, 10, 10], [x, y, z + 23], 0, undefined, moves);
-    k.need("bar", "Bar handle, 160 mm", "مقبض طولي ١٦٠ مم", 1);
-  } else if (style === "knob") {
-    k.add(id, "Knob", "مقبض دائري", "metal", [28, 28, 26], [x, y, z + 13], 2, undefined, { shape: "cyl", axis: 2, ...moves });
-    k.need("knob", "Knob, 28 mm", "مقبض دائري ٢٨ مم", 1);
-  } else k.need("push", "Push-to-open catch", "فتح بالضغط", 1);
-}
-/** Typical hinge count for a door of this height. */
-export const hingesFor = (h: number) => (h <= 900 ? 2 : h <= 1600 ? 3 : h <= 2000 ? 4 : 5);
 
 /* ---------- Cabinets, bookcases, wardrobes ---------- */
 const slides = (p: P) => !!p.sliding && p.doors > 0 && p.drawers === 0 && p.cols > 1;
@@ -53,6 +29,7 @@ const cabinet: Gen = {
     yes("sliding", "Sliding doors", "أبواب جرارة", false, { when: (p) => p.doors > 0 && p.drawers === 0 && p.cols > 1 }),
     pick("handle", "Handles", "المقابض", "none", [["none", "Push to open", "فتح بالضغط"], ["knob", "Knob", "دائري"], ["bar", "Bar", "طولي"]], { when: (p) => p.doors + p.drawers > 0 && !slides(p) }),
     yes("flute", "Fluted fronts", "واجهات مضلعة", false, { when: (p) => p.doors + p.drawers > 0 }),
+    FACE((p) => p.doors + p.drawers > 0 && !p.flute),
     pick("base", "Stands on", "القاعدة", "legs", [["legs", "Legs", "أرجل"], ["plinth", "Plinth", "وزرة"], ["floor", "Floor", "الأرض"], ["wall", "Wall-hung", "معلقة"]]),
     len("bh", "Base height", "ارتفاع القاعدة", 40, 300, 150, { when: (p) => p.base === "legs" || p.base === "plinth" }),
     len("t", "Board thickness", "سُمك اللوح", 12, 50, 18, more), yes("over", "Top covers the sides", "السطح يغطي الجوانب", true, more), yes("pad", "Seat cushion on top", "وسادة جلوس فوق السطح", false, { ...more, when: (p) => p.h <= 600 }),
@@ -98,7 +75,7 @@ const cabinet: Gen = {
       const hung = i < p.rails && h >= 1200;
       for (let j = 0; j < n; j++) {
         const top = f1 - j * tile, bot = top - tile;
-        drawer(k, `b${i}-dr${j}`, { x: (e0 + e1) / 2, y: (top + bot) / 2, w: e1 - e0 - gap, h: tile - gap, t }, x0, x1, Math.max(bot + 12, yb + 5), Math.min(top - 25, yt - 10), zf, cd, p.flute);
+        drawer(k, `b${i}-dr${j}`, { x: (e0 + e1) / 2, y: (top + bot) / 2, w: e1 - e0 - gap, h: tile - gap, t }, x0, x1, Math.max(bot + 12, yb + 5), Math.min(top - 25, yt - 10), zf, cd, faced(p));
         handle(k, `b${i}-dr${j}-h`, p.handle, (e0 + e1) / 2, (top + bot) / 2, d / 2, false, { slide: [0, 0, (RUNNERS.find((r) => r <= cd - 10) ?? 250) * 0.75] });
       }
       const roof = n && !only ? low - t / 2 : yt;
@@ -118,14 +95,14 @@ const cabinet: Gen = {
       }
       if (sliding) { // two tracks, one behind the other; every door overlaps its neighbour by 30 mm
         const back = i % 2 === 1, a0 = Math.max(-w / 2, e0 - 15), a1 = Math.min(w / 2, e1 + 15), dw = a1 - a0, dh = f1 - f0 - 6, to = i === cols - 1 ? -1 : 1;
-        k.add(`b${i}-door0`, "Sliding door", "باب جرار", "front", [dw, dh, t], [(a0 + a1) / 2, (f0 + f1) / 2, zf + 2 + t / 2 + (back ? 0 : t + 4)], 1, ["x-", "x+", "y-", "y+"], { ...(p.flute ? FLUTED : {}), slide: [to * (e1 - e0) * 0.9, 0, 0] });
+        k.add(`b${i}-door0`, "Sliding door", "باب جرار", "front", [dw, dh, t], [(a0 + a1) / 2, (f0 + f1) / 2, zf + 2 + t / 2 + (back ? 0 : t + 4)], 1, ["x-", "x+", "y-", "y+"], { ...faced(p), slide: [to * (e1 - e0) * 0.9, 0, 0] });
         k.need("slider", "Sliding door gear with track", "مجموعة باب جرار بالمجرى", 1);
         if (dw > 1200) k.warn(`A sliding door ${mm(dw)} wide is heavy to move. Use one more bay.`, `باب جرار بعرض ${mmAr(dw)} ثقيل في الحركة. أضف قسمًا.`);
       } else if (p.doors && !only) {
         const dh = low - f0 - gap, dw = (e1 - e0) / p.doors - gap;
         for (let q = 0; q < p.doors; q++) {
           const x = e0 + (q + 0.5) * ((e1 - e0) / p.doors), y = (low + f0) / 2, opensRight = p.doors === 2 ? q === 0 : i % 2 === 0, moves = { swing: { x: x - (opensRight ? 1 : -1) * (dw / 2), z: zf + 2, a: opensRight ? -105 : 105 } };
-          k.add(`b${i}-door${q}`, "Door", "باب", "front", [dw, dh, t], [x, y, zf + 2 + t / 2], 1, ["x-", "x+", "y-", "y+"], { ...(p.flute ? FLUTED : {}), ...moves });
+          k.add(`b${i}-door${q}`, "Door", "باب", "front", [dw, dh, t], [x, y, zf + 2 + t / 2], 1, ["x-", "x+", "y-", "y+"], { ...faced(p), ...moves });
           k.need("hinge", "Soft-close hinge", "مفصلة هادئة", hingesFor(dh));
           const hy = p.base === "wall" ? f0 + 130 : Math.min(low - Math.min(130, dh / 2), Math.max(f0 + 130, 1000));
           handle(k, `b${i}-door${q}-h`, p.handle, x + (opensRight ? 1 : -1) * (dw / 2 - 35), hy, d / 2, true, moves);
@@ -201,7 +178,7 @@ const table: Gen = {
         for (let i = 0; i <= drawers; i++) k.add(`runner-${i}`, "Drawer support", "حامل مجرى", "inner", [18, ah - 4, deep], [-long / 2 + (i === 0 ? 9 : i === drawers ? long - 9 : i * tile), H - (ah - 4) / 2, plane - deep / 2], 2);
         for (let i = 0; i < drawers; i++) {
           const e0 = -long / 2 + i * tile, x0 = i === 0 ? e0 + 18 : e0 + 9, x1 = e0 + tile - (i === drawers - 1 ? 18 : 9);
-          drawer(k, `dr${i}`, { x: e0 + tile / 2, y: ay, w: tile - 3, h: ah - 3, t: p.at }, x0, x1, H - ah + 8, H - 8, plane, deep, false);
+          drawer(k, `dr${i}`, { x: e0 + tile / 2, y: ay, w: tile - 3, h: ah - 3, t: p.at }, x0, x1, H - ah + 8, H - 8, plane, deep, {});
           handle(k, `dr${i}-h`, p.handle, e0 + tile / 2, ay, plane + 2 + p.at, false, { slide: [0, 0, (RUNNERS.find((r) => r <= deep - 10) ?? 250) * 0.75] });
         }
       }
@@ -302,24 +279,26 @@ const frame: Gen = {
   },
 };
 
-const gens = { cabinet, table, wallShelf, slatted, bed, frame, ...madeGens, ...propGens };
+const gens = { cabinet, table, wallShelf, slatted, bed, frame, ...kitchenGens, ...madeGens, ...propGens };
 export type GenId = keyof typeof gens;
 
-export type Group = "living" | "bedroom" | "dining" | "office" | "kitchen" | "wall" | "seat" | "light" | "decor" | "build" | "people";
+export type Group = "living" | "bedroom" | "dining" | "office" | "kitchen" | "appliance" | "wall" | "seat" | "light" | "decor" | "build" | "people";
 export const groups: Record<Group, L> = {
   living: { en: "Living room", ar: "غرفة المعيشة" }, bedroom: { en: "Bedroom", ar: "غرفة النوم" }, dining: { en: "Dining room", ar: "غرفة الطعام" },
-  office: { en: "Office", ar: "المكتب" }, kitchen: { en: "Kitchen and bathroom", ar: "المطبخ والحمام" }, wall: { en: "Walls and frames", ar: "الحوائط والإطارات" },
+  office: { en: "Office", ar: "المكتب" }, kitchen: { en: "Kitchen and bathroom", ar: "المطبخ والحمام" }, appliance: { en: "Built-in appliances", ar: "أجهزة مدمجة" }, wall: { en: "Walls and frames", ar: "الحوائط والإطارات" },
   seat: { en: "Sofas and armchairs", ar: "كنب وكراسي" }, light: { en: "Lamps", ar: "الإضاءة" }, decor: { en: "Rugs, plants, objects", ar: "سجاد ونباتات وأشياء" }, build: { en: "Building and appliances", ar: "عناصر البناء والأجهزة" }, people: { en: "People", ar: "أشخاص" },
 };
 export type Template = { id: string; label: L; group: Group; gen: GenId; set: Record<string, number | boolean | string>; looks: Looks;
   prop?: boolean; // dresses the scene; WOODO does not sell it
   on?: "flat" | "wall" | "ceiling" | "top"; // where it goes, when that is not simply on the floor
   up?: number; // usual height above the floor for things on a wall
+  old?: boolean; // kept for projects that already use it, no longer offered
 };
 const T = (id: string, en: string, ar: string, group: Group, gen: GenId, set: Template["set"], looks: Looks = {}): Template => ({ id, label: { en, ar }, group, gen, set, looks });
 const oakSolid: Looks = { body: { m: "oak-euro", f: "oil" } }, walnutSolid: Looks = { body: { m: "walnut", f: "oil" }, metal: { m: "brass", f: "raw" } };
 const walnutVeneer: Looks = { body: { m: "walnut-block", f: "matt" }, leg: { m: "walnut", f: "oil" } }, whiteBox: Looks = { body: { m: "melamine-white", f: "raw" }, metal: { m: "steel", f: "raw" } };
 
+const sage: Looks = { ...whiteBox, front: { m: "mdf", f: "paint", c: "#8b9384" } };
 const white: Looks = { body: { m: "ceramic", f: "raw", c: "#f2efe9" }, accent: { m: "ceramic", f: "raw", c: "#dfdbd2" }, back: { m: "mdf", f: "paint", c: "#26221f" }, metal: { m: "chrome", f: "raw" } }, plaster: Looks = { body: { m: "plaster", f: "raw" } };
 const dark: Looks = { metal: { m: "steel", f: "raw" }, back: { m: "screen", f: "raw" } };
 const green: Looks = { body: { m: "ceramic", f: "raw", c: "#b9a88f" }, back: { m: "mdf", f: "paint", c: "#2d231b" }, leg: { m: "mdf", f: "paint", c: "#5a4633" }, accent: { m: "leaf", f: "raw" } };
@@ -346,9 +325,9 @@ export const templates: Template[] = [
   T("meeting", "Meeting table", "طاولة اجتماعات", "office", "table", { w: 2400, h: 750, d: 1100, tt: 36, legs: "panel", leg: 40, inset: 300 }, { body: { m: "oak-block", f: "matt" } }),
   T("files", "Drawer pedestal", "وحدة أدراج مكتب", "office", "cabinet", { w: 420, h: 620, d: 550, cols: 1, doors: 0, shelves: 0, drawers: 3, base: "floor", handle: "bar" }),
   T("shelving", "Shelving wall", "حائط أرفف", "office", "cabinet", { w: 2400, h: 2300, d: 350, cols: 3, doors: 0, shelves: 5, base: "plinth", bh: 80, t: 25, over: false }),
-  T("base", "Kitchen base unit", "وحدة مطبخ سفلية", "kitchen", "cabinet", { w: 900, h: 870, d: 580, cols: 1, doors: 2, shelves: 1, base: "plinth", bh: 120, over: false, handle: "bar" }, { ...whiteBox, front: { m: "mdf", f: "paint", c: "#8b9384" } }),
-  T("upper", "Kitchen wall unit", "وحدة مطبخ علوية", "kitchen", "cabinet", { w: 800, h: 720, d: 350, cols: 1, doors: 2, shelves: 2, base: "wall", over: false, handle: "bar" }, { ...whiteBox, front: { m: "mdf", f: "paint", c: "#8b9384" } }),
-  T("pantry", "Pantry unit", "خزانة مؤن", "kitchen", "cabinet", { w: 600, h: 2200, d: 580, cols: 1, doors: 1, shelves: 5, base: "plinth", bh: 120, over: false, handle: "bar" }, { ...whiteBox, front: { m: "oak-mdf", f: "matt" } }),
+  { ...T("base", "Kitchen base unit", "وحدة مطبخ سفلية", "kitchen", "cabinet", { w: 900, h: 870, d: 580, cols: 1, doors: 2, shelves: 1, base: "plinth", bh: 120, over: false, handle: "bar" }, { ...whiteBox, front: { m: "mdf", f: "paint", c: "#8b9384" } }), old: true },
+  { ...T("upper", "Kitchen wall unit", "وحدة مطبخ علوية", "kitchen", "cabinet", { w: 800, h: 720, d: 350, cols: 1, doors: 2, shelves: 2, base: "wall", over: false, handle: "bar" }, { ...whiteBox, front: { m: "mdf", f: "paint", c: "#8b9384" } }), old: true },
+  { ...T("pantry", "Pantry unit", "خزانة مؤن", "kitchen", "cabinet", { w: 600, h: 2200, d: 580, cols: 1, doors: 1, shelves: 5, base: "plinth", bh: 120, over: false, handle: "bar" }, { ...whiteBox, front: { m: "oak-mdf", f: "matt" } }), old: true },
   T("vanity", "Bathroom vanity", "وحدة حوض", "kitchen", "cabinet", { w: 1000, h: 500, d: 480, cols: 1, doors: 0, shelves: 0, drawers: 2, base: "wall", handle: "none", flute: true }, walnutVeneer),
   { ...T("float", "Floating shelves", "أرفف معلقة", "wall", "wallShelf", {}, oakSolid), on: "wall", up: 1200 },
   T("slat", "Slatted wall", "حائط شرائح", "wall", "slatted", { w: 1200, h: 2400 }, { body: { m: "oak-mdf", f: "matt" }, back: { m: "mdf", f: "paint", c: "#26221f" } }),
@@ -379,7 +358,20 @@ export const templates: Template[] = [
   T("reception", "Reception desk", "كاونتر استقبال", "office", "cabinet", { w: 2000, h: 1100, d: 600, cols: 3, doors: 1, shelves: 1, flute: true, base: "plinth", bh: 80, t: 25 }, walnutVeneer),
   T("credenza", "Credenza", "كريدنزا", "office", "cabinet", { w: 1800, h: 720, d: 450, cols: 3, doors: 1, sliding: true, shelves: 1, base: "legs", bh: 160 }, walnutVeneer),
   T("island", "Kitchen island", "جزيرة مطبخ", "kitchen", "cabinet", { w: 1800, h: 900, d: 850, cols: 3, doors: 1, shelves: 1, drawers: 1, dh: 180, base: "plinth", bh: 100, t: 20, handle: "bar" }, { ...whiteBox, front: { m: "oak-mdf", f: "matt" }, top: { m: "marble", f: "raw" } }),
-  T("drawersbase", "Kitchen drawer unit", "وحدة أدراج مطبخ", "kitchen", "cabinet", { w: 900, h: 870, d: 580, cols: 1, doors: 0, shelves: 0, drawers: 3, base: "plinth", bh: 120, over: false, handle: "bar" }, { ...whiteBox, front: { m: "mdf", f: "paint", c: "#8b9384" } }),
+  { ...T("drawersbase", "Kitchen drawer unit", "وحدة أدراج مطبخ", "kitchen", "cabinet", { w: 900, h: 870, d: 580, cols: 1, doors: 0, shelves: 0, drawers: 3, base: "plinth", bh: 120, over: false, handle: "bar" }, { ...whiteBox, front: { m: "mdf", f: "paint", c: "#8b9384" } }), old: true },
+
+  // Kitchen units. Each is a real cabinet with the opening its appliance asks for.
+  ...([
+    ["kbase", "Base unit", "وحدة سفلية", { w: 800 }], ["kdrawers", "Drawer unit", "وحدة أدراج", { w: 800, kind: "drawers" }], ["ksink", "Sink unit", "وحدة حوض", { w: 800, on: "sink50" }], ["koven", "Oven and hob unit", "وحدة فرن وبوتاجاز", { w: 600, kind: "oven", on: "hob60" }], ["khob", "Hob over drawers", "بوتاجاز فوق أدراج", { w: 900, kind: "drawers", on: "hob60" }], ["kdish", "Dishwasher bay", "مكان غسالة أطباق", { w: 600, kind: "dish", app: "dish60" }],
+    ["kwaste", "Pull-out bins", "وحدة سلال مهملات", { w: 450, kind: "waste" }], ["kbottle", "Narrow pull-out", "وحدة ضيقة منزلقة", { w: 300, kind: "bottle" }], ["kblind", "Corner with a hidden part", "وحدة ركن بجزء مخفي", { w: 1100, kind: "blind" }],
+    ["kwall", "Wall unit", "وحدة علوية", { w: 800, h: 720, d: 350, base: "wall", shelves: 2 }], ["khood", "Hood unit", "وحدة شفاط", { w: 600, h: 720, d: 350, base: "wall", kind: "hood", app: "hood60" }], ["kmicro", "Microwave wall unit", "وحدة ميكروويف علوية", { w: 600, h: 720, d: 350, base: "wall", kind: "micro", app: "micro" }],
+    ["ktall", "Tall larder", "خزانة مؤن طويلة", { w: 600, h: 2200, shelves: 5, n: 1 }], ["ktower", "Tall oven unit", "عمود فرن", { w: 600, h: 2200, kind: "tower" }], ["kduo", "Tall oven and microwave unit", "عمود فرن وميكروويف", { w: 600, h: 2200, kind: "duo" }], ["kfridge", "Built-in fridge unit", "وحدة ثلاجة مدمجة", { w: 600, h: 2200, kind: "fridge", app: "fridge" }],
+    ["kfiller", "Filler strip", "حشوة", { w: 50, kind: "filler" }], ["kpanel", "End panel", "جنب نهائي", { w: 18, kind: "panel", d: 600 }],
+  ] as [string, string, string, Template["set"]][]).map(([id, en, ar, set]) => T(id, en, ar, "kitchen", "unit", set, sage)),
+  T("kcorner", "L-shaped corner unit", "وحدة ركن على شكل L", "kitchen", "elbow", {}, sage), T("kcarousel", "Corner unit with turning trays", "وحدة ركن بصوانٍ دوارة", "kitchen", "elbow", { inside: "carousel" }, sage),
+  T("kwallcorner", "Corner wall unit", "وحدة ركن علوية", "kitchen", "elbow", { w: 600, b: 600, leg: 350, h: 720, base: "wall", shelves: 2 }, sage),
+  T("worktop", "Worktop", "سطح عمل", "kitchen", "worktop", {}, { top: { m: "marble", f: "raw" }, body: { m: "marble", f: "raw" } }),
+  T("robecorner", "Corner wardrobe", "دولاب ركن", "bedroom", "elbow", { w: 1100, b: 1100, leg: 600, h: 2400, inside: "rail", doors: false, bh: 80, bt: 8 }, { body: { m: "oak-block", f: "matt" } }),
 
   ...([
     ["sofa3", "Three-seat sofa", "كنبة ثلاثية", "seat", "sofa", {}, { soft: { m: "linen", f: "raw" }, accent: { m: "velvet", f: "raw", c: "#8a5a3c" } }],
@@ -424,7 +416,8 @@ export const templates: Template[] = [
     ["bath", "Bathtub", "بانيو", "build", "fixture", { w: 1700, h: 560, d: 750, kind: "bath" }, white],
     ["shower", "Shower screen", "زجاج دش", "build", "fixture", { w: 1000, h: 2000, d: 30, kind: "shower" }, { glass: { m: "glass", f: "raw" }, metal: { m: "steel", f: "raw" } }],
     ["person", "Person", "شخص", "people", "person", {}, { body: { m: "ceramic", f: "raw", c: "#b8ab9a" } }],
-  ] as [string, string, string, Group, GenId, Template["set"], Looks, Template["on"]?, number?][]).map(([id, en, ar, g, gen, set, looks, on, up]): Template => ({ ...T(id, en, ar, g, gen, set, looks), prop: true, on, up })),
+  ] as [string, string, string, Group, GenId, Template["set"], Looks, Template["on"]?, number?][]).map(([id, en, ar, g, gen, set, looks, on, up]): Template => ({ ...T(id, en, ar, g, gen, set, looks), prop: true, on, up, old: ["hob", "oven"].includes(id) })),
+  ...appliances.map((a): Template => ({ ...T(`app-${a.id}`, a.label.en, a.label.ar, "appliance", "loose", { app: a.id }), prop: true, ...(a.slot === "hob" || a.slot === "sink" ? { on: "top" as const } : a.slot === "hood" ? { on: "wall" as const, up: 1500 } : {}) })),
 ];
 const byId = new Map(templates.map((t) => [t.id, t]));
 export const template = (id: string) => byId.get(id);

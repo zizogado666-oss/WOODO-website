@@ -9,13 +9,16 @@ export type Side = "x-" | "x+" | "y-" | "y+" | "z-" | "z+";
 export type Role = "body" | "top" | "front" | "back" | "leg" | "inner" | "metal" | "glass" | "soft" | "accent";
 export type Part = {
   key: string; name: L; role: Role;
-  shape: "box" | "cyl" | "flute" | "taper" | "bend" | "soft" | "ball" | "drape" | "leaf" | "figure"; axis?: 0 | 1 | 2; // axis: the direction a cylinder runs in
+  shape: "box" | "cyl" | "flute" | "taper" | "bend" | "soft" | "ball" | "drape" | "leaf" | "figure" | "shaker" | "slab"; axis?: 0 | 1 | 2; // axis: the direction a cylinder runs in
   k?: number; // taper: size at the foot against the top. bend: how far the middle sits back, mm. soft: corner radius, mm. leaf: number of leaves
   tilt?: V3; // degrees, about the part's own centre
   swing?: { x: number; z: number; a: number }; slide?: V3; // how a door turns (about an upright line) or a drawer travels
   decor?: boolean; // shown for the picture, never cut or priced
   glow?: number; // light it gives when the lamps are on
   pose?: string;
+  holes?: [number, number, number, number][]; // slab: openings cut through it, each x, z, width and depth from its middle
+  through?: boolean; // hangs through an opening in what lies on top, so meeting it is no clash
+  fixed?: Look; // a bought part keeps its own material
   size: V3; pos: V3; grain: 0 | 1 | 2; band?: Side[]; note?: L;
 };
 export type Ware = { key: string; name: L; qty: number };

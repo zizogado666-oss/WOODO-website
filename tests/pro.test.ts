@@ -47,7 +47,7 @@ test("every template, at its limits and in between, builds boards that stay insi
       for (const x of parts) {
         if (x.role === "metal" || x.decor) continue; // handles stand proud of the doors, cushions sit on top
         assert.ok(Math.abs(x.pos[0]) + x.size[0] / 2 <= p.w / 2 + 0.01, `${id}: ${x.key} is too wide`);
-        if (t.gen !== "wallShelf") assert.ok(x.pos[1] + x.size[1] / 2 <= p.h + 0.01 && x.pos[1] - x.size[1] / 2 >= -0.01, `${id}: ${x.key} is too tall`);
+        if (t.gen !== "wallShelf" && x.key !== "upstand") assert.ok(x.pos[1] + x.size[1] / 2 <= p.h + 0.01 && x.pos[1] - x.size[1] / 2 >= -0.01, `${id}: ${x.key} is too tall`);
         if (t.gen === "cabinet") assert.ok(Math.abs(x.pos[2]) + x.size[2] / 2 <= p.d / 2 + 0.01, `${id}: ${x.key} is too deep`);
       }
     }

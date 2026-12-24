@@ -52,7 +52,7 @@ export const sheetDefaults: SheetSet = { l: 2440, w: 1220, kerf: 3, trim: 10, ke
 export type Laid = { code: string; x: number; y: number; l: number; w: number; turned: boolean };
 type Rect = { x: number; y: number; l: number; w: number };
 export type Sheet = { laid: Laid[]; free: Rect[] };
-export type Stock = { m: string; t: number; sheets: Sheet[]; tooBig: Row[]; used: number };
+export type Stock = { m: string; t: number; /** The sheet it is cut from. */ size: SheetSet; sheets: Sheet[]; tooBig: Row[]; used: number };
 
 type Todo = { code: string; l: number; w: number; free: boolean };
 /** Lays rectangles on sheets with straight, edge-to-edge (guillotine) cuts only, as a panel saw makes them. */
@@ -80,11 +80,11 @@ function lay(todo: Todo[], o: SheetSet, split: "short" | "long" | "area"): Sheet
   }
   return sheets;
 }
-export function sheetPlan(rows: Row[], o: SheetSet): Stock[] {
+export function sheetPlan(rows: Row[], usual: SheetSet, sizes: Prices["sizes"] = {}): Stock[] {
   const stock = new Map<string, Row[]>();
   for (const r of rows) if (material(r.look.m).kind === "sheet") { const k = `${r.look.m}|${r.t}`; stock.set(k, [...(stock.get(k) ?? []), r]); }
   return [...stock.entries()].map(([k, rs]) => {
-    const [m, t] = k.split("|"), turnable = !material(m).grain, L = o.l - 2 * o.trim, W = o.w - 2 * o.trim;
+    const [m, t] = k.split("|"), own = sizes[`sheet:${m}:${t}`], o = own ? { ...usual, l: own[0], w: own[1] } : usual, turnable = !material(m).grain, L = o.l - 2 * o.trim, W = o.w - 2 * o.trim;
     const fits = (r: Row) => (r.l <= L && r.w <= W) || (turnable && r.w <= L && r.l <= W);
     const todo: Todo[] = rs.filter(fits).flatMap((r) => Array.from({ length: r.qty }, () => ({ code: r.code, l: r.l, w: r.w, free: turnable })));
     let best: Sheet[] | null = null, bestScore = Infinity;
@@ -95,14 +95,14 @@ export function sheetPlan(rows: Row[], o: SheetSet): Stock[] {
         if (score < bestScore) { best = s; bestScore = score; }
       }
     const area = todo.reduce((n, p) => n + p.l * p.w, 0);
-    return { m, t: +t, sheets: best!, tooBig: rs.filter((r) => !fits(r)), used: best!.length ? area / (best!.length * o.l * o.w) : 0 };
+    return { m, t: +t, size: o, sheets: best!, tooBig: rs.filter((r) => !fits(r)), used: best!.length ? area / (best!.length * o.l * o.w) : 0 };
   }).sort((a, b) => b.sheets.length - a.sheets.length);
 }
 export const offcuts = (s: Sheet, keep: number) => s.free.filter((f) => f.l >= keep && f.w >= keep);
 
 /* ---------- Costs. No price is built in: each one is typed by the owner and dated. ---------- */
-export type Price = { v: number; on: string };
-export type Prices = { unit: Record<string, Price>; waste: number; overhead: number; margin: number; vat: number };
+export type Price = { v: number; on: string; /** Supplier. */ by?: string };
+export type Prices = { unit: Record<string, Price>; /** Sheet sizes that differ from the usual one, by price key. */ sizes?: Record<string, [l: number, w: number]>; waste: number; overhead: number; margin: number; vat: number };
 export const priceDefaults: Prices = { unit: {}, waste: 20, overhead: 0, margin: 0, vat: 14 };
 export type CostLine = { key: string; name: L; qty: number; per: L; price: Price | null; total: number };
 const PER = { sheet: { en: "sheet", ar: "لوح" }, m3: { en: "m³", ar: "م³" }, m: { en: "m", ar: "م" }, m2: { en: "m²", ar: "م²" }, each: { en: "each", ar: "قطعة" }, hour: { en: "hour", ar: "ساعة" }, order: { en: "order", ar: "طلب" } };
@@ -112,7 +112,7 @@ export function costs(project: Pick<Project, "items" | "hours">, prices: Prices,
   const line = (key: string, name: L, qty: number, per: L) => { if (qty > 0) { const price = prices.unit[key] ?? null; lines.push({ key, name, qty, per, price, total: price ? price.v * qty : 0 }); } };
   const sum = (pick: (r: Row) => [string, number] | null) => { const m = new Map<string, number>(); for (const r of rows) { const x = pick(r); if (x && x[1] > 0) m.set(x[0], (m.get(x[0]) ?? 0) + x[1]); } return m; };
 
-  const plan = sheetPlan(rows, sheet);
+  const plan = sheetPlan(rows, sheet, prices.sizes);
   for (const s of plan) line(`sheet:${s.m}:${s.t}`, { en: `${material(s.m).label.en}, ${s.t} mm`, ar: `${material(s.m).label.ar}، ${s.t} مم` }, s.sheets.length + s.tooBig.reduce((n, r) => n + r.qty, 0), PER.sheet);
   for (const [m, v] of sum((r) => (material(r.look.m).kind === "solid" ? [r.look.m, (r.qty * r.l * r.w * r.t) / 1e9] : null)))
     line(`solid:${m}`, { en: `${material(m).label.en}, with ${prices.waste}% waste`, ar: `${material(m).label.ar}، مع هالك ${prices.waste}%` }, v * (1 + prices.waste / 100), PER.m3);

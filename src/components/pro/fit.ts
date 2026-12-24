@@ -1,6 +1,7 @@
 import type { L } from "@/lib/i18n";
 import { template, templates, type V3 } from "./furniture.ts";
 import { isProp, make, newPiece, resize, sizeOf, turn, worldBox, type Item, type Piece } from "./project.ts";
+import { retop } from "./tops.ts";
 import { along, bounds, inside, isDoor, wallsOf, type Opening, type P2, type Room, type Wall } from "./room.ts";
 
 /* Where things may stand. Footprints are true rectangles seen from above, turned as the piece is turned, so an angled chair is judged as it stands. */
@@ -14,7 +15,7 @@ const flatten = (it: Item, min: V3, max: V3): Foot => {
 const upright = (it: Item) => !it.rot[0] && !it.rot[2];
 export function footOf(it: Item): Fine {
   let f = seen.get(it); if (f) return f;
-  if (upright(it)) { const m = make(it); f = { ...flatten(it, m.box.min, m.box.max), parts: m.parts.filter((p) => !p.hidden).map((p) => flatten(it, p.pos.map((v, i) => v - p.size[i] / 2) as V3, p.pos.map((v, i) => v + p.size[i] / 2) as V3)) }; }
+  if (upright(it)) { const m = make(it); f = { ...flatten(it, m.box.min, m.box.max), parts: m.parts.filter((p) => !p.hidden && !p.through).map((p) => flatten(it, p.pos.map((v, i) => v - p.size[i] / 2) as V3, p.pos.map((v, i) => v + p.size[i] / 2) as V3)) }; }
   else { const b = worldBox(it), z = { ...it, rot: [0, 0, 0], pos: [0, 0, 0] } as Item, one = flatten(z, b.min, b.max); f = { ...one, parts: [one] }; }
   seen.set(it, f); return f;
 }
@@ -41,10 +42,14 @@ export const doorZone = (r: Room, o: Opening): Foot => { const leaf = o.kind ===
 /** How far a piece needs open space in front of it: for its doors to swing or its drawers to run, with room to stand. */
 export function reachOf(it: Item): number {
   const parts = make(it).parts; let n = 0;
+  if (gen(it) === "unit" && make(it).p?.kind === ("dish" as unknown as number)) return 600; // its door folds down
   for (const p of parts) if (p.swing && p.role === "front") n = Math.max(n, Math.min(p.size[0], 650)); else if (p.slide && p.slide[2]) n = Math.max(n, Math.min(p.slide[2] + 150, 600)); else if (p.slide) n = Math.max(n, 450);
   return n;
 }
-export function frontZone(it: Item, deep: number): Foot { const b = make(it).box; return flatten(it, [b.min[0] + 20, b.min[1], b.max[2] + 5], [b.max[0] - 20, b.max[1], b.max[2] + deep]); }
+export function frontZone(it: Item, deep: number): Foot { const m = make(it), b = m.box, p = m.p;
+  if (gen(it) === "elbow") return flatten(it, [b.min[0] + p!.leg + 40, b.min[1], b.min[2] + p!.leg + 40], b.max); // a corner unit opens into its own elbow
+  if (gen(it) === "unit" && p!.kind === ("blind" as unknown as number)) { const left = p!.side === ("left" as unknown as number); return flatten(it, [b.min[0] + (left ? p!.bw : 0) + 20, b.min[1], b.max[2] + 5], [b.max[0] - (left ? 0 : p!.bw) - 20, b.max[1], b.max[2] + deep]); }
+  return flatten(it, [b.min[0] + 20, b.min[1], b.max[2] + 5], [b.max[0] - 20, b.max[1], b.max[2] + deep]); }
 
 const cornersIn = (r: Room, f: Foot, slack = 4) => { const c: P2 = [f.pts.reduce((n, p) => n + p[0], 0) / 4, f.pts.reduce((n, p) => n + p[1], 0) / 4]; const pull = (p: P2): P2 => { const l = Math.hypot(p[0] - c[0], p[1] - c[1]) || 1, k = Math.max(0, l - slack) / l; return [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k]; }; return f.pts.map(pull).every((p) => inside(r.pts, p)) && !r.pts.some((p) => insideOf(f.pts, p, slack)); };
 const insideOf = (q: P2[], p: P2, slack: number) => meet(q, [[p[0] - slack, p[1] - slack], [p[0] + slack, p[1] - slack], [p[0] + slack, p[1] + slack], [p[0] - slack, p[1] + slack]], slack * 2);
@@ -92,8 +97,12 @@ export function backTo(it: Item, w: Wall, at: number, gap = 0): Item {
 export function nearestWall(r: Room, p: P2): { w: Wall; at: number; far: number } {
   return wallsOf(r).map((w) => { const t = Math.min(w.len, Math.max(0, (p[0] - w.a[0]) * w.dir[0] + (p[1] - w.a[1]) * w.dir[1])), q = along(w, t); return { w, at: t, far: Math.hypot(p[0] - q[0], p[1] - q[1]) }; }).sort((a, b) => a.far - b.far)[0];
 }
-const WALLISH = ["cabinet", "bed", "slatted", "panelling", "frame", "wallShelf", "art", "curtain", "corner"];
+const WALLISH = ["cabinet", "bed", "slatted", "panelling", "frame", "wallShelf", "art", "curtain", "corner", "unit", "elbow"];
 export const likesWall = (it: Item) => on(it) === "wall" || WALLISH.includes(gen(it)) || (it.kind === "piece" && ["console", "desk", "dressing", "sofa3", "sofa2", "sectional", "tvset", "radiator", "fridge", "toilet", "bath", "ac", "outlet", "walllamp"].includes(it.tpl));
+/** Corners of the room where two walls meet at a right angle and point outwards. Each is named by the wall that starts there. */
+export const squareCorners = (r: Room): number[] => { const w = wallsOf(r); return w.filter((b, j) => { const a = w[(j + w.length - 1) % w.length]; return a.dir[0] * b.dir[1] - a.dir[1] * b.dir[0] > 0.9998; }).map((b) => b.i); };
+/** Sets an L-shaped unit into a corner. */
+export function intoCorner(it: Item, r: Room, j: number): Item { return backTo(it, wallsOf(r)[j], sizeOf(it)[0] / 2); }
 /** The height something should rest at: on whatever lies beneath its middle, on the floor, or up on its wall or ceiling. */
 export function restAt(it: Item, items: Item[], r: Room | null): number {
   const b = make(it).box, where = on(it), tall = b.max[1] - b.min[1];
@@ -107,6 +116,7 @@ export function restAt(it: Item, items: Item[], r: Room | null): number {
 export function drop(it: Item, p: P2, items: Item[], r: Room | null, snap = true): Item {
   let out: Item = { ...it, pos: [Math.round(p[0]), it.pos[1], Math.round(p[1])] };
   const s = sizeOf(it), where = on(it), others = items.filter((x) => x.id !== it.id && !soft(x));
+  if (r && snap && gen(it) === "elbow") { const w = wallsOf(r), near = squareCorners(r).map((j) => ({ j, far: Math.hypot(w[j].a[0] - p[0], w[j].a[1] - p[1]) })).sort((a, b) => a.far - b.far)[0]; if (near && near.far < 2000) return intoCorner(out, r, near.j); }
   if (r && where !== "ceiling" && where !== "top" && where !== "flat") {
     const wall = where === "wall" || gen(it) === "curtain", n = nearestWall(r, p);
     if (wall || (snap && n.far < s[2] / 2 + 260 && likesWall(it))) {
@@ -140,7 +150,7 @@ export function settle(before: Item[], after: Item[]): Item[] {
     for (const x of riders(o, before)) { if (now.get(x.id) !== x) continue; const dx = x.pos[0] - o.pos[0], dz = x.pos[2] - o.pos[2], c = Math.cos(a), s = Math.sin(a), atTop = Math.abs(footOf(x).lo - footOf(o).hi) < 3;
       moved.set(x.id, { ...x, pos: [it.pos[0] + dx * c + dz * s, x.pos[1] + (atTop ? up : it.pos[1] - o.pos[1]), it.pos[2] - dx * s + dz * c], rot: [x.rot[0], x.rot[1] + it.rot[1] - o.rot[1], x.rot[2]] }); }
   }
-  return moved.size ? after.map((i) => moved.get(i.id) ?? i) : after;
+  return retop(before, moved.size ? after.map((i) => moved.get(i.id) ?? i) : after);
 }
 
 /** After the walls moved: what stood against a wall stays against it, curtains stay on their window and lamps on the ceiling. */
@@ -165,7 +175,8 @@ export function follow(items: Item[], before: Room, after: Room): Item[] {
 export function findPlace(it: Item, items: Item[], r: Room, avoid?: number): Item | null {
   const s = sizeOf(it), here: P2 = [it.pos[0], it.pos[2]], found: { x: Item; far: number }[] = [], add = (x: Item) => found.push({ x, far: Math.hypot(x.pos[0] - here[0], x.pos[2] - here[1]) }), rest = items.filter((x) => x.id !== it.id);
   if (on(it) === "top") return null;
-  if (likesWall(it)) for (const w of wallsOf(r)) { if (w.i === avoid) continue; const f = footOf(it); for (const [a, b] of gaps(r, w, rest, [], f.lo + 1, f.hi, s[2])) if (b - a >= s[0] - 1) for (let at = a + s[0] / 2; at <= b - s[0] / 2 + 1; at += Math.max(100, (b - a - s[0]) / 12)) add(backTo(it, w, at)); }
+  if (gen(it) === "elbow") for (const j of squareCorners(r)) add(intoCorner(it, r, j));
+  else if (likesWall(it)) for (const w of wallsOf(r)) { if (w.i === avoid) continue; const f = footOf(it); for (const [a, b] of gaps(r, w, rest, [], f.lo + 1, f.hi, s[2])) if (b - a >= s[0] - 1) for (let at = a + s[0] / 2; at <= b - s[0] / 2 + 1; at += Math.max(100, (b - a - s[0]) / 12)) add(backTo(it, w, at)); }
   else { const b = bounds(r.pts); for (let x = b.x0 + 150; x < b.x1; x += 150) for (let z = b.z0 + 150; z < b.z1; z += 150) for (const turnBy of [0, 90]) add({ ...it, pos: [x, it.pos[1], z], rot: [0, it.rot[1] + turnBy, 0] }); }
   return found.sort((a, b) => a.far - b.far).find(({ x }) => fits(x, rest, r))?.x ?? null;
 }
@@ -209,7 +220,7 @@ const moveFix = (it: Item, r: Room, label: L = { en: "Move it to a free place", 
 function smaller(it: Item, items: Item[], r: Room): Item | null {
   if (it.kind !== "piece") return null;
   const t = template(it.tpl)!, room = shrink(it, items, r)?.free ?? 0;
-  for (const x of templates.filter((x) => x.id !== t.id && x.group === t.group && x.gen === t.gen && !!x.prop === !!t.prop)) { const p = { ...newPiece([], x.id, it.name), id: it.id, looks: it.looks, pos: it.pos, rot: it.rot } as Piece; if (sizeOf(p)[0] <= room || (!likesWall(it) && sizeOf(p)[0] < sizeOf(it)[0])) { const at = findPlace({ ...p, pos: [it.pos[0], newPiece([], x.id, "").pos[1], it.pos[2]] }, items, r); if (at) return at; } }
+  for (const x of templates.filter((x) => !x.old && x.id !== t.id && x.group === t.group && x.gen === t.gen && !!x.prop === !!t.prop)) { const p = { ...newPiece([], x.id, it.name), id: it.id, looks: it.looks, pos: it.pos, rot: it.rot } as Piece; if (sizeOf(p)[0] <= room || (!likesWall(it) && sizeOf(p)[0] < sizeOf(it)[0])) { const at = findPlace({ ...p, pos: [it.pos[0], newPiece([], x.id, "").pos[1], it.pos[2]] }, items, r); if (at) return at; } }
   return null;
 }
 export function check(items: Item[], r: Room, okay: string[] = []): Finding[] {
