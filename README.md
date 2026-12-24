@@ -67,6 +67,9 @@ After changing a model, material or style, redraw its pictures: `node scripts/st
 
 Not built: AI assistant, accounts and cloud saving, augmented reality, real prices and stock, payments, server rendering, DXF and STEP files.
 
+### Saved versions
+- **Studio one**: commit `c654e1ccdc387ab2a80de3a55804da4f8e5c3658` on `studio-pro` (24 December 2026). To look at it again: `git checkout c654e1c`.
+
 ## Design rules
 - Plaster, walnut and oak come from the hero photograph. Chalk blue (`--color-chalk`) is only for measurements, focus, selection and the saved list.
 - Square corners, no pills, no numbered labels, no decorative italics. The one signature is the dovetail joint button (`.jb`).
