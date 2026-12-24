@@ -34,7 +34,7 @@ const LOOKS = { living: "warm", bedroom: "japandi", master: "luxury", dining: "e
     for (let j; (j = jobs.shift()); ) {
       const t = Date.now(), shots = await p.evaluate(async ({ go, W, H, n, turns }) => { const near = window[go[0]](...go.slice(1)), pause = (ms) => new Promise((r) => setTimeout(r, ms)); for (let was = "", same = 0; same < 4; ) { await pause(100); const now = JSON.stringify(s.where()); same = now === was ? same + 1 : 0; was = now; } if (near) { s.zoom(near); await pause(60); } const all = []; for (let i = 0; i < (turns || 1); i++) { all.push(s.shot(W, H, "#e3ded3", "image/png", 1, n)); if (turns) { s.turn((Math.PI * 2) / turns, 0); await new Promise((r) => setTimeout(r, 40)); } } return all; }, j);
       const files = j.name === "t-person" ? [await p.screenshot()] : shots.map((u) => Buffer.from(u.split(",")[1], "base64")), img = j.turns ? sharp({ create: { width: j.W * j.turns, height: j.H, channels: 3, background: "#e3ded3" } }).composite(files.map((input, i) => ({ input, left: i * j.W, top: 0 }))) : sharp(files[0]);
-      await img.webp({ quality: 80 }).toFile(path.join(out, `${j.name}.webp`)); console.log(j.name, Date.now() - t, "ms");
+      await img.webp({ quality: /^(t-|room|style)/.test(j.name) ? 80 : 90 }).toFile(path.join(out, `${j.name}.webp`)); console.log(j.name, Date.now() - t, "ms");
     }
     await b.close();
   }));

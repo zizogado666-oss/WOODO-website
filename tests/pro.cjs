@@ -8,7 +8,7 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
 
 // The workshop tools are off for customers; this person has them on, and one sideboard to work with.
 const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; const id = "first"; sessionStorage.setItem("woodo-pro/open", "1"); localStorage.setItem("woodo-pro/ui", JSON.stringify({ pro: true, open: { left: true, right: true, dock: false } })); localStorage.setItem("woodo-pro/last", JSON.stringify(id));
-      localStorage.setItem(`woodo-pro/p/${id}`, JSON.stringify({ v: 1, id, name: document.documentElement.lang === "ar" || location.pathname.startsWith("/ar") ? "المشروع الأول" : "First project", unit: "cm", updated: Date.now(), hours: 0, versions: [], items: [{ id: "nil1", kind: "piece", tpl: "nil", name: "Nil sideboard", pos: [0, 0, 0], rot: [0, 0, 0], raw: {}, looks: {}, own: {} }] })); };
+      localStorage.setItem(`woodo-pro/p/${id}`, JSON.stringify({ v: 1, id, name: location.pathname.startsWith("/ar") ? "المشروع الأول" : "First project", unit: "cm", updated: Date.now(), hours: 0, versions: [], items: [{ id: "nil1", kind: "piece", tpl: "nil", name: location.pathname.startsWith("/ar") ? "بوفيه نيل" : "Nil sideboard", pos: [0, 0, 0], rot: [0, 0, 0], raw: {}, looks: {}, own: {} }] })); };
 
 (async () => {
   const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
@@ -199,7 +199,7 @@ const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; const i
       await p.keyboard.press("Escape");
 
       // Another tab, and a browser that will not save
-      const p2 = await ctx.newPage(); await p2.goto(base + "/en/studio/pro"); await p2.waitForSelector("[data-ready]"); await p2.keyboard.press("Control+a"); await p2.keyboard.press("h"); await p2.waitForTimeout(900);
+      const p2 = await ctx.newPage(); await p2.goto(base + "/en/studio/pro"); await p2.waitForSelector("[data-ready]"); await p2.getByRole("button", { name: /^Continue / }).click(); await p2.keyboard.press("Control+a"); await p2.keyboard.press("h"); await p2.waitForTimeout(900);
       ok("a change in another tab is noticed", await p.getByText("changed in another tab").isVisible()); await p2.close();
       await p.getByRole("button", { name: "Keep mine" }).click();
       await p.evaluate(() => { Storage.prototype.setItem = () => { throw new Error("full"); }; }); await p.keyboard.press("Control+a"); await p.keyboard.press("l"); await p.waitForTimeout(900);

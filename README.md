@@ -15,7 +15,7 @@ Smoke test (Playwright, against a running server):
 ```bash
 BASE_URL=http://localhost:3000 node tests/smoke.cjs
 node --test tests/model.test.ts tests/pro.test.ts   # measurements, cut lists, sheet layouts, costs
-node tests/pro.cjs http://localhost:3000            # workshop studio, used like a person would (add edit, make, money or reach to run one part)
+node tests/pro.cjs http://localhost:3000            # studio workshop tools, used like a person would (add edit, make, money or reach to run one part)
 ```
 
 ## Where things live
@@ -27,7 +27,7 @@ node tests/pro.cjs http://localhost:3000            # workshop studio, used like
 | Navigation and shared UI text | `src/lib/i18n.ts` |
 | Colours and fonts | `src/app/globals.css`, `src/app/fonts.ts` |
 | Design studio: sizes and limits / 3D drawing | `src/components/studio/model.ts` / `engine.ts` |
-| Workshop studio, `/en/studio/pro` | `src/components/pro/` (see below) |
+| WOODO Studio, `/en/studio/pro` | `src/components/pro/` (see below) |
 | Saved list (kept in the browser) | `src/lib/list.ts` |
 | Page copy | `src/app/[lang]/**/page.tsx` |
 | Images | `public/images/` |
@@ -46,21 +46,26 @@ Add an entry to `products` in `src/content/catalog.ts` and put its photo in `pub
 ## Inquiries
 Custom-order, contact and consultation forms, the design studio and the saved list all open WhatsApp with a pre-written message (the forms also offer email). Nothing is stored on a server yet; a Supabase table for inquiries and reference-image uploads is the planned next step.
 
-## Workshop studio
-`/en/studio/pro` and `/ar/studio/pro` are the owner's tool. The website does not link to them and they ask search engines to stay out, but there is no login: anyone with the address can open an empty studio. Projects and prices are saved in the browser that made them, never on a server, so nobody else sees them. Prices are never written into drawings, cut lists or project files.
+## WOODO Studio
+`/en/studio/pro` and `/ar/studio/pro`: customers furnish a room or design one piece, then ask for a price on WhatsApp. Not linked from the website yet and hidden from search engines. Projects are saved in the browser that made them; a share link carries the whole design in its address. "Workshop tools" in the More menu adds cut lists, sheet layouts and costing. Prices typed there stay in that browser and appear in no file, link or drawing.
 
-| What | File |
+| What | File (in `src/components/pro/`) |
 | --- | --- |
-| Library pieces and how each one is built | `furniture.ts` |
-| Timbers, boards, metals, finishes | `materials.ts` (look), `wood.ts` (3D grain) |
-| Projects, editing, undo, reading saved files | `project.ts`, `store.ts` |
-| Cut list, sheet layouts, costs, flat drawings | `workshop.ts` |
-| 3D view | `stage.ts`, `View.tsx` |
-| Screen, commands and shortcuts | `Workspace.tsx` and the other `.tsx` files |
+| Library pieces and how each one is built | `furniture.ts`, `kit.ts`, `props.ts`, `shapes.ts` |
+| Materials, styles | `materials.ts`, `wood.ts`, `styles.ts` |
+| Rooms, openings, walls | `room.ts`, `shell.ts`, `Plan.tsx`, `Openings.tsx`, `Wizard.tsx` |
+| Fitting, clearances, advice | `fit.ts` |
+| Automatic designs | `auto.ts`, `Ideas.tsx` |
+| Camera choices | `views.ts` |
+| 3D view and progressive rendering | `stage.ts`, `View.tsx` |
+| Projects, undo, saving, share link | `project.ts`, `store.ts`, `share.ts` |
+| Price request, printed summary | `Quote.tsx` |
+| Cut list, sheets, costs, drawings | `workshop.ts`, `Dock.tsx` |
+| Screen and commands | `Workspace.tsx` |
 
-To add a piece, add a line to `templates` in `furniture.ts`; the library drawing, cut list and tests pick it up. All lengths are millimetres. Weights, stiffness and shelf-sag warnings use typical published figures, not test results.
+After changing a model, material or style, redraw its pictures: `node scripts/studio-pictures.cjs [name]`. All lengths are millimetres. Weights, stiffness and shelf-sag warnings use typical published figures, not test results.
 
-Not built yet: joints and carving, section views, photoreal rendering, arched or curved cases, chairs, an AI assistant, accounts and sharing, augmented reality, DXF and STEP files.
+Not built: AI assistant, accounts and cloud saving, augmented reality, real prices and stock, payments, server rendering, DXF and STEP files.
 
 ## Design rules
 - Plaster, walnut and oak come from the hero photograph. Chalk blue (`--color-chalk`) is only for measurements, focus, selection and the saved list.

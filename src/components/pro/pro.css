@@ -1,7 +1,7 @@
 /* The studio's own colours. Chalk keeps its meaning from the rest of the site: measurements, focus and selection only. */
 .pro { --bg: #2a211a; --panel: #1f1712; --lift: #30251d; --line: #453729; --text: #efe8dc; --dim: #b3a593; --mark: #9fb0ff; --mark-ink: #141b4a; --go: #c89a63; --go-ink: #1d1712; --alert: #f0a58c; color-scheme: dark; }
 .pro[data-theme="light"] { --bg: #e9e9e6; --panel: #fbfbf9; --lift: #eeeeea; --line: #d2d1cb; --text: #1d1a17; --dim: #625d56; --mark: #2b48c9; --mark-ink: #fff; --go: #1d1712; --go-ink: #fbfbf9; --alert: #a2331a; color-scheme: light; }
-.pro[data-theme="warm"] { --bg: #dcd3c2; --panel: #f3ede1; --lift: #e6dccb; --line: #cbbda5; --text: #2b1d13; --dim: #6b5a48; --mark: #2b48c9; --mark-ink: #fff; --go: #3a261a; --go-ink: #f3ede1; --alert: #97300f; color-scheme: light; }
+.pro[data-theme="warm"] { --bg: #dcd3c2; --panel: #f3ede1; --lift: #e6dccb; --line: #cbbda5; --text: #2b1d13; --dim: #5f4f3d; --mark: #2b48c9; --mark-ink: #fff; --go: #3a261a; --go-ink: #f3ede1; --alert: #97300f; color-scheme: light; }
 .pro { background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.4; }
 .pro :focus-visible { outline: 2px solid var(--mark); outline-offset: 1px; }
 .pro ::selection { background: var(--mark); color: var(--mark-ink); }
