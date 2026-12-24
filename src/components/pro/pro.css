@@ -9,7 +9,7 @@
 .pro-in:hover { border-color: var(--line); }
 .pro-in[aria-invalid="true"] { border-color: var(--alert); }
 .pro-in:disabled { background: transparent; color: var(--dim); }
-select.pro-in { padding-inline-end: 4px; }
+select.pro-in { padding-inline: 4px; }
 .pro-b { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 32px; min-width: 32px; padding-inline: 8px; cursor: pointer; white-space: nowrap; }
 .pro-b:hover:not(:disabled) { background: var(--lift); }
 .pro-b:disabled { opacity: .38; cursor: default; }

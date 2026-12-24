@@ -19,7 +19,7 @@ export function CutTable({ rows, onRow, active, unit }: { rows: Row[]; onRow?: (
   const t = useT(), look = useLook(), u = t(unitName[unit]), n = (v: number) => show(v, unit), many = rows.some((r) => r.piece !== rows[0].piece);
   return (
     <table className="[&_td]:whitespace-nowrap">
-      <thead><tr><th>{t({ en: "Code", ar: "الكود" })}</th><th>{t({ en: "Board", ar: "اللوح" })}</th><th className="n">{t({ en: "Qty", ar: "العدد" })}</th><th className="n">{t({ en: "Length", ar: "الطول" })}, {u}</th><th className="n">{t({ en: "Width", ar: "العرض" })}</th><th className="n">{t({ en: "Thick", ar: "السُمك" })}</th><th>{t({ en: "Material", ar: "الخامة" })}</th><th>{t({ en: "Edge banding", ar: "شريط الحافة" })}</th><th className="n">{t({ en: "kg each", ar: "كجم للقطعة" })}</th><th>{t({ en: "Notes", ar: "ملاحظات" })}</th></tr></thead>
+      <thead><tr><th>{t({ en: "Code", ar: "الكود" })}</th><th>{t({ en: "Board", ar: "اللوح" })}</th><th className="n">{t({ en: "Qty", ar: "العدد" })}</th><th className="n">{t({ en: "Length", ar: "الطول" })}{t({ en: ",", ar: "،" })} {u}</th><th className="n">{t({ en: "Width", ar: "العرض" })}</th><th className="n">{t({ en: "Thick", ar: "السُمك" })}</th><th>{t({ en: "Material", ar: "الخامة" })}</th><th>{t({ en: "Edge banding", ar: "شريط الحافة" })}</th><th className="n">{t({ en: "kg each", ar: "كجم للقطعة" })}</th><th>{t({ en: "Notes", ar: "ملاحظات" })}</th></tr></thead>
       <tbody>{rows.map((r) => (
         <tr key={r.code} className={active && r.keys.includes(active) ? "bg-(--lift) shadow-[inset_3px_0_0_var(--mark)]" : ""}>
           <td>{onRow ? <button type="button" className="min-h-8 min-w-9 cursor-pointer text-start underline underline-offset-4 max-[999px]:min-h-11" onClick={() => onRow(r)} aria-label={t({ en: `Show ${r.code} in the drawing`, ar: `أظهر ${r.code} في الرسم` })}>{r.code}</button> : r.code}</td>
@@ -73,7 +73,7 @@ export default function Dock({ tab, data, unit, active, onRow, sheet, onSheet, p
         {!plan.length && <p className="text-(--dim)">{t({ en: "This project uses solid wood only, so there are no sheets to cut.", ar: "المشروع كله خشب صلب، فلا توجد ألواح للتقسيم." })}</p>}
         {plan.map((s) => (
           <section key={s.m + s.t}>
-            <h3 className="mb-2 font-medium">{t(material(s.m).label)}, {say(s.t)} <span className="font-normal text-(--dim)">{t({ en: `${s.sheets.length} ${s.sheets.length === 1 ? "sheet" : "sheets"}, ${Math.round(s.used * 100)}% used`, ar: `عدد الألواح ${s.sheets.length}، المستخدم ${Math.round(s.used * 100)}%` })}</span></h3>
+            <h3 className="mb-2 font-medium">{t(material(s.m).label)}{t({ en: ",", ar: "،" })} {say(s.t)} <span className="font-normal text-(--dim)">{t({ en: `${s.sheets.length} ${s.sheets.length === 1 ? "sheet" : "sheets"}, ${Math.round(s.used * 100)}% used`, ar: `عدد الألواح ${s.sheets.length}، المستخدم ${Math.round(s.used * 100)}%` })}</span></h3>
             {s.tooBig.length > 0 && <p className="mb-2 text-(--alert)">{t({ en: `${s.tooBig.map((r) => r.code).join(", ")}: longer or wider than this sheet. Use a larger sheet or join boards.`, ar: `${s.tooBig.map((r) => r.code).join("، ")}: أكبر من هذا اللوح. استخدم لوحًا أكبر أو اجمع لوحين.` })}</p>}
             <div dir="ltr" className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]">{s.sheets.map((x, i) => <SheetDrawing key={i} s={x} o={sheet} active={code} onPick={(c) => onRow(rows.find((r) => r.code === c)!)} />)}</div>
           </section>

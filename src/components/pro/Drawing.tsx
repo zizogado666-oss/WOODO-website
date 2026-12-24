@@ -73,8 +73,8 @@ export default function Drawing({ project, rows, plan, ware, sheet, shot }: Prop
       </div>
       {plan.some((p) => p.sheets.length > 0) && (
         <div className="page">
-          {head(t({ en: "Sheet layouts", ar: "تقسيم الألواح" }), `${sheet.l} × ${sheet.w}, ${t({ en: `saw cut ${sheet.kerf}, trim ${sheet.trim}`, ar: `المنشار ${sheet.kerf}، التسوية ${sheet.trim}` })}`)}
-          {plan.map((p) => p.sheets.map((x, i) => <div key={p.m + p.t + i} className="mb-5 break-inside-avoid"><p className="mb-1 text-[12px]">{t(material(p.m).label)}, {p.t} {t({ en: "mm", ar: "مم" })}, {t({ en: `sheet ${i + 1} of ${p.sheets.length}`, ar: `لوح ${i + 1} من ${p.sheets.length}` })}</p><div dir="ltr"><SheetDrawing s={x} o={sheet} /></div></div>))}
+          {head(t({ en: "Sheet layouts", ar: "تقسيم الألواح" }), `${sheet.l} × ${sheet.w}${t({ en: ",", ar: "،" })} ${t({ en: `saw cut ${sheet.kerf}, trim ${sheet.trim}`, ar: `المنشار ${sheet.kerf}، التسوية ${sheet.trim}` })}`)}
+          {plan.map((p) => p.sheets.map((x, i) => <div key={p.m + p.t + i} className="mb-5 break-inside-avoid"><p className="mb-1 text-[12px]">{t(material(p.m).label)}{t({ en: ",", ar: "،" })} {p.t} {t({ en: "mm", ar: "مم" })}{t({ en: ",", ar: "،" })} {t({ en: `sheet ${i + 1} of ${p.sheets.length}`, ar: `لوح ${i + 1} من ${p.sheets.length}` })}</p><div dir="ltr"><SheetDrawing s={x} o={sheet} /></div></div>))}
         </div>
       )}
     </section>
