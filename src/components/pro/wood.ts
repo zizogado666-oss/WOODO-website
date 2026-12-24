@@ -97,6 +97,8 @@ const TEX = { weave: 1, loop: 2, pile: 3, hide: 4, vein: 5, pits: 6, speck: 7, w
 const FLAT = ["weave", "tile"];
 const cache = new Map<string, MeshPhysicalMaterial>(), glowing = new Set<MeshPhysicalMaterial>(), mirrors = new Set<MeshPhysicalMaterial>();
 let lamps = 0;
+/** How many materials exist, to notice when there are new ones for the graphics card to prepare. */
+export const surfaces = () => cache.size;
 /** Turns every lampshade up or down. */
 export function lampsAt(k: number) { lamps = k; for (const m of glowing) m.emissiveIntensity = k; }
 /** What mirrors show: a sharp picture of the room, taken from its middle. */

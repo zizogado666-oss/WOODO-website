@@ -20,7 +20,7 @@ export function createLens(renderer: WebGLRenderer) {
   const quad = new Mesh(new PlaneGeometry(2, 2), out), paper = new Scene(), eye = new Camera(); quad.frustumCulled = false; paper.add(quad);
   const useSum = float; let n = 0;
   return {
-    get count() { return n; },
+    get count() { return n; }, target: one,
     reset() { n = 0; },
     /** Adds one more exposure. */
     add(scene: Scene, camera: PerspectiveCamera | OrthographicCamera) {

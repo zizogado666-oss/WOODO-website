@@ -9,7 +9,7 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
   const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const open = async (path = "/en/studio/pro", opts = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", ...opts });
-    await ctx.addInitScript(() => { window.open = (u) => { window.sent = String(u); return null; }; if (!localStorage.getItem("woodo-pro/ui")) localStorage.setItem("woodo-pro/ui", JSON.stringify({ quality: "performance" })); });
+    await ctx.addInitScript(() => { const raf = window.requestAnimationFrame.bind(window), at = {}; window.busiest = 0; window.requestAnimationFrame = (f) => raf((t) => { at[t] = (at[t] ?? 0) + 1; window.busiest = Math.max(window.busiest, at[t]); f(t); }); window.open = (u) => { window.sent = String(u); return null; }; if (!localStorage.getItem("woodo-pro/ui")) localStorage.setItem("woodo-pro/ui", JSON.stringify({ quality: "performance" })); });
     const p = await ctx.newPage(), errors = []; p.setDefaultTimeout(60000);
     p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     await p.goto(base + path); await p.waitForSelector("[data-ready]"); await p.waitForSelector("[data-start=room]");
@@ -74,6 +74,8 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
       ok("no room is asked for", !(await saved(p)).room);
       await type(p, "Width", "200"); await b(/^Doors and drawers/, false).click(); await b("American walnut").click(); await p.waitForTimeout(300);
       const it = (await saved(p)).items[0]; ok("size and wood are kept", JSON.stringify(it).includes("walnut") && (await field(p, "Width").inputValue()) === "200");
+      const v = await p.locator("canvas").boundingBox(), x = v.x + v.width / 2, y = v.y + 60; await p.evaluate(() => { window.busiest = 0; }); await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 12; i++) { await p.mouse.move(x + i * 12, y); await p.waitForTimeout(30); } await p.mouse.up(); await p.waitForTimeout(300);
+      const most = await p.evaluate(() => window.busiest); ok("turning the view draws once a frame", most > 0 && most <= 3, most); // it once doubled at every frame
       await b("Ask for a price").click(); await reads(p, "price request");
       const d = p.locator("dialog[open]"); ok("no price is invented", /price on request/i.test(await d.innerText()) && !/EGP\s*\d|\d\s*EGP/.test(await d.innerText()));
       const href = await d.getByText("Send the list on WhatsApp").evaluate((e) => e.closest("a")?.href ?? ""); if (!href) await d.getByRole("button", { name: "Send the list on WhatsApp" }).click();

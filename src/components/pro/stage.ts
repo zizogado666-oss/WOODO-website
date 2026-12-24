@@ -14,7 +14,7 @@ import { material, takesFinish } from "./materials.ts";
 import { isProp, make, resize, union, worldBox, type Box, type Item } from "./project.ts";
 import { along, bounds as extent, inside, skyOf, sunTurn, wallsOf, type P2, type Room } from "./room.ts";
 import { createShell } from "./shell.ts";
-import { geometry, lampsAt, mirrorsShow, surface } from "./wood.ts";
+import { geometry, lampsAt, mirrorsShow, surface, surfaces } from "./wood.ts";
 
 export type Tool = "select" | "move" | "rotate" | "size" | "measure";
 export type ViewName = "iso" | "front" | "back" | "left" | "right" | "top" | "bottom";
@@ -52,7 +52,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
   const ratio = Math.min(devicePixelRatio, 2), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   renderer.setPixelRatio(ratio);
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = PCFShadowMap;
   renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1;
   const el = renderer.domElement;
   el.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline:none";
@@ -93,40 +93,55 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   gizmo.setSize(0.9); gizmo.setColors("#c4472f", "#4f8f3a", "#2f74c0", "#e0a33e"); extras.add(handles);
 
   let st: StageState | null = null, raf = 0, left = 0, dead = false, stale = true, shots = 0, slow = 0, quick_ = 0, mode: "performance" | "studio" | "cinematic" = "studio", prevFrame = 0, away: number[] = [], room_: WebGLRenderTarget | null = null, glassy: WebGLRenderTarget | null = null, fly: ((now: number) => boolean) | null = null;
-const wake = (n = 2) => { left = Math.max(left, n); lens.reset(); if (!raf && !dead) raf = requestAnimationFrame(loop); };
+  let dark = true, began = 0; // dark: the shadows no longer match the room and must be drawn again
+  // The only place that books a frame: moving the camera inside the loop also asks for one, and two bookings would double at every frame
+  const book = () => { if (!raf && !dead) raf = requestAnimationFrame(loop); };
+  const wake = (n = 2) => { left = Math.max(left, n); lens.reset(); book(); };
+  let building = 0, built = "";
+  /** Has the graphics card prepare new materials in the background, so the page does not freeze; the last picture stays until they are ready. */
+  function prepare() {
+    const key = `${surfaces()}|${!!st?.room}|${!!st?.room?.light.lamps}|${window_.visible}`; if (key === built) return; built = key;
+    const mine = ++turn_, was = renderer.getRenderTarget(), a = renderer.compileAsync(scene, camera); building = mine;
+    renderer.setRenderTarget(lens.target); const b = renderer.compileAsync(scene, camera); renderer.setRenderTarget(was);
+    void Promise.race([Promise.all([a, b]), new Promise((r) => setTimeout(r, 8000))]).finally(() => { if (building === mine) { building = 0; if (!dead) wake(2); } });
+  }
+  let turn_ = 0;
   const goal = () => (mode === "performance" ? 0 : mode === "studio" ? 40 : 200);
   function loop(now: number) {
-    raf = 0; if (st?.paused) return;
+    raf = 0; if (st?.paused || building) return;
     if (fly && !fly(now)) fly = null;
     if (left > 0 || fly) {
       if (stride()) left = Math.max(left, 2);
       if (!st?.walk) orbit.update();
-      pose(-1); paint(); pace(now);
+      sharp(false); pose(-1); paint(); pace(now);
       if (fly) left = Math.max(left, 2);
-      if (--left > 0) { lens.reset(); raf = requestAnimationFrame(loop); return; }
-      prevFrame = 0;
+      if (--left > 0) { lens.reset(); book(); return; }
+      prevFrame = 0; began = now;
     }
     // Everything is still: let the exposure build up
     if (!st || st.paused) return;
     if (stale) { stale = false; capture(); }
-    const n = goal(); if (dead) return;
-    if (lens.count < n && !document.hidden) { expose(); if (lens.count >= (st.room ? 6 : 16) || lens.count >= n) develop(); raf = requestAnimationFrame(loop); }
+    // A slow device stops sooner: a slightly rougher picture beats one that keeps the page busy
+    const n = st.quality === "auto" && lens.count >= 16 && now - began > 3000 ? lens.count : goal(); if (dead) return;
+    if (lens.count < n && !document.hidden) { if (sharp(true)) paint(); expose(); if (lens.count >= (st.room ? 6 : 16) || lens.count >= n) develop(); book(); }
     if (n === 0 || lens.count === n) hooks.pace({ fps: 0, mode, done: true });
   }
   /** Chooses a lighter way of drawing when this device cannot keep up, and never flips back and forth. */
   function pace(now: number) {
-    const d = prevFrame ? now - prevFrame : 0; prevFrame = now; if (!d || d > 1500) return;
+    const d = prevFrame ? now - prevFrame : 0; prevFrame = now; if (!d) return;
     if (st?.quality !== "auto") return;
-    if (d > 45) slow++; else { quick_++; slow = Math.max(0, slow - 0.5); }
+    if (d > 45) slow += d > 120 ? 4 : 1; else { quick_++; slow = Math.max(0, slow - 0.5); }
     if (slow > 14 && mode !== "performance") { slow = 0; mode = "performance"; tune(); hooks.pace({ fps: Math.round(1000 / d), mode, done: false }); }
   }
+  /** Full sharpness once the view rests, fewer pixels while it moves. True when that emptied the picture. */
+  function sharp(on: boolean) { const k = Math.min(ratio, mode === "performance" ? 1 : on ? 2 : 1.25); if (renderer.getPixelRatio() === k) return false; renderer.setPixelRatio(k); return true; }
   function tune() {
-    const low = mode === "performance"; renderer.setPixelRatio(low ? Math.min(1, ratio) : ratio);
+    const low = mode === "performance"; dark = true; sharp(true);
     for (const [l, n] of [[sun, low ? 2048 : 4096], [window_, low ? 512 : 1024], [bounce, low ? 512 : 1024]] as const) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.set(n, n); l.shadow.map?.dispose(); l.shadow.map = null; }
     size();
   }
   orbit.addEventListener("change", () => wake(3));
-  gizmo.addEventListener("change", () => wake(2));
+  gizmo.addEventListener("change", () => { dark = true; wake(2); });
 
   /* ---------- Pieces ---------- */
   type Node = { item: Item; group: Group; seed: number; one: boolean };
@@ -150,14 +165,14 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
       else parts.forEach((p, i) => add(form(p, i), p, p.pos, p.size));
     }
     n.item = it;
-    n.group.position.set(...it.pos); n.group.rotation.set(...(it.rot.map(MathUtils.degToRad) as V3));
+    dark = true; n.group.position.set(...it.pos); n.group.rotation.set(...(it.rot.map(MathUtils.degToRad) as V3));
   }
   const person = (i: Item) => i.kind === "piece" && template(i.tpl)!.gen === "person";
   /** True for pictures, curtains and the like on a wall that has been taken out of the way. */
   const behind = (i: Item) => { if (!st?.room || !away.length || i.kind !== "piece") return false; const t = template(i.tpl)!; return (t.on === "wall" || t.gen === "curtain" || t.gen === "slatted" || t.gen === "panelling") && away.includes(nearestWall(st.room, [i.pos[0], i.pos[2]]).w.i); };
   /** Shows, hides and spreads boards according to the current state. */
   function arrange() {
-    if (!st) return;
+    if (!st) return; dark = true;
     for (const n of nodes.values()) {
       const picked = st.ids.includes(n.item.id), b = make(n.item).box, c = new Vector3((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
       n.group.visible = !n.item.hidden && (!st.alone || !st.ids.length || picked) && !behind(n.item) && !(st.bare && person(n.item));
@@ -229,9 +244,9 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     if (!st?.room) return;
     const rt = new WebGLCubeRenderTarget(128, { type: HalfFloatType }), cube = new CubeCamera(60, 60000, rt), was = scene.environment;
     cube.position.set(centre.x, Math.min(1500, st.room.h * 0.55), centre.z); if (!inside(st.room.pts, [centre.x, centre.z])) { const w = wallsOf(st.room)[0], p = along(w, w.len / 2, 900); cube.position.set(p[0], 1500, p[1]); }
-    under.visible = false; shell.face({ position: cube.position } as never, false); pose(-1); scene.environment = was ?? env.texture; root.visible = false; cube.update(renderer, scene); root.visible = true; expose_for(rt); // furniture is left out, or whatever stands near the middle would tint everything
+    under.visible = false; shell.face({ position: cube.position } as never, false); pose(-1); scene.environment = was ?? env.texture; root.visible = false; renderer.shadowMap.needsUpdate = dark = true; cube.update(renderer, scene); root.visible = true; expose_for(rt); // furniture is left out, or whatever stands near the middle would tint everything
     const gen_ = new PMREMGenerator(renderer), next = gen_.fromCubemap(rt.texture); gen_.dispose(); rt.dispose(); const old = room_; room_ = next as WebGLRenderTarget; scene.environment = room_.texture; old?.dispose();
-    if (visible().some((n) => (n.group.children as Mesh[]).some((m) => m.userData.look.m === "mirror"))) { const big = new WebGLCubeRenderTarget(512, { type: HalfFloatType }), eye = new CubeCamera(60, 60000, big); eye.position.copy(cube.position); eye.update(renderer, scene); const g = new PMREMGenerator(renderer), t = g.fromCubemap(big.texture) as WebGLRenderTarget; g.dispose(); big.dispose(); mirrorsShow(t.texture); glassy?.dispose(); glassy = t; }
+    if (visible().some((n) => (n.group.children as Mesh[]).some((m) => m.userData.look.m === "mirror"))) { const big = new WebGLCubeRenderTarget(512, { type: HalfFloatType }), eye = new CubeCamera(60, 60000, big); eye.position.copy(cube.position); renderer.shadowMap.needsUpdate = true; eye.update(renderer, scene); const g = new PMREMGenerator(renderer), t = g.fromCubemap(big.texture) as WebGLRenderTarget; g.dispose(); big.dispose(); mirrorsShow(t.texture); glassy?.dispose(); glassy = t; }
     under.visible = true; shell.face(camera, false); lens.reset();
   }
   /** Sets exposure and white balance as a camera would, from the average of what is around. */
@@ -282,7 +297,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     e.style.transform = `translate(${((v.x + 1) / 2) * W}px, ${((1 - v.y) / 2) * H}px) translate(-50%, -50%)`;
   };
 function paint() {
-    facing(); renderer.render(scene, camera); overlay();
+    facing(); if (dark) { dark = false; renderer.shadowMap.needsUpdate = true; } renderer.render(scene, camera); overlay();
   }
   function overlay() {
     if (!st?.bare) { renderer.autoClear = false; renderer.render(over, camera); renderer.autoClear = true; }
@@ -296,7 +311,7 @@ function paint() {
   function expose() {
     const i = lens.count, at = camera.position.clone(), q = camera.quaternion.clone(); pose(i);
     if (st!.lens > 0 && camera === persp) { const [a, b] = drops(i, 0), r = Math.sqrt(a) * st!.lens, t = b * Math.PI * 2; camera.translateX(Math.cos(t) * r); camera.translateY(Math.sin(t) * r); camera.lookAt(orbit.target); camera.updateMatrixWorld(); }
-    lens.add(scene, camera); camera.position.copy(at); camera.quaternion.copy(q); camera.updateMatrixWorld();
+    renderer.shadowMap.needsUpdate = dark = true; lens.add(scene, camera); camera.position.copy(at); camera.quaternion.copy(q); camera.updateMatrixWorld();
   }
   function develop() { lens.show(st?.bare ? 0.35 : 0); overlay(); }
 
@@ -546,7 +561,7 @@ function paint() {
     facing(); lens.reset(); for (let i = 0; i < Math.max(1, n); i++) expose(); lens.show();
     const sheet = document.createElement("canvas"); sheet.width = w; sheet.height = h; const ink = sheet.getContext("2d")!; ink.fillStyle = bg; ink.fillRect(0, 0, w, h); ink.drawImage(el, 0, 0);
     const url = sheet.toDataURL(type, quality);
-    under.visible = true; lens.reset(); renderer.setPixelRatio(mode === "performance" ? Math.min(1, ratio) : ratio); arrange(); persp.aspect = a0; persp.updateProjectionMatrix();
+    under.visible = true; lens.reset(); sharp(true); arrange(); persp.aspect = a0; persp.updateProjectionMatrix();
     if (old === flatCam) aim(dir, d);
     size(); paint();
     return url;
@@ -580,7 +595,7 @@ function paint() {
       arrange();
       if (!prev || prev.items !== next.items || prev.room !== next.room || prev.ajar !== next.ajar) light();
       if (!!prev?.walk !== next.walk) (next.walk ? enter : leave)();
-      facing(); mark(); hold(); wake(2);
+      facing(); mark(); hold(); prepare(); wake(2);
       if (first || (prev && !prev.room !== !next.room)) { first = false; go({ view: "iso", box: frame() }, true); }
     },
     view(v: ViewName) { go({ view: v, box: frame() }); },
