@@ -6,10 +6,15 @@ const base = process.argv[2] ?? "http://localhost:3000", only = process.argv[3];
 let failed = 0;
 const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  ${name}${pass ? "" : `  ${got}`}`); if (!pass) failed++; };
 
+// The workshop tools are off for customers; this person has them on, and one sideboard to work with.
+const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; const id = "first"; sessionStorage.setItem("woodo-pro/open", "1"); localStorage.setItem("woodo-pro/ui", JSON.stringify({ pro: true, open: { left: true, right: true, dock: false } })); localStorage.setItem("woodo-pro/last", JSON.stringify(id));
+      localStorage.setItem(`woodo-pro/p/${id}`, JSON.stringify({ v: 1, id, name: document.documentElement.lang === "ar" || location.pathname.startsWith("/ar") ? "المشروع الأول" : "First project", unit: "cm", updated: Date.now(), hours: 0, versions: [], items: [{ id: "nil1", kind: "piece", tpl: "nil", name: "Nil sideboard", pos: [0, 0, 0], rot: [0, 0, 0], raw: {}, looks: {}, own: {} }] })); };
+
 (async () => {
   const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const open = async (opts = {}, path = "/en/studio/pro") => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true, reducedMotion: "reduce", ...opts }), p = await ctx.newPage(), errors = [];
+    await ctx.addInitScript(seed);
     p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     await p.goto(base + path); await p.waitForSelector("[data-ready]", { timeout: 20000 }); await p.waitForTimeout(400);
     return { p, ctx, errors };
@@ -52,7 +57,7 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
       await p.getByRole("button", { name: "Undo" }).click();
 
       // One board
-      await p.getByRole("button", { name: "Fit" }).click(); await p.waitForTimeout(300);
+      await p.getByRole("button", { name: "Fit to the view" }).click(); await p.waitForTimeout(300);
       const c2 = await canvas(p); await p.mouse.click(c2.cx, c2.cy); await p.waitForTimeout(200);
       ok("a second click picks one board", await p.getByRole("heading", { name: "Door" }).isVisible());
       const doors = async () => (await row(p, "Door")).reduce((n, r) => n + +r[2], 0);
@@ -87,7 +92,7 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
       await p.keyboard.press("Escape"); await p.keyboard.press("d"); await p.keyboard.press("p"); await p.keyboard.press("1"); await p.waitForTimeout(300);
 
       // Whole pieces and loose boards
-      await p.keyboard.press("Control+a"); await p.keyboard.press("Control+d"); await tab(p, /Scene/);
+      await p.keyboard.press("Control+a"); await p.keyboard.press("Control+d"); await tab(p, /List/);
       ok("duplicate adds a second piece beside it", (await p.getByRole("button", { name: /^Lock / }).count()) === 2 && !(await p.getByRole("tab", { name: /Checks 1/ }).count()));
       await type(p, "Left to right", "20"); // checks run after the drawing, so they can take a moment
       ok("overlapping pieces are reported", await p.getByRole("tab", { name: /Checks 1/ }).waitFor({ timeout: 5000 }).then(() => true, () => false));
@@ -136,7 +141,7 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
       const glb = await exported(p, /^3D model/), len = glb.data.readUInt32LE(12), json = JSON.parse(glb.data.subarray(20, 20 + len));
       const max = Math.max(...json.accessors.filter((a) => a.max?.length === 3).flatMap((a) => a.max));
       ok("3D file is a valid GLB with every piece", glb.data.toString("ascii", 0, 4) === "glTF" && json.nodes.filter((n) => n.mesh !== undefined).length === count && JSON.stringify(json).includes("0.001") && max > 500, `${json.nodes.length} ${count} ${max}`);
-      await p.getByRole("button", { name: "Picture", exact: true }).click(); await p.waitForTimeout(500);
+      await p.getByRole("button", { name: "More" }).first().click(); await p.getByRole("button", { name: "Save a picture" }).click(); await p.waitForTimeout(500);
       const png = await save(p, () => p.getByRole("button", { name: "Save picture" }).click());
       ok("picture is a 1600 × 1200 PNG", png.data.toString("ascii", 1, 4) === "PNG" && png.data.readUInt32BE(16) === 1600 && png.data.readUInt32BE(20) === 1200);
       await p.keyboard.press("Escape");
@@ -181,12 +186,12 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
       // Projects
       await p.keyboard.press("Control+s"); await p.keyboard.press("Control+a"); await p.keyboard.press("Delete"); await p.waitForTimeout(700); await p.keyboard.press("Control+o");
       await p.getByRole("button", { name: "Go back to this" }).click(); await p.waitForTimeout(300);
-      ok("a saved version can be brought back", (await p.getByRole("tab", { name: "Scene 1" }).count()) === 1);
+      ok("a saved version can be brought back", (await p.getByRole("tab", { name: "List 1" }).count()) === 1);
       await p.keyboard.press("Control+o"); await p.getByLabel(/Customer’s design link/).fill("Hello https://woodo-website.vercel.app/en/studio?t=shelf&w=100&h=200&d=30&n=5&top=arch&wood=oak thanks"); await p.getByRole("button", { name: "Open it here" }).click(); await p.waitForTimeout(500);
       ok("a customer's link opens at their size, and says the arch is missing", (await p.getByText("chose an arched top").isVisible())); await p.keyboard.press("Control+a");
       ok("at 100 × 200 × 30 cm", (await Promise.all(["Width", "Height", "Depth"].map((x) => field(p, x).inputValue()))).join() === "100,200,30");
       await p.keyboard.press("Control+c"); await p.keyboard.press("Control+o"); await p.locator("dialog").getByRole("button", { name: /^First project/ }).click(); await p.waitForTimeout(400); await p.keyboard.press("Control+v"); await p.waitForTimeout(200);
-      ok("a piece can be pasted into another project", (await p.getByRole("tab", { name: "Scene 2" }).count()) === 1);
+      ok("a piece can be pasted into another project", (await p.getByRole("tab", { name: "List 2" }).count()) === 1);
       await p.keyboard.press("Control+o"); const del = p.getByRole("button", { name: "Delete Customer design" }); await del.click();
       ok("deleting a project asks first", await p.getByRole("button", { name: "Delete for good" }).isVisible());
       await p.getByRole("button", { name: "Keep" }).click(); await del.click(); await p.getByRole("button", { name: "Delete for good" }).click();
@@ -204,7 +209,7 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
 
     async reach() {
       const { p, errors } = await open({}, "/ar/studio/pro");
-      ok("Arabic page runs right to left", (await p.locator("html").getAttribute("dir")) === "rtl" && (await p.getByRole("tab", { name: "المكتبة" }).isVisible()));
+      ok("Arabic page runs right to left", (await p.locator("html").getAttribute("dir")) === "rtl" && (await p.getByRole("tab", { name: "إضافة" }).isVisible()));
       const lib = await p.locator("aside").first().boundingBox(); ok("the library sits on the right in Arabic", lib.x > 700, lib.x);
       await p.keyboard.press("Control+a"); await p.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ص", code: "KeyW", bubbles: true }))); await p.waitForTimeout(150);
       ok("shortcuts work on an Arabic keyboard", (await p.getByRole("button", { name: "تحريك", exact: true }).getAttribute("aria-pressed")) === "true");
@@ -212,8 +217,8 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
       const latin = await p.locator(".pro").evaluate((e) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) { const s = w.currentNode.textContent.trim(); if (/[A-Za-z]{3,}/.test(s) && !w.currentNode.parentElement.closest("bdi, kbd, style")) out.push(s); } return out; });
       ok("no English left in the Arabic studio", latin.filter((s) => !/^(English|MDF)$/.test(s)).length === 0, latin.join(" | "));
       await p.keyboard.press("Escape"); await p.keyboard.press("Control+k"); await p.keyboard.type("Bench"); await p.keyboard.press("Enter"); await p.waitForTimeout(400);
-      ok("the command search adds a piece by name", (await p.getByRole("tab", { name: /المشهد 2/ }).count()) === 1);
-      for (const th of ["light", "warm", "dark"]) { await p.getByRole("button", { name: "غيّر المظهر" }).click(); ok(`theme: ${th}`, (await p.locator(".pro").getAttribute("data-theme")) === th); }
+      ok("the command search adds a piece by name", (await p.getByRole("tab", { name: /القائمة 2/ }).count()) === 1);
+      for (const th of ["light", "dark", "warm"]) { await p.getByRole("button", { name: "المزيد" }).first().click(); await p.getByLabel("المظهر").selectOption(th); await p.keyboard.press("Escape"); ok(`theme: ${th}`, (await p.locator(".pro").getAttribute("data-theme")) === th); }
       const sep = p.getByRole("separator").first(), w0 = +(await sep.getAttribute("aria-valuenow")); await sep.focus(); await p.keyboard.press("ArrowLeft");
       ok("panels resize from the keyboard", +(await sep.getAttribute("aria-valuenow")) === w0 + 20);
       ok("the website's header, footer and WhatsApp button stay out", !(await p.locator("footer, .wa-fab").count()));
@@ -223,13 +228,13 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
 
       const m = await open({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
       ok("phone: nothing sticks out sideways", await m.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".pro header *, .pro nav *")].every((e) => { const r = e.getBoundingClientRect(); return r.width < 2 || (r.left >= -1 && r.right <= innerWidth + 1); })));
-      await m.p.getByRole("button", { name: "Library", exact: true }).tap(); await m.p.locator('[data-tpl="bench"]').tap(); await m.p.waitForTimeout(300); await m.p.getByRole("button", { name: "Properties", exact: true }).tap();
+      await m.p.getByRole("button", { name: "Add", exact: true }).tap(); await m.p.locator('[data-tpl="bench"]').tap(); await m.p.waitForTimeout(300); await m.p.getByRole("button", { name: "Edit", exact: true }).tap();
       const wf = m.p.locator("section").getByLabel("Width").first(); await wf.fill("140"); await wf.press("Enter"); await m.p.getByRole("button", { name: "Workshop", exact: true }).tap(); await m.p.waitForTimeout(200);
       ok("phone: add, resize and read the cut list", (await rows(m.p)).some((r) => r[3] === "140"));
       const small = await m.p.locator(".pro button:visible, .pro nav button:visible").evaluateAll((b) => b.filter((x) => { const r = x.getBoundingClientRect(); return r.height < 24 || r.width < 24; }).map((x) => x.getAttribute("aria-label") || x.innerText));
       ok("phone: no button is too small to tap", !small.length, small.join(", ")); ok("no errors on the phone", !m.errors.length, m.errors.join(" | "));
 
-      const off = await browser.newContext({ viewport: { width: 1440, height: 900 } }), q = await off.newPage(); await q.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; }); await q.goto(base + "/en/studio/pro"); await q.getByText("needs WebGL").waitFor(); await q.getByRole("tab", { name: "Cut list" }).click();
+      const off = await browser.newContext({ viewport: { width: 1440, height: 900 } }), q = await off.newPage(); await q.addInitScript(seed); await q.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; }); await q.goto(base + "/en/studio/pro"); await q.getByText("needs WebGL").waitFor(); await q.getByRole("tab", { name: "Cut list" }).click();
       ok("without WebGL the cut list still works", (await rows(q)).length > 5); ok("no errors", !errors.length, errors.join(" | "));
     },
   };

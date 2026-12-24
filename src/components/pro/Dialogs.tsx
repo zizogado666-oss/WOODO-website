@@ -7,7 +7,7 @@ import type { Project } from "./project";
 import type { Stage } from "./stage";
 import { listProjects } from "./store";
 
-const Head = ({ title, onClose }: { title: string; onClose: () => void }) => { const t = useT(); return <div className="flex items-center justify-between border-b border-(--line) py-2 ps-5 pe-2"><h2 className="font-display text-[20px]">{title}</h2><IconButton icon="close" label={t({ en: "Close", ar: "إغلاق" })} onClick={onClose} /></div>; };
+export const Head = ({ title, onClose }: { title: string; onClose: () => void }) => { const t = useT(); return <div className="flex items-center justify-between border-b border-(--line) py-2 ps-5 pe-2"><h2 className="font-display text-[20px]">{title}</h2><IconButton icon="close" label={t({ en: "Close", ar: "إغلاق" })} onClick={onClose} /></div>; };
 
 /* ---------- Find any command ---------- */
 export type Command = { id: string; label: L; keys?: string; icon?: IconName; run: () => void; off?: boolean };

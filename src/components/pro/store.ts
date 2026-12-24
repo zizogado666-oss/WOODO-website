@@ -1,4 +1,4 @@
-import { blank, newPiece, readProject, uid, type Project } from "./project.ts";
+import { readProject, uid, type Project } from "./project.ts";
 import { priceDefaults, sheetDefaults, type Prices, type SheetSet } from "./workshop.ts";
 
 /* Everything is kept in this browser only. Prices live apart from projects, so no project file or drawing can carry them.
@@ -20,10 +20,7 @@ export function listProjects(): { all: { p: Project; thumb: string }[]; broken: 
   const all = keys.flatMap((k) => { const p = readProject(read(k)), t = read(THUMB + k.slice(P.length)); if (!p) { broken++; return []; } return [{ p, thumb: typeof t === "string" && t.startsWith("data:image/") ? t : "" }]; });
   return { all: all.sort((a, b) => b.p.updated - a.p.updated), broken };
 }
-export function firstProject(name: string, pieceName: string): Project {
-  const last = read(LAST), old = typeof last === "string" ? loadProject(last) : null;
-  return old ?? { ...blank(name, "cm"), items: [newPiece([], "nil", pieceName)] };
-}
+export const lastProject = (): Project | null => { const last = read(LAST); return typeof last === "string" ? loadProject(last) : null; };
 export const asCopy = (p: Project, name: string): Project => ({ ...p, id: uid(), name, updated: Date.now() });
 
 const n = (v: unknown, lo: number, hi: number, or: number) => (typeof v === "number" && v >= lo && v <= hi ? v : or);
@@ -41,13 +38,16 @@ export function loadSheet(): SheetSet {
 export const saveSheet = (s: SheetSet) => write(SHEET, s);
 
 export type Theme = "dark" | "light" | "warm";
-export type Ui = { theme: Theme; left: number; right: number; dock: number; open: { left: boolean; right: boolean; dock: boolean } };
-export const uiDefaults: Ui = { theme: "dark", left: 268, right: 300, dock: 260, open: { left: true, right: true, dock: false } };
+export type Ui = { theme: Theme; left: number; right: number; dock: number; open: { left: boolean; right: boolean; dock: boolean };
+  /** Shows cut lists, costs and single boards. Off for customers. */ pro: boolean; quality: "auto" | "performance" | "studio" | "cinematic"; liked: string[]; recent: string[] };
+export const uiDefaults: Ui = { theme: "warm", left: 280, right: 300, dock: 260, open: { left: true, right: true, dock: false }, pro: false, quality: "auto", liked: [], recent: [] };
+const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 200) : []);
 export function loadUi(): Ui {
   const o = (read(UI) ?? {}) as Partial<Ui>, d = uiDefaults, open = (o.open ?? {}) as Partial<Ui["open"]>;
   return {
-    theme: o.theme === "light" || o.theme === "warm" ? o.theme : "dark", left: n(o.left, 220, 460, d.left), right: n(o.right, 260, 480, d.right), dock: n(o.dock, 140, 700, d.dock),
+    theme: o.theme === "light" || o.theme === "dark" ? o.theme : "warm", left: n(o.left, 220, 460, d.left), right: n(o.right, 260, 480, d.right), dock: n(o.dock, 140, 700, d.dock),
     open: { left: open.left !== false, right: open.right !== false, dock: open.dock === true },
+    pro: o.pro === true, quality: o.quality === "performance" || o.quality === "studio" || o.quality === "cinematic" ? o.quality : "auto", liked: ids(o.liked), recent: ids(o.recent),
   };
 }
 export const saveUi = (u: Ui) => write(UI, u);

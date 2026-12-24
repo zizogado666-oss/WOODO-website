@@ -100,7 +100,7 @@ export default function Dock({ tab, data, unit, active, onRow, sheet, onSheet, p
         <table>
           <thead><tr><th>{t({ en: "Item", ar: "البند" })}</th><th className="n">{t({ en: "Quantity", ar: "الكمية" })}</th><th>{t({ en: "Your price, EGP", ar: "سعرك بالجنيه" })}</th><th>{t({ en: "Price entered", ar: "تاريخ السعر" })}</th><th className="n">{t({ en: "Total, EGP", ar: "الإجمالي بالجنيه" })}</th></tr></thead>
           <tbody>{cost.lines.map((l) => (
-            <tr key={l.key}><td>{t(l.name)}</td><td className="n whitespace-nowrap">{+l.qty.toFixed(l.qty < 10 ? 3 : 1)} {t(l.per)}</td>
+            <tr key={l.key}><td>{t(l.name)}</td><td className="n whitespace-nowrap">{+l.qty.toFixed(l.qty < 10 ? 3 : 1)} {t(l.per.en === "sheet" && l.qty !== 1 ? { ...l.per, en: "sheets" } : l.per)}</td>
               <td className="w-[130px]"><Entry bare label={t({ en: `Price of ${l.name.en}, EGP per ${l.per.en}`, ar: `سعر ${l.name.ar} بالجنيه لكل ${l.per.ar}` })} text={l.price ? `${l.price.v}` : ""} placeholder={t({ en: "no price yet", ar: "بلا سعر" })} read={(v) => price(l, v)} /></td>
               <td className="whitespace-nowrap text-(--dim)">{l.price?.on}</td><td className="n">{l.price ? egp(l.total) : ""}</td></tr>
           ))}</tbody>

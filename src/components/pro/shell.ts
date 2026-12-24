@@ -21,10 +21,14 @@ export function createShell() {
     const m = new Mesh(stamp(bare(g), axes, o, look), surface(look, use)); m.receiveShadow = true; m.castShadow = !["glass"].includes(look.m); m.userData = {}; to.add(m); bits.push({ mesh: m, real: m.material as Material, wall }); return m;
   };
   function sky(r: Room) {
-    const s = skyOf(r.light.preset), c = document.createElement("canvas"); c.width = 4; c.height = 256; const x = c.getContext("2d")!, g = x.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, s.top); g.addColorStop(0.47, s.low); g.addColorStop(0.505, s.low); g.addColorStop(0.53, "#8d8a80"); g.addColorStop(1, "#77736a"); x.fillStyle = g; x.fillRect(0, 0, 4, 256);
+    // Out of focus, as a camera indoors would see it: sky, a line of trees, pale ground; after dark, a few lit windows.
+    const s = skyOf(r.light.preset), day = s.power > 0.3, c = document.createElement("canvas"); c.width = 1024; c.height = 256; const x = c.getContext("2d")!, g = x.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, s.top); g.addColorStop(0.44, s.low); g.addColorStop(0.5, s.low); g.addColorStop(0.56, day ? "#b9b6a2" : "#15161d"); g.addColorStop(1, day ? "#a5a08c" : "#0e0f14"); x.fillStyle = g; x.fillRect(0, 0, 1024, 256);
+    const blob = (X: number, Y: number, R: number, col: string, a: number) => { const q = x.createRadialGradient(X, Y, 0, X, Y, R); q.addColorStop(0, col + a.toString(16).padStart(2, "0")); q.addColorStop(1, col + "00"); x.fillStyle = q; x.fillRect(X - R, Y - R, R * 2, R * 2); };
+    for (let i = 0; i < 90; i++) { const k = (i * 0.618) % 1, h = (i * 0.755) % 1; blob(k * 1024, 128 - h * 9, 9 + h * 15, day ? ["#7f8a6a", "#94997a", "#6f7c62"][i % 3] : "#0a0b10", day ? 120 : 200); }
+    if (!day) for (let i = 0; i < 26; i++) blob(((i * 0.618) % 1) * 1024, 122 - ((i * 0.31) % 1) * 12, 2.6, "#ffcf8a", 190);
     skyTex?.dispose(); skyTex = new CanvasTexture(c); skyTex.colorSpace = SRGBColorSpace;
-    const m = dome.material as MeshBasicMaterial; m.map = skyTex; m.color.setScalar(s.power > 2 ? 1.5 : s.power > 0.3 ? 1.15 : 0.7); m.needsUpdate = true;
+    const m = dome.material as MeshBasicMaterial; m.map = skyTex; m.color.setRGB(1, 1, s.power > 2 ? 1.12 : 1).multiplyScalar(s.power > 2 ? 1.6 : s.power > 0.3 ? 1.15 : 0.7); m.needsUpdate = true;
   }
   function opening(r: Room, w: Wall, o: Opening, g: Group) {
     // Everything here is measured from the wall's first corner: x along it, y up, z outwards.

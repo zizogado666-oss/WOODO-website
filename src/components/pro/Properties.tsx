@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { Check, Choice, Count, Entry, Icon, Length, LookPicker, Num, Section, Swatch, unitName, useLook, useSay, useT } from "./bits";
+import { useState, type ReactNode } from "react";
+import { Check, Choice, Count, Entry, Icon, Length, LookPicker, type Kinds, Num, Section, Swatch, unitName, useLook, useSay, useT } from "./bits";
 import { defsOf, lookOf, resolve, roles, template, type Def, type Formula, type Role, type Side, type V3 } from "./furniture";
 import type { Look } from "./materials";
 import { material } from "./materials";
@@ -10,6 +10,7 @@ import { cutList } from "./workshop";
 
 export type Change = (fn: (items: Item[]) => Item[], tag?: string) => void;
 type Props = {
+  /** Workshop detail: thicknesses, links between sizes, single boards. */ pro: boolean; top?: ReactNode; onCompare: () => void; onMatch: () => void;
   items: Item[]; ids: string[]; part: string | null; unit: Unit; step: number; onUnit: (u: Unit) => void; onStep: (n: number) => void; onHot: (axis: number | null) => void;
   change: Change; add: (made: Item[], swap?: string[]) => void; act: { duplicate(): void; remove(): void; break(): void; mirror(): void; repeat(count: number, axis: 0 | 1 | 2, gap: number): void; pickWhole(): void };
 };
@@ -20,7 +21,9 @@ const W = {
 };
 const AXES: [string, { en: string; ar: string }][] = [["0", { en: "To the right", ar: "لليمين" }], ["1", { en: "Upwards", ar: "لأعلى" }], ["2", { en: "To the front", ar: "للأمام" }]];
 
-function Look1({ title, look, from, only, onChange, onReset, disabled }: { title: string; look: Look; from?: string; only?: "metal" | "glass"; onChange: (l: Look, tag?: string) => void; onReset?: () => void; disabled?: boolean }) {
+/** Upholstery offers cloth, handles offer metal, and so on, so nobody has to scroll past what cannot be used. */
+export const ROLE_KINDS: Partial<Record<Role, Kinds>> = { metal: ["metal"], soft: ["fabric", "sheet"], glass: ["glass"], top: ["solid", "sheet", "stone", "glass"], front: ["sheet", "solid", "glass"], accent: ["fabric", "sheet", "stone", "other"] };
+export function Look1({ title, look, from, only, onChange, onReset, disabled }: { title: string; look: Look; from?: string; only?: Kinds; onChange: (l: Look, tag?: string) => void; onReset?: () => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false), name = useLook(), t = useT();
   return (
     <div>
@@ -33,7 +36,7 @@ function Look1({ title, look, from, only, onChange, onReset, disabled }: { title
 }
 
 export default function Properties(props: Props) {
-  const { items, ids, part, unit, step, onUnit, onStep, onHot, change, act } = props, t = useT(), say = useSay(), nameOf = useLook();
+  const { items, ids, part, unit, step, pro, top, onCompare, onMatch, onUnit, onStep, onHot, change, act } = props, t = useT(), say = useSay(), nameOf = useLook();
   const sel = items.filter((i) => ids.includes(i.id)), one = sel.length === 1 ? sel[0] : null;
   const [more, setMore] = useState(false), [rep, setRep] = useState({ n: 1, axis: "0", gap: 0 });
   const edit = (it: Item, tag = "") => change((all) => all.map((i) => (i.id === it.id ? it : i)), tag && `${it.id}:${tag}`);
@@ -42,7 +45,7 @@ export default function Properties(props: Props) {
     <div className="grid grid-cols-2 gap-2 px-4 py-4">
       <button type="button" className="pro-b pro-line" onClick={act.duplicate}><Icon name="copy" />{t(W.dup)}</button>
       <button type="button" className="pro-b pro-line" onClick={act.remove} disabled={sel.every((i) => i.locked)}><Icon name="bin" />{t(W.del)}</button>
-      {one?.kind === "piece" && <button type="button" className="pro-b pro-line col-span-2" onClick={act.break} disabled={one.locked}>{t(W.brk)}</button>}
+      {pro && one?.kind === "piece" && <button type="button" className="pro-b pro-line col-span-2" onClick={act.break} disabled={one.locked}>{t(W.brk)}</button>}
       {sel.length > 0 && sel.every((i) => i.kind === "board") && <button type="button" className="pro-b pro-line col-span-2" onClick={act.mirror}>{t(W.mir)}</button>}
     </div>
   );
@@ -65,7 +68,7 @@ export default function Properties(props: Props) {
           <Choice label={t({ en: "Snap to every", ar: "التقريب إلى" })} value={`${step}`} of={[1, 5, 10, 50].map((n) => [`${n}`, say(n)])} onChange={(v) => onStep(+v)} />
         </Section>
         <Section title={t({ en: "In this project", ar: "محتويات المشروع" })}>
-          {([[{ en: "Pieces", ar: "القطع" }, items.length], [{ en: "Boards", ar: "الألواح" }, boards], [{ en: "Estimated weight", ar: "الوزن التقريبي" }, `${kg.toFixed(0)} ${t({ en: "kg", ar: "كجم" })}`]] as const).map(([l, v]) => <p key={l.en} className="flex justify-between"><span className="text-(--dim)">{t(l)}</span><span className="tabular-nums">{v}</span></p>)}
+          {([[{ en: "Pieces", ar: "القطع" }, items.length], ...(pro ? [[{ en: "Boards", ar: "الألواح" }, boards] as const] : []), [{ en: "Estimated weight", ar: "الوزن التقريبي" }, `${kg.toFixed(0)} ${t({ en: "kg", ar: "كجم" })}`]] as const).map(([l, v]) => <p key={l.en} className="flex justify-between"><span className="text-(--dim)">{t(l)}</span><span className="tabular-nums">{v}</span></p>)}
         </Section>
         <p className="px-4 py-4 text-(--dim)">{t({ en: "Click a piece to change it. Click it again to pick a single board.", ar: "انقر على قطعة لتعديلها، وانقر مرة أخرى لاختيار لوح واحد منها." })}</p>
       </>
@@ -100,7 +103,7 @@ export default function Properties(props: Props) {
       <>
         <Section title={t(board.name)} aside={<button type="button" className="cursor-pointer underline underline-offset-4" onClick={act.pickWhole}>{one.name}</button>}>
           {([[{ en: "Length, with the grain", ar: "الطول مع الألياف" }, board.size[board.grain]], [W.w, board.size[flat[0]]], [{ en: "Thickness", ar: "السُمك" }, board.size[flat[1]]]] as const).map(([l, v]) => <p key={l.en} className="flex justify-between"><span className="text-(--dim)">{t(l)}</span><span className="tabular-nums">{say(v)}</span></p>)}
-          <p className="text-(--dim)">{t({ en: "Its size follows the piece. To change it freely, break the piece into boards.", ar: "مقاسه يتبع القطعة. لتغييره بحرية، فك القطعة إلى ألواح." })}</p>
+          <p className="text-(--dim)">{t(!pro ? { en: "Its size follows the piece.", ar: "مقاسه يتبع القطعة." } : { en: "Its size follows the piece. To change it freely, break the piece into boards.", ar: "مقاسه يتبع القطعة. لتغييره بحرية، فك القطعة إلى ألواح." })}</p>
         </Section>
         <Section title={t(W.one)}>
           <Look1 title={t(roles[board.role])} look={board.look} disabled={off} onChange={(look, tag) => set({ look }, tag)} onReset={own.look ? () => set({ look: undefined }) : undefined} />
@@ -155,28 +158,29 @@ export default function Properties(props: Props) {
     if (d.type === "int") return <Count key={d.key} label={label} value={p[d.key]} min={d.min} max={d.max} disabled={off} onChange={(v) => set(d.key, v)} />;
     return (
       <div key={d.key}>
-        <Length label={label} tag={d.key} value={p[d.key]} min={d.min} max={d.max} link={typeof raw === "object" ? raw : undefined} vars={Object.fromEntries(Object.entries(vars).filter(([k]) => k !== d.key))} counts={counts} disabled={off} onChange={(v) => set(d.key, v)} onHot={hot === undefined ? undefined : (on) => onHot(on ? hot : null)} />
+        <Length label={label} tag={pro ? d.key : undefined} value={p[d.key]} min={d.min} max={d.max} link={typeof raw === "object" ? raw : undefined} vars={pro ? Object.fromEntries(Object.entries(vars).filter(([k]) => k !== d.key)) : undefined} counts={counts} disabled={off} onChange={(v) => set(d.key, v)} onHot={hot === undefined ? undefined : (on) => onHot(on ? hot : null)} />
         {bad.includes(d.key) && <p className="mt-1 text-[13px] text-(--alert)">{t({ en: "This link cannot be worked out, so the standard size is used.", ar: "تعذر حساب هذا الربط، لذلك استُخدم المقاس الأساسي." })}</p>}
       </div>
     );
   };
-  const used = [...new Set(made.parts.map((x) => x.role))], names = nameOf, extra = defs.filter((d) => d.part === "more" && (!d.when || d.when(p)));
+  const used = [...new Set(made.parts.map((x) => x.role))], names = nameOf, extra = defs.filter((d) => pro && d.part === "more" && (!d.when || d.when(p)));
   return (
     <>
-      {lockNote}
+      {lockNote}{top}
       {made.issues.length > 0 && <ul className="grid gap-2 border-b border-(--line) px-4 py-3">{made.issues.map((i) => <li key={i.text.en} className={i.level === "stop" ? "text-(--alert)" : "text-(--dim)"}>{t(i.text)}</li>)}</ul>}
       <Section title={t(W.size)}>{nameField}{defs.filter((d) => ["w", "h", "d"].includes(d.key)).map(field)}</Section>
-      <Section title={t({ en: "Construction", ar: "التكوين" })}>
+      {defs.some((d) => !["w", "h", "d"].includes(d.key) && d.part !== "more" && (!d.when || d.when(p))) && <Section title={t(tpl.prop ? { en: "Details", ar: "التفاصيل" } : { en: "Construction", ar: "التكوين" })}>
         {defs.filter((d) => !["w", "h", "d"].includes(d.key) && d.part !== "more").map(field)}
         {extra.length > 0 && <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="flex min-h-8 cursor-pointer items-center justify-between text-start">{t({ en: "Thicknesses and details", ar: "السُمك والتفاصيل" })}<Icon name="down" className={more ? "rotate-180" : ""} /></button>}
         {more && extra.map(field)}
-        <p className="text-[13px] text-(--dim)">{t({ en: "Sizes accept sums and links: 2400/3, or w/2 to follow the width.", ar: "المقاسات تقبل العمليات والربط: 2400/3 أو w/2 لتتبع العرض." })}</p>
-      </Section>
+        {pro && <p className="text-[13px] text-(--dim)">{t({ en: "Sizes accept sums and links: 2400/3, or w/2 to follow the width.", ar: "المقاسات تقبل العمليات والربط: 2400/3 أو w/2 لتتبع العرض." })}</p>}
+      </Section>}
       <Section title={t(W.mat)}>
         {used.map((r: Role) => { const own = it.looks[r], linked = !own && ["top", "front", "leg"].includes(r) && used.includes("body"); return (
-          <Look1 key={r} title={t(roles[r])} look={lookOf(it.looks, r)} from={linked ? `${t({ en: "Same as the body", ar: "مثل الهيكل" })}` : names(lookOf(it.looks, r))} only={r === "metal" ? "metal" : undefined} disabled={off}
+          <Look1 key={r} title={t(roles[r])} look={lookOf(it.looks, r)} from={linked ? `${t({ en: "Same as the body", ar: "مثل الهيكل" })}` : names(lookOf(it.looks, r))} only={ROLE_KINDS[r]} disabled={off}
             onChange={(l, tag) => edit({ ...it, looks: { ...it.looks, [r]: l } }, tag && tag + r)} onReset={own && ["top", "front", "leg"].includes(r) ? () => { const looks = { ...it.looks }; delete looks[r]; edit({ ...it, looks }); } : undefined} />
         ); })}
+        {!tpl.prop && <><button type="button" className="pro-b pro-line" onClick={onCompare}>{t({ en: "Compare it in other woods", ar: "قارنها بأخشاب أخرى" })}</button>{items.some((i) => i.id !== it.id && i.kind === "piece" && !template(i.tpl)!.prop) && <button type="button" className="pro-b pro-line" onClick={onMatch}>{t({ en: "Use these materials on every piece", ar: "استخدم هذه الخامات في كل القطع" })}</button>}</>}
       </Section>
       {place([1])}
       {sizeOf(it).every((v) => v > 0) && repeat}{actions}

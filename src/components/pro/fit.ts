@@ -130,12 +130,34 @@ export function drop(it: Item, p: P2, items: Item[], r: Room | null, snap = true
 }
 /** Things standing on or in a piece, which travel with it. */
 export const riders = (it: Item, items: Item[]) => (on(it) === "top" ? [] : items.filter((x) => x.id !== it.id && on(x) === "top" && footOf(x).lo >= footOf(it).lo && footOf(x).lo <= footOf(it).hi + 5 && footOf(x).lo > 1 && insideOf(footOf(it).pts, [x.pos[0], x.pos[2]], 1)));
-/** When a table grows taller, what stood on it goes up with it. */
+/** When a table moves, turns or grows taller, what stood on it goes with it, unless it was moved too. */
 export function settle(before: Item[], after: Item[]): Item[] {
   if (before === after) return after;
-  const old = new Map(before.map((i) => [i.id, i])), moved = new Map<string, number>();
-  for (const it of after) { const o = old.get(it.id); if (!o || o === it || on(it) === "top") continue; const a = footOf(o).hi, b = footOf(it).hi; if (Math.abs(a - b) < 0.5) continue; for (const x of riders(o, before)) if (Math.abs(footOf(x).lo - a) < 3 && after.find((y) => y.id === x.id)?.pos[1] === x.pos[1]) moved.set(x.id, b - a); }
-  return moved.size ? after.map((i) => (moved.has(i.id) ? { ...i, pos: [i.pos[0], i.pos[1] + moved.get(i.id)!, i.pos[2]] } : i)) : after;
+  const old = new Map(before.map((i) => [i.id, i])), now = new Map(after.map((i) => [i.id, i])), moved = new Map<string, Item>();
+  for (const it of after) {
+    const o = old.get(it.id); if (!o || o === it || on(it) === "top") continue; const up = footOf(it).hi - footOf(o).hi, a = ((it.rot[1] - o.rot[1]) * Math.PI) / 180;
+    if (Math.abs(up) < 0.5 && !a && it.pos[0] === o.pos[0] && it.pos[2] === o.pos[2]) continue;
+    for (const x of riders(o, before)) { if (now.get(x.id) !== x) continue; const dx = x.pos[0] - o.pos[0], dz = x.pos[2] - o.pos[2], c = Math.cos(a), s = Math.sin(a), atTop = Math.abs(footOf(x).lo - footOf(o).hi) < 3;
+      moved.set(x.id, { ...x, pos: [it.pos[0] + dx * c + dz * s, x.pos[1] + (atTop ? up : it.pos[1] - o.pos[1]), it.pos[2] - dx * s + dz * c], rot: [x.rot[0], x.rot[1] + it.rot[1] - o.rot[1], x.rot[2]] }); }
+  }
+  return moved.size ? after.map((i) => moved.get(i.id) ?? i) : after;
+}
+
+/** After the walls moved: what stood against a wall stays against it, curtains stay on their window and lamps on the ceiling. */
+export function follow(items: Item[], before: Room, after: Room): Item[] {
+  if (before.pts.length !== after.pts.length || (before.pts === after.pts && before.open === after.open && before.h === after.h)) return items;
+  const old = wallsOf(before), now = wallsOf(after), by = new Map<string, Item>();
+  for (const it of items) {
+    if (it.locked) continue;
+    if (on(it) === "ceiling") { by.set(it.id, { ...it, pos: [it.pos[0], restAt(it, items, after), it.pos[2]] }); continue; }
+    if (on(it) === "top" || !likesWall(it) && gen(it) !== "curtain") continue;
+    const n = nearestWall(before, [it.pos[0], it.pos[2]]), s = sizeOf(it); if (n.far > s[2] / 2 + 120) continue;
+    const o = before.open.find((x) => x.wall === n.w.i && Math.abs(x.at - n.at) < 80 && gen(it) === "curtain"), o2 = o && after.open.find((x) => x.id === o.id), len = now[n.w.i].len;
+    const at = o2 ? o2.at : n.at < old[n.w.i].len / 3 ? n.at : n.at > (old[n.w.i].len * 2) / 3 ? len - (old[n.w.i].len - n.at) : (n.at * len) / old[n.w.i].len;
+    const x = backTo(it, now[o2 ? o2.wall : n.w.i], Math.min(Math.max(at, s[0] / 2), Math.max(s[0] / 2, len - s[0] / 2)), n.far - s[2] / 2 > 5 ? n.far - s[2] / 2 : 0); by.set(it.id, x);
+    if (x.rot[1] === it.rot[1]) for (const q of riders(it, items)) by.set(q.id, { ...q, pos: [q.pos[0] + x.pos[0] - it.pos[0], q.pos[1], q.pos[2] + x.pos[2] - it.pos[2]] });
+  }
+  return by.size ? items.map((i) => by.get(i.id) ?? i) : items;
 }
 
 /* ---------- Finding a place ---------- */
@@ -221,5 +243,15 @@ export function check(items: Item[], r: Room, okay: string[] = []): Finding[] {
   if (used > 0.48) say("full", "idea", [], `Furniture covers ${Math.round(used * 100)}% of the floor. Under 45% feels easier to live in.`, `الأثاث يغطي ${Math.round(used * 100)}% من الأرضية. أقل من ٤٥% أكثر راحة.`);
   for (const b of beds) if (sizeOf(b)[0] > 1500) { const box = make(b).box, sideClear = [-1, 1].map((s) => { const z = flatten(b, [s < 0 ? box.min[0] - 600 : box.max[0] + 5, 0, -200], [s < 0 ? box.min[0] - 5 : box.max[0] + 600, 1000, box.max[2]]); return cornersIn(r, z, 60) && !shown.some((i) => i.id !== b.id && !soft(i) && gen(i) !== "lamp" && level(footOf(i), z) && meet(footOf(i).pts, z.pts)); }); if (!sideClear.some(Boolean)) say(`bed:${b.id}`, "warn", [b], `Neither side of ${b.name} has 60 cm to get in.`, `لا توجد ٦٠ سم على أي من جانبي ${b.name}.`, [moveFix(b, r)]); }
   return out.sort((a, b) => ["stop", "warn", "idea"].indexOf(a.level) - ["stop", "warn", "idea"].indexOf(b.level));
+}
+/** Runs every safe fix that leaves the room better off, and nothing else. */
+export function improve(items: Item[], r: Room, okay: string[] = []): { items: Item[]; fixed: Finding[] } {
+  const mark = (all: Finding[]) => all.reduce((n, f) => n + { stop: 100, warn: 10, idea: 1 }[f.level], 0), fixed: Finding[] = [], tried = new Set<string>();
+  let found = check(items, r, okay);
+  for (let i = 0; i < 12; i++) {
+    const f = found.find((x) => !tried.has(x.key) && x.fixes.some((y) => y.safe)); if (!f) break; tried.add(f.key);
+    for (const x of f.fixes) { const next = x.safe ? x.run(items) : null; if (!next) continue; const now = check(next, r, okay); if (mark(now) < mark(found)) { items = next; found = now; fixed.push(f); break; } }
+  }
+  return { items, fixed };
 }
 const turnedDepth = (it: Item, by: number) => { const s = sizeOf(it), a = ((it.rot[1] - by) * Math.PI) / 180; return Math.abs(Math.sin(a)) * s[0] + Math.abs(Math.cos(a)) * s[2]; };

@@ -71,6 +71,20 @@ export function sizeTo(pts: P2[], w: number, d: number): P2[] {
   return pts.map(([x, z]) => [Math.round((x - cx) * kx), Math.round((z - cz) * kz)]);
 }
 
+/** Everything that is counted by wall number follows its wall when a corner is added or taken away. */
+const renumber = (r: Room, pts: P2[], move: (wall: number, at: number) => [number, number]): Room =>
+  refit({ ...r, pts, open: r.open.map((o) => { const [wall, at] = move(o.wall, o.at); return { ...o, wall, at }; }), accent: r.accent && { ...r.accent, wall: move(r.accent.wall, 0)[0] } });
+/** Puts a new corner in the middle of a wall. */
+export function addCorner(r: Room, i: number): Room {
+  const w = wallsOf(r)[i], mid = along(w, w.len / 2).map(Math.round) as P2;
+  return renumber(r, [...r.pts.slice(0, i + 1), mid, ...r.pts.slice(i + 1)], (n, at) => (n > i ? [n + 1, at] : n === i && at > w.len / 2 ? [n + 1, at - w.len / 2] : [n, at]));
+}
+/** Takes a corner away and joins its two walls. Null when the outline that is left cannot be a room. */
+export function dropCorner(r: Room, j: number): Room | null {
+  const n = r.pts.length, pts = r.pts.filter((_, i) => i !== j), before = wallsOf(r)[(j - 1 + n) % n].len;
+  return badShape(pts) ? null : renumber(r, pts, (w, at) => (w === j ? [(j - 1 + n - 1) % (n - 1), at + before] : [w > j ? w - 1 : w, at]));
+}
+
 /* ---------- Openings ---------- */
 const id = () => Math.random().toString(36).slice(2, 8);
 /** Keeps an opening on its wall, under the ceiling and clear of its neighbours. Null when the wall has no space for it. */

@@ -3,7 +3,7 @@ import { defsOf, template, type Looks, type Raw, type V3 } from "./furniture.ts"
 import { backTo, check, faults, fits, footOf, gaps, riders, walk } from "./fit.ts";
 import type { Look } from "./materials.ts";
 import { make, newPiece, sizeOf, turn, type Item, type Piece } from "./project.ts";
-import { along, bounds, wallsOf, type P2, type Room, type Wall } from "./room.ts";
+import { area, along, bounds, wallsOf, type P2, type Room, type Wall } from "./room.ts";
 import { styleOf, type Style } from "./styles.ts";
 
 /* Lays rooms out by rules, not by chance: the big pieces take the walls that suit them, the rest is placed around them,
@@ -17,7 +17,7 @@ export function dress(it: Item, s: Style): Item {
   if (WOOD[t.gen]) {
     const box = t.gen === "cabinet" || t.gen === "corner";
     looks.body = t.gen === "slatted" ? { m: sheet.m === "mdf" ? "oak-mdf" : s.sheet, f: s.fin === "paint" ? "matt" : s.fin } : t.gen === "panelling" ? { m: "mdf", f: "paint", c: s.wall } : box ? sheet : solid; looks.leg = solid; looks.metal = metal; delete looks.top;
-    if (box) { delete looks.front; if (s.front?.paint && t.gen === "cabinet") looks.front = { m: "mdf", f: "paint", c: s.front.paint }; if (t.id === "display") looks.front = { m: "glass", f: "raw" }; }
+    if (box) { delete looks.front; if (it.raw.doors === 0 || ["bookcase", "shelving", "closet", "display"].includes(t.id)) looks.back = looks.body; if (s.front?.paint && t.gen === "cabinet") looks.front = { m: "mdf", f: "paint", c: s.front.paint }; if (t.id === "display") looks.front = { m: "glass", f: "raw" }; }
     if (s.top && ["coffeeround", "coffeeoval", "island", "console", "pedestal"].includes(t.id)) looks.top = { m: s.top, f: "raw" };
     if (["chair", "lounge", "bed"].includes(t.gen)) looks.soft = t.gen === "bed" ? { m: "linen", f: "raw", c: s.seat.c } : t.gen === "chair" ? s.second : s.seat;
     if (t.gen === "bed") { looks.accent = { m: "cotton", f: "raw", c: "#efe9dd" }; looks.back = s.second; }
@@ -104,7 +104,7 @@ const seating: Step = (p, v) => {
 const facing = (r: Room, a: Item) => { const q = turn([0, 0, 1], [0, a.rot[1], 0]); for (let d = 200; d < 15000; d += 50) { const x = a.pos[0] + q[0] * d, z = a.pos[2] + q[2] * d; if (!insideRoom(r, x, z)) return d - 50; } return 15000; };
 const insideRoom = (r: Room, x: number, z: number) => { let odd = false; for (let i = 0, j = r.pts.length - 1; i < r.pts.length; j = i++) { const [a, b] = r.pts[i], [c, d] = r.pts[j]; if (b > z !== d > z && x < ((c - a) * (z - b)) / (d - b) + a) odd = !odd; } return odd; };
 const sleeping = (tpl: string, widths: number[]): Step => (p, v) => {
-  if (p.gen("bed").length) return;
+  if (p.gen("bed").length) return; if (tpl !== "single" && area(p.r.pts) < 8.6e6) return sleeping("single", [1200, 1000])(p, v); // a double bed leaves no way round it
   const order = wallsOf(p.r).sort((a, b) => clearness(p.r, b) - clearness(p.r, a)), w = order[v % Math.min(2, order.length)], solo = tpl === "single";
   const bed = p.wall(tpl, { widths, walls: [w.i], from: solo ? "corner" : "mid" }) ?? p.wall(tpl, { widths, from: solo ? "corner" : "mid" }); if (!bed) return;
   const s = sizeOf(bed), z = -s[2] / 2 + 210;
@@ -147,15 +147,18 @@ export function fillShelves(p: Plan, it: Item) {
   for (const c of cols) { const ys = boards.filter((b) => Math.abs(b.pos[0] - c) < 2 || b.key === "bottom").map((b) => b.pos[1] + b.size[1] / 2).sort((a, b) => a - b), w = boards.find((b) => /shelf/.test(b.key) && Math.abs(b.pos[0] - c) < 2)!.size[0]; ys.forEach((y, i) => { n++; if ((i + n) % 5 === 4) return; const space = (ys[i + 1] ?? sizeOf(it)[1]) - y; if (space < 275) return; const k = (i * 3 + n) % 3, kind = k === 2 ? (space > 330 && i % 2 ? "bowl" : "stack") : "books", wide = kind === "books" ? Math.min(w - 40, w * (0.45 + 0.4 * p.rand())) : 240, x = p.new(kind, { w: Math.round(wide) }), off = kind === "books" ? (n % 2 ? -1 : 1) * (w - wide - 30) / 2 : 0, q = turn([c + off, 0, 10], [0, it.rot[1], 0]); p.items.push({ ...x, pos: [it.pos[0] + q[0], it.pos[1] + y, it.pos[2] + q[2]], rot: [0, it.rot[1], 0] }); }); }
 }
 const kitchen: Step = (p, v) => {
-  if (p.has("base", "drawersbase", "island")) return; const order = wallsOf(p.r).sort((a, b) => clearness(p.r, b) - clearness(p.r, a)), run = (w: Wall, tall: boolean) => {
-    const zone = gaps(p.r, w, p.items, [], 10, 900, 620).sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0]; if (!zone || zone[1] - zone[0] < 1200) return; let [a, b] = zone;
+  if (p.has("base", "drawersbase", "island")) return; const order = wallsOf(p.r).sort((a, b) => clearness(p.r, b) - clearness(p.r, a)), run = (w: Wall, tall: boolean, corner?: "start" | "end") => {
+    const zone = gaps(p.r, w, p.items, [], 10, 900, 620).sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0]; if (!zone || zone[1] - zone[0] < 1200) return; let [a, b] = zone; if (tall && corner === "start") a = Math.max(a, 640); if (tall && corner === "end") b = Math.min(b, w.len - 640);
     const put = (tpl: string, raw: Raw, up?: number, off = 0) => { const it = p.new(tpl, raw), wd = sizeOf(it)[0]; const x = backTo({ ...it, pos: [0, up ?? it.pos[1], 0] }, w, a + off + wd / 2, 0); if (!faults(x, p.items, p.r).some((f) => f.kind !== "front")) { p.items.push(x); return x; } return null; };
+    if (!tall && corner) { const near = corner === "start" ? a < 10 : b > w.len - 10, off = corner === "start" ? 0 : b - a - 600; if (near) { put("base", { w: 600, doors: 0, over: true }, undefined, off); put("upper", { w: 600, doors: 0 }, 1450, off); if (corner === "start") a += 600; else b -= 600; } } // the corner itself has open shelves: a door there could not open
     if (tall && b - a > 2600) { if (put("fridge", {})) a += 755; if (b - a > 2400 && put("pantry", { h: 2200 })) a += 600; }
     const n = Math.max(1, Math.round((b - a) / 850)), wd = Math.min(1000, Math.floor((b - a) / n)), hob = Math.floor(n / 2), sink = n > 2 ? hob - 1 : 0;
     for (let i = 0; i < n; i++) { const base = put(i % 2 ? "drawersbase" : "base", { w: wd, over: true }, undefined, i * wd); if (base && tall) { if (i === hob) { const h = p.new("hob"); p.items.push({ ...h, pos: [base.pos[0], footOf(base).hi, base.pos[2]], rot: base.rot }); } else if (i === sink) { const s = p.new("sink", { h: 110, w: 460, d: 340 }), q = turn([0, 0, 40], [0, base.rot[1], 0]); p.items.push({ ...s, pos: [base.pos[0] + q[0], footOf(base).hi, base.pos[2] + q[2]], rot: base.rot }); } } if (base) put("upper", { w: wd }, 1450, i * wd); }
   };
-  run(order[0], true); if (v % 2) run(order[1], false);
-  const b = bounds(p.r.pts); if (Math.min(b.x1 - b.x0, b.z1 - b.z0) > 3300) { const w = order[0], at = along(w, w.len / 2, 580 + 1100 + 400); for (const wide of [2200, 1800, 1500, 1200]) { const it = p.new("island", { w: wide, d: 800 }), x: Item = { ...it, pos: [at[0], 0, at[1]], rot: [0, w.rot + 180, 0] }; if (fits(x, p.items, p.r)) { p.take(x); for (let i = 0, n = Math.floor(wide / 600); i < n; i++) p.by(x, "barstool", ((i + 0.5) / n - 0.5) * wide * 0.9, -400 - 200, { rot: 0 }); for (const k of [-0.25, 0.25]) p.by(x, p.s.shade === "globe" ? "globe" : "pendant", k * wide, 0, { up: p.r.h - 900, raw: { h: 900, w: 260 } }); break; } } }
+  // Three kinds of kitchen: one run with an island, two facing runs, and an L.
+  const face = (w: Wall) => Math.abs(w.dir[0] * order[0].dir[0] + w.dir[1] * order[0].dir[1]) > 0.7, next = v % 3 ? order.slice(1).find((w) => face(w) === (v % 3 === 1)) : null, n = p.r.pts.length, turn_ = next && v % 3 === 2 ? ((order[0].i + 1) % n === next.i ? 1 : (next.i + 1) % n === order[0].i ? -1 : 0) : 0;
+  run(order[0], true, turn_ ? (turn_ > 0 ? "end" : "start") : undefined); if (next) run(next, false, turn_ ? (turn_ > 0 ? "start" : "end") : undefined);
+  if (!next) { const w = order[0], at = along(w, w.len / 2, 580 + 1100 + 400); for (const wide of [2200, 1800, 1500, 1200]) { const it = p.new("island", { w: wide, d: 800 }), x: Item = { ...it, pos: [at[0], 0, at[1]], rot: [0, w.rot + 180, 0] }; if (fits(x, p.items, p.r)) { p.take(x); for (let i = 0, n = Math.floor(wide / 600); i < n; i++) p.by(x, "barstool", ((i + 0.5) / n - 0.5) * wide * 0.9, -400 - 200, { rot: 0 }); for (const k of [-0.25, 0.25]) p.by(x, p.s.shade === "globe" ? "globe" : "pendant", k * wide, 0, { up: p.r.h - 900, raw: { h: 900, w: 260 } }); break; } } }
 };
 const washing: Step = (p, v) => {
   const v1 = p.has("vanity") ? null : p.wall("vanity", { widths: [1400, 1200, 1000, 800], up: 350 }); if (v1) { p.top(v1, "sink", 0, { back: -0.03 }); p.above(v1, "mirror", 1050, { raw: { w: Math.min(900, sizeOf(v1)[0] * 0.8), h: 1000, face: 40 } }); for (const k of [-1, 1]) p.above(v1, "walllamp", 1500, { x: k * (sizeOf(v1)[0] * 0.4 + 170) }); }
@@ -164,7 +167,7 @@ const washing: Step = (p, v) => {
 const storeWall = (tpl: string, widths: number[]): Step => (p) => { if (p.has(tpl)) return; const it = p.wall(tpl, { widths }); if (!it || !p.s.much) return; p.top(it, "vase", -0.8); p.top(it, "tablelamp", 0.85); if (p.s.much) p.above(it, "art", footOf(it).hi + 350, { raw: { w: Math.min(1100, sizeOf(it)[0] * 0.5), h: 750 } }); };
 const receive: Step = (p) => { if (!p.has("reception")) { const w = wallsOf(p.r).sort((a, b) => clearness(p.r, b) - clearness(p.r, a))[0], at = along(w, w.len / 2, 1500), it = { ...p.new("reception", { w: Math.min(2600, w.len * 0.5) }), pos: [at[0], 0, at[1]] as V3, rot: [0, w.rot, 0] as V3 }; if (!faults(it, p.items, p.r).some((f) => f.kind !== "front")) { p.take(it); p.by(it, p.s.chair, 0, -700, { rot: 0 }); p.top(it, "vase", 0.85); } } if (!p.gen("sofa").length) { p.wall("sofa2"); p.wall("club"); } };
 const arriving: Step = (p) => { storeWall("console", [1400, 1200, 1000])(p, 0); p.wall("shoes", { widths: [1200, 900, 600], from: "corner" }); if (!p.has("mirror")) p.wall("mirror", { raw: { w: 700 } }); p.wall("bench", { widths: [1200, 900], from: "corner" }); };
-const wearing: Step = (p, v) => { p.wall(v % 2 ? "sliding" : "closet", { widths: [2800, 2400, 2000, 1600], raw: { h: Math.min(2400, p.r.h - 60) } }); p.wall("closet", { widths: [2400, 2000, 1600, 1200], raw: { h: Math.min(2400, p.r.h - 60) } }); const m = middle(p.r), it = { ...p.new("dresser", { w: 1200, d: 500 }), pos: [m[0], 0, m[1]] as V3 }; if (fits(it, p.items, p.r)) p.take(it); else { const s = { ...p.new("pouf"), pos: [m[0], 0, m[1]] as V3 }; if (fits(s, p.items, p.r)) p.take(s); } if (!p.has("mirror")) p.wall("mirror"); for (const c of p.items.filter((i) => i.kind === "piece" && i.tpl === "closet")) hang(p, c); };
+const wearing: Step = (p, v) => { p.wall(v % 3 === 1 ? "sliding" : "closet", { widths: [2800, 2400, 2000, 1600], raw: { h: Math.min(2400, p.r.h - 60) } }); p.wall("closet", { widths: [2400, 2000, 1600, 1200], raw: { h: Math.min(2400, p.r.h - 60) } }); if (v % 3 === 2) { const d = p.wall("dressing", { widths: [1200, 1000, 900] }); if (d) p.by(d, "pouf", 0, 560); } const m = middle(p.r), it = { ...p.new(v % 3 ? "bench" : "dresser", v % 3 ? { w: 1100 } : { w: 1200, d: 500 }), pos: [m[0], 0, m[1]] as V3 }; if (fits(it, p.items, p.r)) p.take(it); else { const s = { ...p.new("pouf"), pos: [m[0], 0, m[1]] as V3 }; if (fits(s, p.items, p.r)) p.take(s); } if (!p.has("mirror")) p.wall("mirror"); for (const c of p.items.filter((i) => i.kind === "piece" && i.tpl === "closet")) hang(p, c); };
 /** Clothes on the open rails, folded things on the shelves. */
 function hang(p: Plan, it: Item) { for (const r of make(it).parts.filter((x) => x.key.endsWith("-rail"))) { const w = r.size[0] * 0.8, x = p.new("clothes", { w: Math.round(w), n: Math.min(12, Math.round(w / 65)) }), q = turn([r.pos[0], 0, r.pos[2]], [0, it.rot[1], 0]); p.items.push({ ...x, pos: [it.pos[0] + q[0], it.pos[1] + r.pos[1] + 40, it.pos[2] + q[2]], rot: [0, it.rot[1], 0] }); } fillShelves(p, it); }
 const showing: Step = (p, v) => { seating(p, v); p.wall("display"); p.wall("bookcase"); dining(6)(p, v); };
@@ -195,7 +198,7 @@ export function design(r: Room, styleId: string, keep: Item[], names: (l: L) => 
   // Several layouts are drawn up and marked by the same checker the customer sees; the best one is shown.
   let best: { room: Room; items: Item[]; mark: number } | null = null;
   for (let t = 0; t < 5; t++) {
-    const one = lay(r, styleId, keep, names, seed + t * 3), had = new Set(keep.map((i) => i.id));
+    const one = lay(r, styleId, keep, names, seed + t * 6), had = new Set(keep.map((i) => i.id));
     for (const f of check(one.items, one.room)) if (f.level === "stop") { const out = f.items.find((i) => !had.has(i.id)); if (out) one.items = one.items.filter((i) => i !== out && !riders(out, one.items).includes(i)); }
     const mark = check(one.items, one.room).reduce((n, f) => n - ({ stop: 100, warn: 14, idea: 5 })[f.level], 0) + worth(one.items) - t * 0.5;
     if (!best || mark > best.mark) best = { ...one, mark };

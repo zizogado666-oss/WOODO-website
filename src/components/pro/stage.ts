@@ -23,6 +23,7 @@ export type StageState = {
   items: Item[]; ids: string[]; part: string | null; tool: Tool; local: boolean; snap: boolean; step: number; ortho: boolean; fov: number; apart: number; alone: boolean; grid: boolean; dims: boolean;
   room: Room | null; ajar: string[]; quality: Quality; walk: boolean; eye: number; /** Presentation: nothing but the picture. */ bare: boolean; /** Lens opening in mm; 0 keeps everything sharp. */ lens: number;
   ink: { line: string; grid: string; major: string; shadow: number };
+  /** Covered by another screen: nothing is drawn until it is seen again. */ paused?: boolean;
 };
 export type Hooks = {
   /** A click on a board, or on nothing. */
@@ -95,7 +96,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
 const wake = (n = 2) => { left = Math.max(left, n); lens.reset(); if (!raf && !dead) raf = requestAnimationFrame(loop); };
   const goal = () => (mode === "performance" ? 0 : mode === "studio" ? 40 : 200);
   function loop(now: number) {
-    raf = 0;
+    raf = 0; if (st?.paused) return;
     if (fly && !fly(now)) fly = null;
     if (left > 0 || fly) {
       if (stride()) left = Math.max(left, 2);
@@ -106,9 +107,10 @@ const wake = (n = 2) => { left = Math.max(left, n); lens.reset(); if (!raf && !d
       prevFrame = 0;
     }
     // Everything is still: let the exposure build up
+    if (!st || st.paused) return;
     if (stale) { stale = false; capture(); }
     const n = goal(); if (dead) return;
-    if (lens.count < n && !document.hidden) { expose(); if (lens.count >= 6 || lens.count >= n) develop(); raf = requestAnimationFrame(loop); }
+    if (lens.count < n && !document.hidden) { expose(); if (lens.count >= (st.room ? 6 : 16) || lens.count >= n) develop(); raf = requestAnimationFrame(loop); }
     if (n === 0 || lens.count === n) hooks.pace({ fps: 0, mode, done: true });
   }
   /** Chooses a lighter way of drawing when this device cannot keep up, and never flips back and forth. */
@@ -236,8 +238,8 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   function expose_for(rt: WebGLCubeRenderTarget) {
     const px = new Uint16Array(128 * 128 * 4), sum = [0, 0, 0]; let n = 0;
     for (let f = 0; f < 6; f++) { renderer.readRenderTargetPixels(rt, 0, 0, 128, 128, px, f); for (let i = 0; i < px.length; i += 28) { const c = [0, 1, 2].map((k) => Math.min(3, DataUtils.fromHalfFloat(px[i + k]))); if (c.every(Number.isFinite)) { sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]; n++; } } }
-    const [r, g, b] = sum.map((v) => Math.max(1e-3, v / Math.max(1, n))), y = r * 0.3 + g * 0.6 + b * 0.1, next = Math.min(3.2, Math.max(0.75, (0.5 / y) ** 0.75)); meter = next; renderer.toneMappingExposure = meter * skyOf(st!.room!.light.preset).expose;
-    const old = cast.clone(), pull = 0.55; cast.setRGB(Math.min(1.25, Math.max(0.75, cast.r * (y / r) ** pull)), 1, Math.min(1.5, Math.max(0.75, cast.b * (g / b) ** pull)));
+    const [r, g, b] = sum.map((v) => Math.max(1e-3, v / Math.max(1, n))), y = r * 0.3 + g * 0.6 + b * 0.1, next = Math.min(3.2, Math.max(0.75, (0.6 / y) ** 0.75)); meter = next; renderer.toneMappingExposure = meter * skyOf(st!.room!.light.preset).expose;
+    const old = cast.clone(), pull = 0.6; cast.setRGB(Math.min(1.25, Math.max(0.75, ((y * old.r) / r) ** pull)), 1, Math.min(1.4, Math.max(0.75, ((g * old.b) / b) ** pull)));
     for (const l of [sun, window_, bounce, hemi]) l.color.multiply(new Color(cast.r / old.r, 1, cast.b / old.b));
   }
   const facing = () => { const now = shell.face(camera, false); if (now) { away = now; arrange(); } };
@@ -536,7 +538,7 @@ function paint() {
   let first = true;
 
   /** Draws once at another size, without grid, measurements or handles. */
-  function shot(W: number, H: number, bg: string, type = "image/png", quality?: number, n = 24): string {
+  function shot(W: number, H: number, bg: string, type = "image/png", quality?: number, n = st?.room ? 32 : 64): string {
     const max = renderer.capabilities.maxTextureSize, k = Math.min(1, max / W, max / H), w = Math.round(W * k), h = Math.round(H * k), a0 = persp.aspect, d = reach(), dir = heading(), old = camera;
     under.visible = false; for (const x of nodes.values()) if (person(x.item)) x.group.visible = false; if (stale) { stale = false; capture(); under.visible = false; } 
     renderer.setPixelRatio(1); renderer.setSize(w, h, false); persp.aspect = w / h; persp.updateProjectionMatrix();
@@ -583,6 +585,7 @@ function paint() {
     },
     view(v: ViewName) { go({ view: v, box: frame() }); },
     look, /** The walking pad on a phone: sideways and forwards, -1 to 1. */ pad(x: number, y: number) { pad = [x, y]; wake(3); },
+    /** The spot on the floor under a point on the screen. */ floorAt(x: number, y: number): [number, number] | null { const p = over_({ clientX: x, clientY: y } as PointerEvent, new Plane(new Vector3(0, 1, 0), 0)); return p ? [p.x, p.z] : null; },
     where: () => ({ at: camera.position.toArray() as V3, to: orbit.target.toArray() as V3, fov: persp.fov }), busy: () => goal() > 0 && lens.count < goal(),
     focus(ids: string[]) { const its = st?.items.filter((i) => ids.includes(i.id)) ?? []; const b = its.length ? union(its.map(worldBox)) : null; go({ box: b ? new Box3(v3(b.min), v3(b.max)) : frame() }); },
     turn(x: number, y: number) { const s = new Spherical().setFromVector3(heading()), d = reach(); s.theta += x; s.phi = Math.min(Math.PI - 0.01, Math.max(0.01, s.phi + y)); aim(new Vector3().setFromSpherical(s), d); wake(2); },

@@ -1,43 +1,41 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Icon, useT } from "./bits";
-import { groups, templates, type Group } from "./furniture";
-import { make, newPiece, type Item } from "./project";
-import { flat } from "./workshop";
+import type { L } from "@/lib/i18n";
+import { Icon, useSay, useT } from "./bits";
+import { groups, template, templates, type Group } from "./furniture";
+import { make, newPiece, sizeOf, type Item } from "./project";
 
-/** A true elevation of each piece, drawn by the same rules that build it. */
-const drawings = new Map<string, { d: string; box: string }>();
-function drawing(id: string) {
-  let v = drawings.get(id);
-  if (!v) {
-    const f = flat([{ ...newPiece([], id, id), pos: [0, 0, 0] }], "front"), m = Math.max(f.w, f.h) * 0.03;
-    v = { d: f.polys.map((p) => `M${p.pts.map((q) => q.map(Math.round).join(" ")).join("L")}Z`).join(""), box: `${-m} ${-m} ${f.w + 2 * m} ${f.h + 2 * m}` };
-    drawings.set(id, v);
-  }
-  return v;
-}
+/** The rooms people shop by, and what each one needs. */
+const ROOMS: [string, L, Group[]][] = [["all", { en: "Everything", ar: "الكل" }, []], ["living", groups.living, ["living", "seat"]], ["bedroom", groups.bedroom, ["bedroom"]], ["dining", groups.dining, ["dining"]], ["office", groups.office, ["office"]], ["kitchen", groups.kitchen, ["kitchen"]], ["wall", groups.wall, ["wall"]], ["props", { en: "Lamps, plants, rugs and people", ar: "إضاءة ونباتات وسجاد وأشخاص" }, ["light", "decor", "people"]], ["build", groups.build, ["build"]]];
+const width = new Map<string, number>(), wide = (id: string) => width.get(id) ?? width.set(id, sizeOf(newPiece([], id, id))[0]).get(id)!;
+export const Thumb = ({ id, className = "" }: { id: string; className?: string }) => <img src={`/images/studio/t-${id}.webp`} alt="" loading="lazy" draggable={false} width={240} height={180} className={`aspect-[4/3] w-full bg-[#e3ded3] object-cover ${className}`} />; // eslint-disable-line @next/next/no-img-element
 
-export function Library({ onAdd, onBoard }: { onAdd: (tpl: string) => void; onBoard: (shape: "box" | "cyl") => void }) {
-  const t = useT(), [q, setQ] = useState(""), words = q.trim().toLowerCase();
-  const found = useMemo(() => templates.filter((x) => !words || `${x.label.en} ${x.label.ar} ${groups[x.group].en} ${groups[x.group].ar}`.toLowerCase().includes(words)), [words]);
+type LibraryProps = { onAdd: (tpl: string) => void; onBoard?: (shape: "box" | "cyl") => void; liked: string[]; onLike: (id: string) => void; recent: string[]; /** Only pieces of this kind, to put in place of the chosen one. */ like?: string };
+export function Library({ onAdd, onBoard, liked, onLike, recent, like }: LibraryProps) {
+  const t = useT(), say = useSay(), [q, setQ] = useState(""), [room, setRoom] = useState("all"), [show, setShow] = useState<"all" | "made" | "liked">("all"), [max, setMax] = useState(0), words = q.trim().toLowerCase(), old = like ? template(like)! : null;
+  const found = useMemo(() => { const of = ROOMS.find(([v]) => v === room)![2]; return templates.filter((x) => (!words || `${x.label.en} ${x.label.ar} ${groups[x.group].en} ${groups[x.group].ar}`.toLowerCase().includes(words)) && (!of.length || of.includes(x.group)) && (show === "all" || (show === "made" ? !x.prop : liked.includes(x.id))) && (!max || wide(x.id) <= max) && (!old || (x.id !== old.id && !!x.prop === !!old.prop && (x.group === old.group || x.gen === old.gen)))); }, [words, room, show, liked, max, old]);
+  const tile = (x: (typeof templates)[0]) => (
+    <li key={x.id} className="relative">
+      <button type="button" data-tpl={x.id} draggable onDragStart={(e) => { e.dataTransfer.setData("text/woodo", x.id); e.dataTransfer.effectAllowed = "copy"; }} onClick={() => onAdd(x.id)} className="group block w-full cursor-pointer text-start leading-tight">
+        <span className="block overflow-hidden"><Thumb id={x.id} className="transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none" /></span><span className="mt-1.5 block">{t(x.label)}</span><span className="block text-[12px] text-(--dim)">{x.prop ? t({ en: "For the scene", ar: "للمشهد فقط" }) : t({ en: `${say(wide(x.id))} wide`, ar: `عرض ${say(wide(x.id))}` })}</span>
+      </button>
+      <button type="button" aria-pressed={liked.includes(x.id)} aria-label={t({ en: `Favourite: ${x.label.en}`, ar: `مفضلة: ${x.label.ar}` })} onClick={() => onLike(x.id)} className="absolute end-0 top-0 grid h-9 w-9 cursor-pointer place-items-center text-[#2a211a] opacity-45 hover:opacity-100 focus-visible:opacity-100 aria-pressed:opacity-100"><Icon name="heart" className={liked.includes(x.id) ? "fill-current" : ""} /></button>
+    </li>
+  ), grid = "grid grid-cols-2 gap-x-2.5 gap-y-4 max-[999px]:min-[560px]:grid-cols-4";
+  const lately = !words && !old && room === "all" && show === "all" ? recent.map((id) => found.find((x) => x.id === id)).filter((x) => !!x).slice(0, 4) : [];
   return (
     <div className="flex h-full min-h-0 flex-col">
       <label className="flex items-center gap-2 border-b border-(--line) px-4 text-(--dim) focus-within:text-(--text)"><Icon name="find" /><span className="sr-only">{t({ en: "Search the library", ar: "ابحث في المكتبة" })}</span>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t({ en: "Search pieces", ar: "ابحث عن قطعة" })} className="h-11 w-full bg-transparent text-(--text)" /></label>
+      {!old && <div className="grid grid-cols-2 gap-1.5 border-b border-(--line) px-4 py-2.5">
+        <select aria-label={t({ en: "Room", ar: "الغرفة" })} className="pro-in" value={room} onChange={(e) => setRoom(e.target.value)}>{ROOMS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</select>
+        <select aria-label={t({ en: "Which pieces", ar: "أي قطع" })} className="pro-in" value={show} onChange={(e) => setShow(e.target.value as typeof show)}><option value="all">{t({ en: "All pieces", ar: "كل القطع" })}</option><option value="made">{t({ en: "Made by WOODO", ar: "تصنعها وودو" })}</option><option value="liked">{t({ en: "My favourites", ar: "المفضلة" })}</option></select>
+        <select aria-label={t({ en: "Widest size", ar: "أقصى عرض" })} className="pro-in col-span-2" value={max} onChange={(e) => setMax(+e.target.value)}><option value={0}>{t({ en: "Any width", ar: "أي عرض" })}</option>{[600, 1000, 1500, 2000].map((n) => <option key={n} value={n}>{t({ en: `Up to ${say(n)} wide`, ar: `حتى ${say(n)} عرضًا` })}</option>)}</select>
+      </div>}
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-        {(Object.keys(groups) as Group[]).map((g) => { const own = found.filter((x) => x.group === g); return own.length > 0 && (
-          <section key={g} aria-label={t(groups[g])} className="pt-4">
-            <h3 className="mb-2 font-medium">{t(groups[g])}</h3>
-            <div className="grid grid-cols-2 gap-2">
-              {own.map((x) => { const d = drawing(x.id); return (
-                <button key={x.id} type="button" data-tpl={x.id} onClick={() => onAdd(x.id)} className="pro-line grid cursor-pointer gap-1.5 p-2 text-start leading-tight hover:border-(--dim) hover:bg-(--lift)">
-                  <svg viewBox={d.box} className="h-16 w-full" aria-hidden><path d={d.d} fill="var(--panel)" stroke="currentColor" strokeWidth="1" vectorEffect="non-scaling-stroke" /></svg>{t(x.label)}
-                </button>
-              ); })}
-            </div>
-          </section>
-        ); })}
-        {!words && (
+        {lately.length > 0 && <section className="pt-4" aria-label={t({ en: "Used lately", ar: "استُخدمت مؤخرًا" })}><h3 className="mb-2 font-medium">{t({ en: "Used lately", ar: "استُخدمت مؤخرًا" })}</h3><ul className={grid}>{lately.map(tile)}</ul></section>}
+        {(Object.keys(groups) as Group[]).map((g) => { const own = found.filter((x) => x.group === g); return own.length > 0 && <section key={g} aria-label={t(groups[g])} className="pt-4"><h3 className="mb-2 font-medium">{t(groups[g])}</h3><ul className={grid}>{own.map(tile)}</ul></section>; })}
+        {onBoard && !words && room === "all" && (
           <section className="pt-4" aria-label={t({ en: "Loose parts", ar: "قطع مفردة" })}>
             <h3 className="mb-2 font-medium">{t({ en: "Loose parts", ar: "قطع مفردة" })}</h3>
             <div className="grid grid-cols-2 gap-2">
@@ -46,20 +44,20 @@ export function Library({ onAdd, onBoard }: { onAdd: (tpl: string) => void; onBo
             </div>
           </section>
         )}
-        {!found.length && <p className="pt-6 text-(--dim)">{t({ en: "No piece has that name. Start from the closest one and change its sizes, or build with loose boards.", ar: "لا توجد قطعة بهذا الاسم. ابدأ بأقرب قطعة وغيّر مقاساتها، أو ابنِ بألواح مفردة." })}</p>}
+        {!found.length && <p className="pt-6 text-(--dim)">{show === "liked" && !liked.length ? t({ en: "Press the heart on a piece to keep it here.", ar: "اضغط القلب على أي قطعة لحفظها هنا." }) : t({ en: "No piece matches. Start from the closest one and change its sizes.", ar: "لا توجد قطعة مطابقة. ابدأ بأقرب قطعة وغيّر مقاساتها." })}</p>}
       </div>
     </div>
   );
 }
 
-type SceneProps = { items: Item[]; ids: string[]; part: string | null; onPick: (hit: { id: string; part: string } | null, more: boolean, whole?: boolean) => void; onFlag: (id: string, flag: "hidden" | "locked") => void; onPart: (id: string, part: string) => void };
-export function Scene({ items, ids, part, onPick, onFlag, onPart }: SceneProps) {
+type SceneProps = { /** Whether single boards are listed under each piece. */ boards?: boolean; items: Item[]; ids: string[]; part: string | null; onPick: (hit: { id: string; part: string } | null, more: boolean, whole?: boolean) => void; onFlag: (id: string, flag: "hidden" | "locked") => void; onPart: (id: string, part: string) => void };
+export function Scene({ boards, items, ids, part, onPick, onFlag, onPart }: SceneProps) {
   const t = useT(), [open, setOpen] = useState<string[]>([]);
   if (!items.length) return <p className="p-4 text-(--dim)">{t({ en: "Nothing here yet. Add a piece from the library.", ar: "لا يوجد شيء بعد. أضف قطعة من المكتبة." })}</p>;
   return (
     <ul className="h-full overflow-y-auto py-2">
       {items.map((it) => {
-        const on = ids.includes(it.id), parts = it.kind === "piece" ? make(it).parts : [], shown = open.includes(it.id) || (on && !!part);
+        const on = ids.includes(it.id), parts = boards && it.kind === "piece" ? make(it).parts : [], shown = open.includes(it.id) || (on && !!part);
         return (
           <li key={it.id}>
             <div className={`flex items-center pe-2 ${on && !part ? "bg-(--mark) text-(--mark-ink)" : ""} ${it.hidden ? "opacity-55" : ""}`}>

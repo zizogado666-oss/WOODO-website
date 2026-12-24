@@ -3,6 +3,7 @@ import type { Spec } from "../studio/model.ts";
 import { bays } from "../studio/model.ts";
 import { build, defsOf, lookOf, resolve, roles, template, type Build, type Issue, type Looks, type Part, type Raw, type Role, type Side, type V3, type Value } from "./furniture.ts";
 import { isFinish, isMaterial, type Look } from "./materials.ts";
+import { readRoom, type Room } from "./room.ts";
 import { units, type Unit } from "./units.ts";
 
 type Common = { id: string; name: string; pos: V3; rot: V3; hidden?: boolean; locked?: boolean };
@@ -11,11 +12,14 @@ export type Piece = Common & { kind: "piece"; tpl: string; raw: Raw; looks: Look
 /** One free board or round part. Its position is its centre. */
 export type Board = Common & { kind: "board"; shape: Part["shape"]; axis?: 0 | 1 | 2; size: V3; look: Look; grain: 0 | 1 | 2; band: Side[] };
 export type Item = Piece | Board;
-export type Version = { at: number; name: string; items: Item[] };
-export type Project = { v: 1; id: string; name: string; unit: Unit; items: Item[]; updated: number; hours: number; versions: Version[] };
+export type Version = { at: number; name: string; items: Item[]; room?: Room | null };
+/** A camera place the person chose to keep. */
+export type Seen = { name: string; at: V3; to: V3; fov: number };
+export type Project = { v: 1; id: string; name: string; unit: Unit; items: Item[]; updated: number; hours: number; versions: Version[];
+  /** Null while a single piece is designed on its own. */ room: Room | null; /** Advice the person chose to ignore. */ okay: string[]; /** Things left out of the price request. */ out: string[]; seen: Seen[] };
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
-export const blank = (name: string, unit: Unit = "mm"): Project => ({ v: 1, id: uid(), name, unit, items: [], updated: Date.now(), hours: 0, versions: [] });
+export const blank = (name: string, unit: Unit = "mm"): Project => ({ v: 1, id: uid(), name, unit, items: [], updated: Date.now(), hours: 0, versions: [], room: null, okay: [], out: [], seen: [] });
 
 /* ---------- Geometry ---------- */
 const rad = Math.PI / 180;
@@ -142,12 +146,13 @@ export const breakApart = (it: Piece, name: (l: L) => string): Board[] =>
   make(it).parts.filter((p) => !p.hidden).map((p) => ({ id: uid(), kind: "board", name: name(p.name), pos: add(it.pos, turn(p.pos, it.rot)), rot: it.rot, shape: p.shape, axis: p.axis, size: p.size, look: p.look, grain: p.grain, band: p.band ?? [] }));
 
 /* ---------- Undo ---------- */
-export type History = { past: Item[][]; items: Item[]; future: Item[][]; tag: string };
+export type Scene = { items: Item[]; room: Room | null };
+export type History = Scene & { past: Scene[]; future: Scene[]; tag: string };
 /** Records a change. Changes that share a tag (typing in one field, nudging with the arrows) undo together. */
-export const record = (h: History, items: Item[], tag = ""): History =>
-  items === h.items ? h : tag && tag === h.tag ? { ...h, items, future: [] } : { past: [...h.past.slice(-199), h.items], items, future: [], tag };
-export const undo = (h: History): History => (h.past.length ? { past: h.past.slice(0, -1), items: h.past[h.past.length - 1], future: [h.items, ...h.future], tag: "" } : h);
-export const redo = (h: History): History => (h.future.length ? { past: [...h.past, h.items], items: h.future[0], future: h.future.slice(1), tag: "" } : h);
+export const record = (h: History, items: Item[], tag = "", room = h.room): History =>
+  items === h.items && room === h.room ? h : tag && tag === h.tag ? { ...h, items, room, future: [] } : { past: [...h.past.slice(-199), { items: h.items, room: h.room }], items, room, future: [], tag };
+export const undo = (h: History): History => (h.past.length ? { past: h.past.slice(0, -1), ...h.past[h.past.length - 1], future: [{ items: h.items, room: h.room }, ...h.future], tag: "" } : h);
+export const redo = (h: History): History => (h.future.length ? { past: [...h.past, { items: h.items, room: h.room }], ...h.future[0], future: h.future.slice(1), tag: "" } : h);
 
 /* ---------- From the customer studio ---------- */
 /** Rebuilds a customer's design (centimetres) as an editable piece. `arch` is true when a curved top had to be left out. */
@@ -199,13 +204,15 @@ const readItems = (v: unknown): Item[] => {
   const ids = new Set<string>();
   return (Array.isArray(v) ? v.slice(0, 1000) : []).map(readItem).filter((i): i is Item => !!i).map((i) => { const id = ids.has(i.id) ? uid() : i.id; ids.add(id); return { ...i, id }; });
 };
+const words = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length < 80).slice(0, 400) : []), spot3 = (v: unknown): v is V3 => Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n) && Math.abs(n) < 1e6);
 export function readProject(v: unknown): Project | null {
   const o = v as Record<string, unknown>;
   if (!o || typeof o !== "object" || o.v !== 1 || !Array.isArray(o.items)) return null;
   return {
     v: 1, id: text(o.id, 20) || uid(), name: text(o.name) || "Untitled", unit: units.includes(o.unit as Unit) ? (o.unit as Unit) : "mm", items: readItems(o.items),
     updated: num(o.updated, 0, 1e14) ?? Date.now(), hours: num(o.hours, 0, 1e5) ?? 0,
-    versions: (Array.isArray(o.versions) ? o.versions.slice(0, 20) : []).filter((x) => x && typeof x === "object").map((x) => ({ at: num(x.at, 0, 1e14) ?? 0, name: text(x.name), items: readItems(x.items) })),
+    versions: (Array.isArray(o.versions) ? o.versions.slice(0, 20) : []).filter((x) => x && typeof x === "object").map((x) => ({ at: num(x.at, 0, 1e14) ?? 0, name: text(x.name), items: readItems(x.items), room: readRoom(x.room, isFinish) })),
+    room: readRoom(o.room, isFinish), okay: words(o.okay), out: words(o.out), seen: (Array.isArray(o.seen) ? o.seen.slice(0, 30) : []).filter((x) => x && spot3(x.at) && spot3(x.to)).map((x) => ({ name: text(x.name) || "View", at: x.at, to: x.to, fov: num(x.fov, 10, 100) ?? 50 })),
   };
 }
 export const issuesOf = (items: Item[]): { it: Item; issue: Issue }[] => items.filter((i) => !i.hidden).flatMap((it) => make(it).issues.map((issue) => ({ it, issue })));

@@ -1,0 +1,100 @@
+"use client";
+import { useRef, useState, type RefObject } from "react";
+import type { L } from "@/lib/i18n";
+import Modal from "../Modal";
+import { Icon, IconButton, Menu, MenuItem, useSay, useT, type IconName } from "./bits";
+import { Head } from "./Dialogs";
+import { lookOf, template } from "./furniture";
+import type { Look } from "./materials";
+import { make, type Item, type Piece, type Seen } from "./project";
+import type { Room } from "./room";
+import type { Quality, Stage, Tool, ViewName } from "./stage";
+import { shots } from "./views";
+
+export const TOOLS: [Tool, L, string, IconName][] = [["select", { en: "Select and drag", ar: "اختيار وسحب" }, "V", "select"], ["move", { en: "Move", ar: "تحريك" }, "W", "move"], ["rotate", { en: "Rotate", ar: "تدوير القطعة" }, "E", "rotate"], ["size", { en: "Resize", ar: "تغيير المقاس" }, "R", "size"], ["measure", { en: "Measure", ar: "قياس" }, "M", "measure"]];
+export const opens = (it: Item) => it.kind === "piece" && make(it).parts.some((p) => p.swing || p.slide);
+
+/** What can be done with the chosen piece, beside the piece itself. */
+export function PieceBar({ one, many, room, ajar, act }: { one: Item | null; many: boolean; room: boolean; ajar: boolean; act: Record<"edit" | "turn" | "open" | "fit" | "looks" | "duplicate" | "replace" | "lock" | "hide" | "remove" | "focus", () => void> }) {
+  const t = useT(), off = !!one?.locked;
+  return (
+    <div className="flex items-center" role="toolbar" aria-label={t({ en: "Chosen piece", ar: "القطعة المختارة" })}>
+      {one && <span className="max-w-[150px] truncate ps-3 pe-1 font-medium max-[700px]:hidden">{one.name}</span>}
+      <IconButton icon="tune" label={t({ en: "Edit size and materials", ar: "عدّل المقاس والخامات" })} onClick={act.edit} className="min-[1000px]:!hidden" />
+      {one && <IconButton icon="turn" label={t({ en: "Turn a quarter", ar: "أدر ربع دورة" })} disabled={off} onClick={act.turn} />}
+      {one && opens(one) && <IconButton icon="door" label={ajar ? t({ en: "Close its doors and drawers", ar: "أغلق الأبواب والأدراج" }) : t({ en: "Open its doors and drawers", ar: "افتح الأبواب والأدراج" })} on={ajar} onClick={act.open} />}
+      {one && room && one.kind === "piece" && template(one.tpl)!.on === undefined && <IconButton icon="stretch" label={t({ en: "Fit to the wall", ar: "ملاءمة عرض الحائط" })} disabled={off} onClick={act.fit} />}
+      <IconButton icon="copy" label={t({ en: "Duplicate", ar: "تكرار" })} keys="Ctrl+D" onClick={act.duplicate} />
+      {one?.kind === "piece" && <IconButton icon="swap" label={t({ en: "Replace with another model", ar: "استبدلها بموديل آخر" })} disabled={off} onClick={act.replace} />}
+      <IconButton icon="bin" label={t({ en: "Delete", ar: "حذف" })} keys="Delete" disabled={off} onClick={act.remove} />
+      <Menu label={t({ en: "More", ar: "المزيد" })} icon="more">{(close) => { const go = (f: () => void) => () => { close(); f(); }; return <>
+        <MenuItem icon="fit" keys="F" onClick={go(act.focus)}>{t({ en: "Look at it closely", ar: "انظر إليها عن قرب" })}</MenuItem>
+        {one && !many && one.kind === "piece" && !template(one.tpl)!.prop && <MenuItem icon="box" onClick={go(act.looks)}>{t({ en: "Compare it in other woods", ar: "قارنها بأخشاب أخرى" })}</MenuItem>}
+        <MenuItem icon={off ? "unlock" : "lock"} keys="L" onClick={go(act.lock)}>{off ? t({ en: "Unlock", ar: "افتح القفل" }) : t({ en: "Lock in place", ar: "ثبّت مكانها" })}</MenuItem>
+        <MenuItem icon="hidden" keys="H" onClick={go(act.hide)}>{t({ en: "Hide", ar: "إخفاء" })}</MenuItem></>; }}</Menu>
+    </div>
+  );
+}
+
+export type ViewSet = { ortho: boolean; apart: number; alone: boolean; grid: boolean; dims: boolean; snap: boolean };
+const SIDES: [ViewName, L][] = [["iso", { en: "From the corner", ar: "من الركن" }], ["top", { en: "From above", ar: "من أعلى" }], ["front", { en: "Front", ar: "أمامي" }], ["right", { en: "Right side", ar: "الجانب الأيمن" }], ["left", { en: "Left side", ar: "الجانب الأيسر" }], ["back", { en: "Back", ar: "خلفي" }]];
+type CameraProps = { stage: RefObject<Stage | null>; items: Item[]; room: Room | null; view: ViewSet; onFlip: (k: Exclude<keyof ViewSet, "apart">) => void; seen: Seen[]; onSeen: (s: Seen[]) => void; quality: Quality; onQuality: (q: Quality) => void; pace: { fps: number; mode: string } | null };
+export function CameraMenu({ stage, items, room, view, onFlip, seen, onSeen, quality, onQuality, pace }: CameraProps) {
+  const t = useT(), flips: [Exclude<keyof ViewSet, "apart">, L, IconName, string][] = [["dims", { en: "Measurements", ar: "المقاسات" }, "dims", "D"], ["snap", { en: "Snap into place", ar: "الالتقاط التلقائي" }, "snap", "S"], ["ortho", { en: "Flat drawing view", ar: "منظر مسطح" }, "persp", "P"], ["alone", { en: "Show only the choice", ar: "عرض المختار وحده" }, "alone", "I"], ...(room ? [] : [["grid", { en: "Floor grid", ar: "شبكة الأرضية" }, "grid", "G"] as [Exclude<keyof ViewSet, "apart">, L, IconName, string]])];
+  const Q: [Quality, L][] = [["auto", { en: "Automatic", ar: "تلقائي" }], ["performance", { en: "Performance", ar: "أداء" }], ["studio", { en: "Studio", ar: "استوديو" }], ["cinematic", { en: "Cinematic", ar: "سينمائي" }]];
+  return (
+    <Menu up label={t({ en: "Camera and view", ar: "الكاميرا والعرض" })} icon="eye" text={t({ en: "View", ar: "المنظر" })}>{(close) => <>
+      {room && shots(items, room).map((s) => <MenuItem key={s.id} data-shot={s.id} onClick={() => { close(); stage.current?.look(s.at, s.to, s.fov, 1100); }}>{t(s.label)}</MenuItem>)}
+      {room && <hr className="my-1.5 border-(--line)" />}
+      <div className="grid grid-cols-2">{SIDES.map(([v, l]) => <MenuItem key={v} onClick={() => { close(); stage.current?.view(v); }}>{t(l)}</MenuItem>)}</div>
+      <hr className="my-1.5 border-(--line)" />
+      {seen.map((s, i) => <div key={i} className="flex"><MenuItem onClick={() => { close(); stage.current?.look(s.at, s.to, s.fov, 1100); }}>{s.name}</MenuItem><IconButton icon="bin" label={t({ en: `Remove ${s.name}`, ar: `احذف ${s.name}` })} onClick={() => onSeen(seen.filter((_, j) => j !== i))} /></div>)}
+      <MenuItem icon="plus" onClick={() => { const w = stage.current?.where(); if (w) onSeen([...seen, { ...w, name: t({ en: `My view ${seen.length + 1}`, ar: `منظري ${seen.length + 1}` }) }]); }}>{t({ en: "Keep this view", ar: "احفظ هذا المنظر" })}</MenuItem>
+      <hr className="my-1.5 border-(--line)" />
+      {flips.map(([k, l, icon, key]) => <MenuItem key={k} icon={icon} keys={key} aria-pressed={!!view[k]} onClick={() => onFlip(k)}>{t(l)}</MenuItem>)}
+      <hr className="my-1.5 border-(--line)" />
+      <label className="flex items-center justify-between gap-3 px-3 py-1">{t({ en: "Picture quality", ar: "جودة الصورة" })}<select className="pro-in !w-auto" value={quality} onChange={(e) => onQuality(e.target.value as Quality)}>{Q.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</select></label>
+      {pace && pace.fps > 0 && <p className="px-3 py-1 text-[12px] text-(--dim)">{t({ en: `${pace.fps} frames a second, ${pace.mode} quality`, ar: `${pace.fps} إطار في الثانية` })}</p>}
+    </>}</Menu>
+  );
+}
+
+/** On-screen help and a thumb pad for walking about. */
+export function WalkBar({ stage, eye, onEye, onLeave }: { stage: RefObject<Stage | null>; eye: number; onEye: (n: number) => void; onLeave: () => void }) {
+  const t = useT(), say = useSay(), [at, setAt] = useState<[number, number]>([0, 0]), pad = useRef<HTMLDivElement>(null);
+  const go = (e: React.PointerEvent | null) => { let v: [number, number] = [0, 0]; if (e) { const r = pad.current!.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * 2 - 1, y = 1 - ((e.clientY - r.top) / r.height) * 2, l = Math.max(1, Math.hypot(x, y)); v = [x / l, y / l]; } setAt(v); stage.current?.pad(...v); };
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-4" role="region" aria-label={t({ en: "Walking through", ar: "التجول" })}>
+      <div className="flex items-start justify-between gap-3"><p className="max-w-[46ch] bg-(--panel) px-3 py-2 leading-snug"><span className="max-[999px]:hidden">{t({ en: "Walk with the arrow keys or W A S D. Drag to look round. Click a door or drawer to open it.", ar: "تحرك بالأسهم أو W A S D، واسحب للنظر حولك، وانقر على باب أو درج لفتحه." })}</span><span className="min-[1000px]:hidden">{t({ en: "Push the pad to walk. Drag to look round. Tap a door to open it.", ar: "ادفع الدائرة للمشي، واسحب للنظر، والمس بابًا لفتحه." })}</span></p><button type="button" autoFocus className="pro-b pro-go pointer-events-auto !min-h-11 !px-4" onClick={onLeave}>{t({ en: "Stop walking", ar: "إنهاء التجول" })}</button></div>
+      <div className="flex items-end justify-between">
+        <div ref={pad} aria-hidden className="pointer-events-auto grid h-28 w-28 touch-none place-items-center rounded-full border border-(--line) bg-(--panel) opacity-90" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); go(e); }} onPointerMove={(e) => e.buttons && go(e)} onPointerUp={() => go(null)} onPointerCancel={() => go(null)}><span className="h-11 w-11 rounded-full bg-(--go)" style={{ transform: `translate(${at[0] * 30}px, ${-at[1] * 30}px)` }} /></div>
+        <label className="pointer-events-auto grid gap-1 bg-(--panel) px-3 py-2">{t({ en: `A person ${say(eye)} tall`, ar: `شخص طوله ${say(eye)}` })}<input type="range" min={1500} max={1900} step={10} value={eye} onChange={(e) => onEye(+e.target.value)} className="w-44 accent-(--go)" /></label>
+      </div>
+    </div>
+  );
+}
+
+/** The same piece in six woods, side by side, at its own sizes. */
+const WOODS: [L, string, string][] = [[{ en: "European oak", ar: "بلوط أوروبي" }, "oak-euro", "oak-block"], [{ en: "Walnut", ar: "جوز" }, "walnut", "walnut-block"], [{ en: "Ash", ar: "دردار" }, "ash", "birch-ply"], [{ en: "Beech", ar: "زان" }, "beech", "beech-block"], [{ en: "Smoked oak", ar: "بلوط مدخن" }, "oak-euro", "oak-block"], [{ en: "Painted", ar: "مدهون" }, "beech", "mdf"]];
+export function Compare({ it, picture, onUse, onClose }: { it: Piece; picture: (i: Item) => string; onUse: (i: Piece, name: string) => void; onClose: () => void }) {
+  const t = useT(), title = t({ en: `${it.name} in six woods`, ar: `${it.name} في ستة أخشاب` });
+  const [all] = useState(() => WOODS.map(([l, solid, sheet], n) => { const f: Partial<Look> = n === 4 ? { f: "smoke" } : n === 5 ? { f: "paint", c: "#8b9384" } : { f: "oil" }, body = lookOf(it.looks, "body"), boardy = make(it).parts.some((p) => p.role === "body" && p.size.some((s) => s < 26)) || body.m.includes("block") || body.m.includes("mdf"), wood: Look = { m: boardy ? sheet : solid, f: "oil", ...f }, { top, front, ...rest } = it.looks, stay = (x?: Look) => (x && ["marble", "marble-dark", "travertine", "granite", "glass", "glass-smoke", "glass-frost"].includes(x.m) ? x : undefined); const next: Piece = { ...it, looks: { ...rest, body: wood, leg: { m: solid, f: "oil", ...f }, ...(stay(top) ? { top } : {}), ...(stay(front) ? { front } : {}) } }; return { l, next, pic: picture(next) }; }));
+  return (
+    <Modal label={title} onClose={onClose} className="!w-[min(1000px,calc(100vw-24px))]"><Head title={title} onClose={onClose} />
+      <ul className="grid grid-cols-2 gap-4 p-5 min-[760px]:grid-cols-3">{all.map(({ l, next, pic }) => <li key={l.en}><button type="button" className="group w-full cursor-pointer text-start" onClick={() => onUse(next, t(l))}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {pic ? <img src={pic} alt="" className="aspect-[4/3] w-full bg-[#e3ded3] object-cover" /> : <span className="block aspect-[4/3] bg-(--lift)" />}<span className="mt-1.5 flex items-center justify-between font-medium">{t(l)}<Icon name="check" className="opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" /></span></button></li>)}</ul>
+    </Modal>
+  );
+}
+
+export function Share({ link, onClose, onCopied }: { link: string; onClose: () => void; onCopied: (ok: boolean) => void }) {
+  const t = useT(), title = t({ en: "Share this design", ar: "شارك هذا التصميم" }), copy = async () => { try { await navigator.clipboard.writeText(link); onCopied(true); } catch { onCopied(false); } };
+  return (
+    <Modal label={title} onClose={onClose} className="!w-[min(560px,calc(100vw-24px))]"><Head title={title} onClose={onClose} />
+      <div className="grid gap-4 p-5"><p className="text-(--dim)">{t({ en: "The link holds the whole design. Anyone you send it to can open and change their own copy, never yours. It is not stored online or listed anywhere, and it does not update after you send it.", ar: "الرابط يحمل التصميم كاملًا. من ترسله إليه يفتح نسخته ويعدلها دون أن تتأثر نسختك. لا يُحفظ على الإنترنت ولا يظهر في أي مكان، ولا يتحدث بعد إرساله." })}</p>
+        <input readOnly dir="ltr" className="pro-in" aria-label={t({ en: "Link to this design", ar: "رابط التصميم" })} value={link || t({ en: "Making the link", ar: "جارٍ إنشاء الرابط" })} onFocus={(e) => e.currentTarget.select()} />
+        <div className="flex flex-wrap gap-2"><button type="button" className="pro-b pro-go !min-h-11 !px-5" disabled={!link} onClick={copy}>{t({ en: "Copy the link", ar: "انسخ الرابط" })}</button>{typeof navigator.share === "function" && <button type="button" className="pro-b pro-line !min-h-11 !px-5" disabled={!link} onClick={() => navigator.share({ url: link }).catch(() => {})}>{t({ en: "Send it", ar: "أرسله" })}</button>}</div></div>
+    </Modal>
+  );
+}

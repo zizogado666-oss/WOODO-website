@@ -174,8 +174,8 @@ test("flat views have the true size, and CSV cells cannot run as formulas", () =
 });
 
 test("undo steps back through changes and groups typing in one field", () => {
-  const a = piece("nil"), h0 = { past: [], items: [a], future: [], tag: "" };
-  const typed = [1700, 1750, 1800].reduce((h, w) => record(h, [setValue(h.items[0] as Piece, "w", w)], "w"), h0 as Parameters<typeof record>[0]);
+  const a = piece("nil"), h0: Parameters<typeof record>[0] = { past: [], items: [a], room: null, future: [], tag: "" };
+  const typed = [1700, 1750, 1800].reduce((h, w) => record(h, [setValue(h.items[0] as Piece, "w", w)], "w"), h0);
   assert.equal(typed.past.length, 1);
   assert.equal(undo(typed).items[0], a); assert.equal(sizeOf(redo(undo(typed)).items[0])[0], 1800);
   assert.equal(undo(h0), h0); assert.equal(record(typed, [a], "x").future.length, 0);
