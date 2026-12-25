@@ -89,7 +89,7 @@ const spot = (items: Item[], w: number) => (items.length ? Math.round(Math.max(.
 
 export function newPiece(items: Item[], tpl: string, name: string, raw: Raw = {}, looks?: Looks): Piece {
   const t = template(tpl)!, it: Piece = { id: uid(), kind: "piece", tpl, name: named(items, name), pos: [0, 0, 0], rot: [0, 0, 0], raw, looks: looks ?? t.looks, own: {} };
-  const hung = resolve(t, raw).p.base === "wall" ? (sizeOf(it)[1] < 450 && sizeOf(it)[2] < 420 ? 300 : 1400) : (t.up ?? (t.on === "ceiling" ? 2750 - sizeOf(it)[1] : 0));
+  const hung = resolve(t, raw).p.base === "wall" ? (sizeOf(it)[1] < 450 && sizeOf(it)[2] < 420 ? 300 : Math.min(1400, Math.max(300, 2300 - sizeOf(it)[1]))) : (t.up ?? (t.on === "ceiling" ? 2750 - sizeOf(it)[1] : 0));
   return { ...it, pos: [spot(items, sizeOf(it)[0]), hung, 0] };
 }
 export function newBoard(items: Item[], shape: "box" | "cyl", name: string): Board {

@@ -15,6 +15,7 @@ window.sample = (id) => { const m = material(id), l = { m: id, f: m.kind === "so
   s.set({ ...base, items: [board([side, 18, side], [0, 0, 0], l)] }); s.look([-side * 0.16, side * 2.6, side * 0.5], [0, 9, 0], fovOf(m.kind === "metal" || m.kind === "glass" ? 85 : 105), 0); return 0; };
 window.light = (k, room) => { if (room) { const x = demos.find((q) => q.id === "living").build((l) => l.en); s.set({ ...base, ...x, room: { ...x.room, light: { ...x.room.light, ...rigs[k].room } } }); const v = shots(x.items, x.room)[0]; s.look(v.at, v.to, v.fov, 0); return 0; }
   const w = { m: "walnut-block", f: "oil" }, it = newPiece([], "nil", "nil"), all = [{ ...it, looks: { ...it.looks, body: w, front: w, top: w, leg: { m: "walnut", f: "oil" }, metal: { m: "brass", f: "raw" } } }]; s.set({ ...base, items: all, set: { light: k, back: rigs[k].back } }); const a = angles(all, [], null, 1.44).find((q) => q.id === "product"); s.look(a.at, a.to, a.fov, 0); return 0.88; };
+window.example = (id) => { const x = demos.find((q) => q.id === id).build((l) => l.en); s.set({ ...base, ...x }); const v = shots(x.items, x.room)[0]; s.look(v.at, v.to, v.fov, 0); return 0; };
 window.draw = async (W, H, n, traced) => { await pictured(); return traced ? s.render({ w: W, h: H, bg: "#dedbd5", type: "image/png", passes: n }, () => {}, new AbortController().signal) : s.shot(W, H, "#dedbd5", "image/png", 1, n); };
 window.room = (type, style, preset, seed = 0) => { const r = newRoom(type), x = design(r, style, [], (l) => l.en, seed); x.room = { ...x.room, light: { ...x.room.light, preset, lamps: ["evening", "hotel"].includes(preset) } }; s.set({ ...base, ...x }); const v = shots(x.items, x.room)[0]; s.look(v.at, v.to, v.fov, 0); };
 window.ready = 1;
@@ -35,10 +36,11 @@ const LOOKS = { living: "warm", bedroom: "japandi", master: "luxury", dining: "e
   const jobs = [
     ...templates.filter((x) => x.gen !== "model").map((x) => ({ name: `t-${x.id}`, go: ["piece", x.id], W: 360, H: 270, n: 40, traced: x.id !== "person" && !!process.env.TRACED })),
     ...allMaterials().filter((m) => m.id !== "led").map((m) => ({ name: `m-${m.id}`, go: ["sample", m.id], W: 160, H: 160, n: 24 })),
-    ...Object.entries(LOOKS).map(([id, style]) => ({ name: `room-${id}`, go: ["room", id, style, "afternoon"], W: 640, H: 427, n: 72 })),
-    ...styles.map((s, i) => ({ name: `style-${s.id}`, go: ["room", "living", s.id, ["hotel", "deco"].includes(s.id) ? "evening" : "afternoon", i % 3], W: 640, H: 427, n: 72 })),
-    ...["photo", "luxury", "day", "showroom", "cinema"].flatMap((k) => [{ name: `light-${k}`, go: ["light", k], W: 276, H: 192, n: 64, traced: true }, { name: `light-${k}-room`, go: ["light", k, true], W: 276, H: 192, n: 72 }]),
-    ...["day", "evening"].map((k) => ({ name: `welcome-${k}`, go: ["room", "living", "warm", k === "day" ? "afternoon" : "evening"], W: 1600, H: 1000, n: 72 })),
+    ...Object.entries(LOOKS).map(([id, style]) => ({ name: `room-${id}`, go: ["room", id, style, "afternoon"], W: 640, H: 427, n: 48 })),
+    ...styles.map((s, i) => ({ name: `style-${s.id}`, go: ["room", "living", s.id, ["hotel", "deco"].includes(s.id) ? "evening" : "afternoon", i % 3], W: 640, H: 427, n: 48 })),
+    ...["photo", "luxury", "day", "showroom", "cinema"].flatMap((k) => [{ name: `light-${k}`, go: ["light", k], W: 276, H: 192, n: 64, traced: true }, { name: `light-${k}-room`, go: ["light", k, true], W: 276, H: 192, n: 64 }]),
+    ...["day", "evening"].map((k) => ({ name: `welcome-${k}`, go: ["room", "living", "warm", k === "day" ? "afternoon" : "evening"], W: 1600, H: 1000, n: 48 })),
+    ...["kitchen", "dressing", "living", "bedroom", "office"].map((id) => ({ name: `example-${id}`, go: ["example", id], W: 960, H: 540, n: 64 })),
     { name: "turn", go: ["piece", "armchair", "warm"], W: 600, H: 450, n: 40, turns: 24 },
   ].filter((j) => (only === "missing" ? !fs.existsSync(path.join(out, `${j.name}.webp`)) : only.split(",").some((o) => j.name.startsWith(o)))).sort((a, b) => b.W * b.H * b.n * (b.turns || 1) - a.W * a.H * a.n * (a.turns || 1));
   await Promise.all(Array.from({ length: Math.min(WORKERS, jobs.length) }, async () => {
@@ -47,7 +49,7 @@ const LOOKS = { living: "warm", bedroom: "japandi", master: "luxury", dining: "e
     for (let j; (j = jobs.shift()); ) {
       const t = Date.now(), shots = await p.evaluate(async ({ go, W, H, n, turns, traced }) => { const near = window[go[0]](...go.slice(1)), pause = (ms) => new Promise((r) => setTimeout(r, ms)); for (let was = "", same = 0; same < 4; ) { await pause(100); const now = JSON.stringify(s.where()); same = now === was ? same + 1 : 0; was = now; } if (near) { s.zoom(near); await pause(60); } const all = []; for (let i = 0; i < (turns || 1); i++) { all.push(await draw(W, H, n, traced)); if (turns) { s.turn((Math.PI * 2) / turns, 0); await new Promise((r) => setTimeout(r, 40)); } } return all; }, j);
       const files = j.name === "t-person" ? [await p.screenshot()] : shots.map((u) => Buffer.from(u.split(",")[1], "base64")), img = j.turns ? sharp({ create: { width: j.W * j.turns, height: j.H, channels: 3, background: "#dedbd5" } }).composite(files.map((input, i) => ({ input, left: i * j.W, top: 0 }))) : sharp(files[0]);
-      await img.webp({ quality: /^(t-|m-|room|style|light)/.test(j.name) ? 80 : 90 }).toFile(path.join(out, `${j.name}.webp`)); console.log(j.name, Date.now() - t, "ms");
+      await img.webp({ quality: /^(t-|m-|room|style|light|example)/.test(j.name) ? 80 : 90 }).toFile(path.join(out, `${j.name}.webp`)); console.log(j.name, Date.now() - t, "ms");
     }
     await b.close();
   }));

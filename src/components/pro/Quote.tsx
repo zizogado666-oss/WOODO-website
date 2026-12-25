@@ -27,7 +27,7 @@ export default function Quote({ project, link, onOut, onPrint, onClose, onShow }
         {lines.length ? <ul>{lines.map((l) => (
           <li key={l.key} data-line={l.tpl} className={`grid grid-cols-[72px_1fr_auto] items-center gap-4 border-t border-(--line) py-3 ${l.out ? "opacity-55" : ""}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <span className="relative">{l.tpl === "board" ? <Swatch look={l.look} className="h-[54px] w-[72px]" /> : <img src={`/images/studio/t-${l.tpl}.webp`} alt="" width={72} height={54} className="bg-[#dedbd5]" />}</span>
+            <span className="relative">{l.tpl === "board" ? <Swatch look={l.look} className="h-[54px] w-[72px]" /> : <img src={`/images/studio/t-${l.tpl}.webp`} alt="" width={72} height={54} className="bg-(--paper)" />}</span>
             <div className="min-w-0 leading-snug"><button type="button" className="cursor-pointer text-start text-[16px] font-medium underline-offset-4 hover:underline" onClick={() => onShow(l.ids)}>{l.ids.length > 1 && <span className="tabular-nums">{l.ids.length} × </span>}{l.name}</button><p className="tabular-nums" dir="auto">{l.size}</p><p className="flex items-center gap-2 text-(--dim)"><Swatch look={l.look} className="h-4 w-4" />{look(l.look)}</p><p className="text-(--dim)">{t({ en: "Made to order, price on request", ar: "تُصنع حسب الطلب، السعر عند الطلب" })}</p></div>
             <label className="flex min-h-11 cursor-pointer items-center gap-2"><input type="checkbox" checked={!l.out} onChange={(e) => onOut(l.ids, !e.target.checked)} className="h-[18px] w-[18px] accent-(--go)" />{t({ en: "Include", ar: "أدرج" })}</label>
           </li>

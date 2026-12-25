@@ -20,8 +20,8 @@ const MAX_LIGHTS = 96;
 const FS = /* glsl */ `precision highp float; precision highp int; precision highp sampler2DArray; precision highp usampler2D;
 struct BVH { usampler2D index; sampler2D position; sampler2D bvhBounds; usampler2D bvhContents; };
 uniform BVH bvh; uniform sampler2D uV0, uV1, uMat, uLamp, uSky; uniform sampler2DArray uScanC, uScanD;
-uniform mat4 uFar, uView; uniform vec3 uEye, uRight, uUp, uFwd; uniform vec4 uLens; uniform vec2 uSize; uniform float uGain, uN, uLamps, uPix, uSkyTurn, uFlat; uniform vec4 uBack, uCut[ 4 ]; uniform vec3 uSkyGain; uniform int uCuts, uDeep;
-layout(location = 0) out vec4 oLight; layout(location = 1) out vec4 oColour; layout(location = 2) out vec4 oShape;
+uniform mat4 uFar, uView; uniform vec3 uEye, uRight, uUp, uFwd; uniform vec4 uLens; uniform vec2 uSize; uniform float uGain, uN, uLamps, uPix, uSkyTurn, uFlat, uBig; uniform vec4 uBack, uCut[ 4 ]; uniform vec3 uSkyGain, uAir; uniform int uCuts, uDeep;
+layout(location = 0) out vec4 oLight; layout(location = 1) out vec4 oColour; layout(location = 2) out vec4 oShape; layout(location = 3) out vec4 oSoft;
 const float PI = 3.14159265;
 int gM = 0;
 #define K( i ) texelFetch( uMat, ivec2( i, gM ), 0 )
@@ -87,11 +87,11 @@ vec3 send(Surf s, vec3 L, bool dull, out float pdf){
   if (s.metal < .5) { float e = s.sheen * five(nv) * .9; o += through * (s.col * (1. - lum(F)) + mix(s.col, vec3(1.), .4) * e) * nl / PI; pdf += q.z * nl / PI; }
   return o;
 }
-vec3 next(Surf s, out bool sharp){
-  vec3 q = share(s); float r = any1(); vec2 u = any2(); sharp = false;
+vec3 next(Surf s, out bool sharp, out bool dull){
+  vec3 q = share(s); float r = any1(); vec2 u = any2(); sharp = dull = false;
   if (r < q.x) { mat3 M = around(s.C); vec3 h = M * half_(s.V * M, s.ca, s.ca, u); sharp = s.ca < .04; return reflect(-s.V, h); }
   if (r < q.x + q.y) { mat3 M = mat3(s.T, s.B, s.N); vec3 v = s.V * M; v.z = max(v.z, 1e-4); vec3 h = M * half_(v, s.ax, s.ay, u); sharp = s.ax < .04; return reflect(-s.V, h); }
-  float a = 2. * PI * u.x, z = 1. - 2. * u.y, k = sqrt(max(0., 1. - z * z)); return normalize(s.N * 1.0001 + vec3(k * cos(a), k * sin(a), z));
+  dull = true; float a = 2. * PI * u.x, z = 1. - 2. * u.y, k = sqrt(max(0., 1. - z * z)); return normalize(s.N * 1.0001 + vec3(k * cos(a), k * sin(a), z));
 }
 
 /* ---------- The lamps ---------- */
@@ -100,33 +100,49 @@ vec3 next(Surf s, out bool sharp){
 bool lampAt(int i, vec3 P, out vec3 L, out float far, out vec3 rad, out float pdf){
   vec4 a = LAMP(i, 0), b = LAMP(i, 1), c = LAMP(i, 2), e = LAMP(i, 3), n = LAMP(i, 4); vec2 r = any2(); pdf = b.w; rad = e.rgb;
   if (a.w > 3.5) { mat3 M = around(n.xyz); float k = sqrt(r.x) * e.w, f = 2. * PI * r.y; L = normalize(M * vec3(k * cos(f), k * sin(f), 1.)); far = 1e7; return true; }
-  if (a.w > 1.5) { float z = 1. - 2. * r.x, k = sqrt(max(0., 1. - z * z)), f = 2. * PI * r.y; vec3 q = a.xyz + vec3(k * cos(f), k * sin(f), z) * (a.w > 2.5 ? e.w : 16.) - P; far = length(q); L = q / far; float w = a.w > 2.5 ? 1. : smoothstep(e.w, mix(e.w, 1., .6), -dot(L, n.xyz)); rad *= w * 1e6 / max(far * far, 900.); far -= a.w > 2.5 ? e.w * 2. : 20.; return w > 0. && far > 0.; }
+  if (a.w > 1.5) { pdf = 1.; float z = 1. - 2. * r.x, k = sqrt(max(0., 1. - z * z)), f = 2. * PI * r.y; vec3 q = a.xyz + vec3(k * cos(f), k * sin(f), z) * (a.w > 2.5 ? e.w : 16.) - P; far = length(q); L = q / far; float w = a.w > 2.5 ? 1. : smoothstep(e.w, mix(e.w, 1., .6), -dot(L, n.xyz)); rad *= w * 1e6 / max(far * far, 900.); far -= a.w > 2.5 ? e.w * 2. : 20.; return w > 0. && far > 0.; }
+  if (e.w < .5) { // a strip: places are chosen by the angle they are seen at, so that the near end is asked as often as it matters
+    vec3 U = b.xyz, V = c.xyz; if (dot(V, V) > dot(U, U)) { vec3 x = U; U = V; V = x; } float l = length(U), t0 = dot(P - a.xyz, U) / l, D = max(length(P - a.xyz - U * t0 / l), .5), ta = atan(-l - t0, D), tb = max(atan(l - t0, D), ta + 1e-6), t = D * tan(mix(ta, tb, r.x));
+    vec3 q = a.xyz + U * (t0 + t) / l + V * (r.y * 2. - 1.) - P; float d2 = dot(q, q); far = sqrt(d2); L = q / far; float cl = -dot(L, n.xyz); if (cl <= 1e-4) return false; pdf = D / ((tb - ta) * (D * D + t * t) * 2. * length(V)) * d2 / cl; far -= .5; return true; }
   vec3 q = a.xyz + b.xyz * (r.x * 2. - 1.) + c.xyz * (r.y * 2. - 1.) - P; float d2 = dot(q, q); far = sqrt(d2); L = q / far; float cl = -dot(L, n.xyz); if (cl <= 1e-4) return false; pdf *= d2 / (cl * n.w); if (e.w > 1.5) rad *= sky(L); far -= .5; return true;
 }
-int pick(float r){ int lo = 0, hi = int(uLamps) - 1; for (int k = 0; k < 8 && lo < hi; k++) { int m = (lo + hi) / 2; if (LAMP(m, 2).w < r) lo = m + 1; else hi = m; } return lo; }
-/* Light straight from the lamps: a few are tried, and the one that matters most here is asked whether it is in sight. The big lights outside (softboxes, windows, the sun) and the fittings inside are asked apart, or a cabinet that shuts the big ones out would hardly be asked about its own strips. */
+int pick(float r){ int lo = 0, hi = int(uBig) - 1; for (int k = 0; k < 8 && lo < hi; k++) { int m = (lo + hi) / 2; if (LAMP(m, 2).w < r) lo = m + 1; else hi = m; } return lo; }
+/* About how much a fitting could light a place that faces G. Never nothing where it could give a little. */
+float worth(int i, vec3 P, vec3 G){
+  vec4 a = LAMP(i, 0), e = LAMP(i, 3), n = LAMP(i, 4); vec3 q = a.xyz - P; float y = lum(e.rgb);
+  if (a.w > 1.5) { float r = a.w > 2.5 ? e.w : 16., g = dot(G, q), d2 = max(dot(q, q), 900.), d = sqrt(d2); if (g <= -r) return 0.; return y * 1e6 / d2 * max(g / d, .05) * (a.w > 2.5 ? 1. : smoothstep(e.w - .04 - r / d, mix(e.w, 1., .6), -dot(q, n.xyz) / d)); }
+  float h = -dot(q, n.xyz); if (h <= 0.) return 0.; vec3 U = LAMP(i, 1).xyz, V = LAMP(i, 2).xyz; if (dot(V, V) > dot(U, U)) { vec3 x = U; U = V; V = x; } float l2 = dot(U, U), w = length(V); if (dot(G, q) + abs(dot(G, U)) + w <= 0.) return 0.;
+  q += U * clamp(-dot(q, U) / l2, -1., 1.); float d2 = dot(q, q) + w * w, d = sqrt(d2); return y * w * min(2. * sqrt(l2), PI * d) * max(dot(G, q) / d, .1) * max(h / d, .02) / d2;
+}
+/* Light straight from the lamps. The big ones outside (softboxes, windows, the sun) are asked by their strength, the fittings inside by what they could do right here: a few are tried, and the one that matters most is asked whether it is in sight. */
 vec3 direct(vec3 P, vec3 G, Surf s){
-  if (uLamps < .5) return vec3(0.); vec3 best[2] = vec3[2](vec3(0.), vec3(0.)), bestL[2] = best; float sum[2] = float[2](0., 0.), bestFar[2] = sum, bestT[2] = sum; const float TRY = 6.;
-  for (float k = 0.; k < TRY; k++) {
-    int i = pick(any1()); vec3 L, rad; float far, pdf, pb; if (!lampAt(i, P, L, far, rad, pdf)) continue; if (dot(G, L) <= 0.) continue; float kind = LAMP(i, 0).w, mark = LAMP(i, 3).w; int g = kind > 3.5 || (kind < 1.5 && mark > .5) ? 0 : 1;
-    bool seen = kind < 1.5 && mark > .5; vec3 f = send(s, L, !seen || mark > 1.5, pb) * rad; if (seen) f *= pdf / (pdf + pb); float t = lum(f), w = t / max(pdf, 1e-9); if (!(w > 0.)) continue; sum[g] += w; if (any1() * sum[g] < w) { best[g] = f; bestL[g] = L; bestFar[g] = far; bestT[g] = t; }
+  vec3 all = vec3(0.); const int TRY = 3; int own[ TRY ] = int[ TRY ](-1, -1, -1); float chance[ TRY ], sum = 0.; int big = int(uBig), n = int(uLamps);
+  if (n > big) { float r[ TRY ] = float[ TRY ](any1(), any1(), any1()); for (int i = big; i < n; i++) { float w = worth(i, P, G); if (w <= 0.) continue; sum += w; float q = w / sum; for (int k = 0; k < TRY; k++) if (r[ k ] < q) { own[ k ] = i; chance[ k ] = w; r[ k ] /= q; } else r[ k ] = (r[ k ] - q) / max(1e-6, 1. - q); } }
+  for (int g = 0; g < 2; g++) {
+    if (g == 0 ? big == 0 : sum <= 0.) continue; vec3 best = vec3(0.), bestL = best; float total = 0., bestFar = 0., bestT = 0.;
+    for (int k = 0; k < TRY; k++) {
+      int i = g == 0 ? pick(any1()) : own[ k ]; vec3 L, rad; float far, pdf, pb; if (!lampAt(i, P, L, far, rad, pdf)) continue; if (dot(G, L) <= 0.) continue; float mark = LAMP(i, 3).w; if (g == 1) pdf *= chance[ k ] / sum; bool seen = g == 0 && LAMP(i, 0).w < 1.5;
+      vec3 f = send(s, L, !seen || mark > 1.5, pb) * rad; if (seen) f *= pdf / (pdf + pb); float t = lum(f), w = t / max(pdf, 1e-9); if (!(w > 0.)) continue; total += w; if (any1() * total < w) { best = f; bestL = L; bestFar = far; bestT = t; }
+    }
+    if (bestT <= 0.) continue; vec3 pass = vec3(1.); Hit h; if (!walk(P, bestL, bestFar, true, false, h, pass)) all += best * pass * total / (float(TRY) * bestT);
   }
-  vec3 all = vec3(0.); for (int g = 0; g < 2; g++) { if (bestT[g] <= 0.) continue; vec3 pass = vec3(1.); Hit h; if (!walk(P, bestL[g], bestFar[g], true, false, h, pass)) all += best[g] * pass * sum[g] / (TRY * bestT[g]); } return all;
+  return all;
 }
 /* A lamp met by chance on the way: only the large sheets can be. */
 bool sheet(vec3 o, vec3 d, float far, bool first, float pb, out vec3 L){
   bool any = false; float best = far; L = vec3(0.);
-  for (int i = 0; i < int(uLamps); i++) { vec4 e = LAMP(i, 3); if (LAMP(i, 0).w > 1.5 || e.w < .5 || (first && e.w > 1.5)) continue; // a clear reflection sees the window itself, frame and all
+  for (int i = 0; i < int(uBig); i++) { vec4 e = LAMP(i, 3); if (LAMP(i, 0).w > 1.5 || (first && e.w > 1.5)) continue; // a clear reflection sees the window itself, frame and all
     vec4 a = LAMP(i, 0), n = LAMP(i, 4), b = LAMP(i, 1); float c = -dot(d, n.xyz); if (c <= 1e-4) continue; float t = dot(o - a.xyz, n.xyz) / c; if (t <= 0. || t >= best) continue; vec3 q = o + d * t - a.xyz, v = LAMP(i, 2).xyz; if (abs(dot(q, b.xyz)) > dot(b.xyz, b.xyz) || abs(dot(q, v)) > dot(v, v)) continue;
     best = t; float pl = b.w * t * t / (c * n.w); L = e.rgb * (e.w > 1.5 ? sky(d) : vec3(1.)) * (first ? 1. : pb / (pb + pl)); any = true; }
   return any;
 }
 
-vec4 follow(vec3 o, vec3 d, out vec3 alb, out vec4 shape){
-  vec3 L = vec3(0.), T = vec3(1.); float pb = 0., far = 0., cone = uPix, wide = 0., inside = 0.; bool sharp = true, told = false, eye = true; alb = vec3(1.); shape = vec4(0., 0., 1., 0.); int deep = 0; float cover = 1.;
+/* soft: what a matt surface got from the other surfaces round it. That changes slowly from place to place, so it is kept apart and can be cleaned much harder than shadows and reflections. */
+vec4 follow(vec3 o, vec3 d, out vec3 alb, out vec4 shape, out vec3 soft){
+  vec3 L = vec3(0.), T = vec3(1.); float pb = 0., far = 0., cone = uPix, wide = 0., inside = 0.; bool sharp = true, told = false, eye = true, mild = false, dull, plain = true; vec3 kept = vec3(0.); alb = vec3(1.); shape = vec4(0., 0., 1., 0.); int deep = 0; float cover = 1.;
   for (int step_ = 0; step_ < uDeep + 14; step_++) {
     Hit h; vec3 none = vec3(1.); bool met = walk(o, d, 1e7, false, eye, h, none);
-    if (!eye) { vec3 e; if (sheet(o, d, met && mod(h.tag, 4.) < 2.5 ? h.t : 1e7, sharp, pb, e)) { L += T * (deep > 0 ? min(e, vec3(uFlat / uGain)) : e); break; } }
+    if (!eye) { vec3 e; if (sheet(o, d, met && mod(h.tag, 4.) < 2.5 ? h.t : 1e7, sharp, pb, e)) { L += T * (deep > 0 ? min(e, vec3(uFlat * (mild ? .35 : 1.) / uGain)) : e); break; } }
     // The garden seen through a window is shown darker than it is, as photographers do, or it would only be white
     if (!met) { if (eye && !told) { cover = uBack.a; L += T * (uBack.a > .5 ? uBack.rgb : vec3(0.)); alb = vec3(1.); if (uBack.a > 1.5) L = T * sky(d); } else { vec3 far_ = sky(d) * (deep == 0 ? .35 : 1.); L += T * far_; if (!told && deep == 0) alb = clamp(far_ * uGain, vec3(.02), vec3(8.)); } break; }
     gM = int(h.tag / 8.); far += h.t; wide += cone * h.t; vec3 P = o + d * h.t, V = -d; float kind = K(6).x;
@@ -139,7 +155,7 @@ vec4 follow(vec3 o, vec3 d, out vec3 alb, out vec4 shape){
     if (kind > 2.5 && kind < 3.5) { // glass: a thin pane that is seen by what it mirrors, and takes a little light over the way through it
       vec4 k7 = K(7); if (h.side < 0.) T *= exp(-k7.rgb * h.t); vec3 n = N; float rib = K(6).w > 0. ? fract(W.x / 12.) * 2. - 1. : 0.; if (rib != 0.) n = normalize(N + R * vec3(rib * .5 * h.side, 0., 0.)); if (dot(n, V) < .02) n = N; float F = .04 + .96 * five(abs(dot(n, V))), ro = K(0).w;
       float pick_ = eye ? clamp(F, .2, .8) : F; // seen straight on, the mirror image is asked for more often than it is strong, which keeps it free of grain
-      if (any1() < pick_) { T *= F / pick_; if (!told) { told = true; alb = vec3(0.); shape = vec4(0.); } d = reflect(d, n); if (dot(d, G) < 0.) d = reflect(d, G); o = P + G * .06; } else { T *= (1. - F) / (1. - pick_); if (h.side < 0.) { if (rib != 0.) d = normalize(d + R * vec3(rib * .34, 0., 0.)); if (ro > .1) { vec2 u = any2(); float a = 6.2831853 * u.x, z = 1. - 2. * u.y, k = sqrt(max(0., 1. - z * z)); d = normalize(d + ro * .6 * vec3(k * cos(a), k * sin(a), z)); } } o = P - G * .06; }
+      if (any1() < pick_) { plain = false; T *= F / pick_; if (!told) { told = true; alb = vec3(0.); shape = vec4(0.); } d = reflect(d, n); if (dot(d, G) < 0.) d = reflect(d, G); o = P + G * .06; } else { T *= (1. - F) / (1. - pick_); if (h.side < 0.) { if (rib != 0.) d = normalize(d + R * vec3(rib * .34, 0., 0.)); if (ro > .1) { vec2 u = any2(); float a = 6.2831853 * u.x, z = 1. - 2. * u.y, k = sqrt(max(0., 1. - z * z)); d = normalize(d + ro * .6 * vec3(k * cos(a), k * sin(a), z)); } } o = P - G * .06; }
       eye = false; if (T.r + T.g + T.b < .01) break; continue; }
     Skin k = skin(W, normalize(abs(transpose(R) * N) + 1e-5), vec3(mod(h.tag, 4.), a0.w * h.b.x + a1.w * h.b.y + a2.w * h.b.z, w0.w), vec3(px), vec3(px));
     if (deep > 0 && !sharp && mod(h.tag, 4.) > 2.5) k.col *= .35; // black flags round the set, so that the paper does not wash out the shadows
@@ -149,39 +165,41 @@ vec4 follow(vec3 o, vec3 d, out vec3 alb, out vec4 shape){
     float a = max(.0012, k.rough * k.rough), br = kind > 1.5 && kind < 2.5 ? K(6).w : 0.; mat3 M = around(s.N); s.T = M[ 0 ]; s.B = M[ 1 ]; if (br > 0.) { vec3 t = R * vec3(0., 1., 0.); t -= s.N * dot(s.N, t); if (dot(t, t) > .01) { s.T = normalize(t); s.B = cross(s.N, s.T); } }
     s.ax = a * (1. - .45 * br); s.ay = a * (1. + .75 * br); s.metal = k5.x; s.col = k.col; s.f0 = s.metal > .5 ? k.col : vec3(kind > .5 && kind < 1.5 && k5.w > 0. ? .025 : .04); s.coat = k5.y; s.ca = max(.0012, k5.z * k5.z); s.sheen = k5.w;
     if (!told && !(s.metal > .5 && a < .003)) { told = true; alb = s.metal > .5 ? s.f0 : s.col + .04; shape = vec4(s.N, far); }
-    o = P + G * .06; vec3 e = T * direct(o, G, s); L += deep > 0 ? min(e, vec3(uFlat / uGain)) : e;
-    if (++deep > uDeep) break; eye = false;
-    d = next(s, sharp); if (dot(d, G) <= 0.) break; vec3 f = send(s, d, false, pb); if (!(pb > 0.)) break; T *= f / pb; cone = sharp ? cone : max(cone, .02); if (!(T.r + T.g + T.b < 1e4)) break;
+    o = P + G * .06; vec3 e = T * direct(o, G, s); L += deep > 0 ? min(e, vec3(uFlat * (mild ? .35 : 1.) / uGain)) + T * (s.metal > .5 ? s.f0 : s.col) * uAir * .35 : e;
+    if (++deep > uDeep) { L += T * (s.metal > .5 ? s.f0 : s.col) * uAir; break; } eye = false;
+    d = next(s, sharp, dull); if (deep == 1 && dull && plain) { mild = true; kept = L; L = vec3(0.); } if (dot(d, G) <= 0.) break; vec3 f = send(s, d, false, pb); if (!(pb > 0.)) break; T *= f / pb; cone = sharp ? cone : max(cone, .02); if (!(T.r + T.g + T.b < 1e4)) break;
     if (deep > 2) { float q = clamp(max(T.r, max(T.g, T.b)), .05, .95); if (any1() > q) break; T /= q; }
   }
-  return vec4(L, cover);
+  soft = mild ? L : vec3(0.); return vec4(mild ? kept : L, cover);
 }
 void main(){
   gSeed = mill(uint(gl_FragCoord.x) + 7919u * uint(gl_FragCoord.y) + mill(uint(uN)) ); vec2 j = any2(), t = vec2(j.x < .5 ? sqrt(2. * j.x) - 1. : 1. - sqrt(2. - 2. * j.x), j.y < .5 ? sqrt(2. * j.y) - 1. : 1. - sqrt(2. - 2. * j.y)), c = (gl_FragCoord.xy + t * .85) / uSize * 2. - 1.;
   vec4 a = uFar * vec4(c, -1., 1.), b = uFar * vec4(c, .9, 1.); vec3 o = a.xyz / a.w, d = normalize(b.xyz / b.w - o);
   if (uLens.x > 0.) { vec2 r = any2(); float R = sqrt(r.x) * uLens.x, f = 6.2831853 * r.y; vec3 at = o + d * (uLens.y - dot(o - uEye, uFwd)) / max(.05, dot(d, uFwd)), from = o + (uRight * cos(f) + uUp * sin(f)) * R; d = normalize(at - from); o = from; }
-  vec3 alb; vec4 shape; vec4 l = follow(o, d, alb, shape); l.rgb *= uGain; if (!(l.r + l.g + l.b < 1e6)) l = vec4(0., 0., 0., 1.); l.rgb = max(l.rgb, vec3(0.)) ;
+  vec3 alb, m; vec4 shape; vec4 l = follow(o, d, alb, shape, m); m = max(m * uGain, vec3(0.)); if (!(m.r + m.g + m.b < 1e6)) m = vec3(0.); float mq = lum(m); if (mq > uFlat * 2.) { m *= uFlat * 2. / mq; mq = uFlat * 2.; } oSoft = vec4(m, mq * mq); l.rgb *= uGain; if (!(l.r + l.g + l.b < 1e6)) l = vec4(0., 0., 0., 1.); l.rgb = max(l.rgb, vec3(0.)) ;
   float q = lum(l.rgb); if (q > uFlat * 4.) l.rgb *= uFlat * 4. / q; q = min(q, uFlat * 4.); bool g = uN < 48.;
   oLight = vec4(l.rgb, q * q); oColour = g ? vec4(alb, l.a) : vec4(0.); oShape = g ? vec4(shape.xyz, shape.w * .001) : vec4(0.); // in metres, so that the sum fits a small number
 }`;
 const VS = "in vec3 position; out vec2 u; void main(){ u = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }";
 /* Takes the last grain out: neighbours are averaged as long as they lie on the same surface, face the same way, have the same colour, and differ no more than chance allows. The colour of the material is set aside first, so grain in the wood stays and grain in the light goes. */
-const CALM = /* glsl */ `precision highp float; uniform sampler2D tL, tC, tS; uniform float uN, uG, uFirst, uLast, uHop, uForce; in vec2 u; out vec4 o;
+const CALM = /* glsl */ `precision highp float; uniform sampler2D tL, tC, tS; uniform float uN, uG, uFirst, uHop, uForce, uSoft; in vec2 u; out vec4 o;
 float lum(vec3 c){ return dot(c, vec3(.3, .6, .1)); }
 /* What is known of the surface at a point: only the paths that saw it count, and the summed normals say how many those were. */
 void known(ivec2 p, out vec4 c, out vec4 s){ c = texelFetch(tC, p, 0) / uG; s = texelFetch(tS, p, 0) / uG; float k = 1. / max(.05, length(s.xyz)); c.rgb *= k; s.w *= k; }
 void main(){ ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(tL, 0) - 1; vec4 c0, s0; known(p, c0, s0); vec4 l0 = texelFetch(tL, p, 0); vec3 a0 = max(c0.rgb, .02); vec3 n0 = normalize(s0.xyz + 1e-6);
   if (uFirst > .5) { l0 /= uN; float v = max(0., l0.a - lum(l0.rgb) * lum(l0.rgb)) / uN; // how sure we are of this point, helped by its neighbours while there are few passes
       float vs = 0.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 q = texelFetch(tL, clamp(p + ivec2(x, y), ivec2(0), m), 0) / uN; vs += max(0., q.a - lum(q.rgb) * lum(q.rgb)) / uN / 9.; } l0 = vec4(l0.rgb / a0, max(v, vs) / max(.0004, lum(a0) * lum(a0))); }
-  if (uForce <= 0.) { o = uLast > .5 ? vec4(l0.rgb * a0, c0.a) : l0; return; }
+  if (uForce <= 0.) { o = l0; return; }
   vec3 sum = l0.rgb, near = l0.rgb * .5; float n = 1., nn = .5, var = l0.a, sd = sqrt(max(l0.a, 0.)) * uForce + 1e-4, L0 = lum(l0.rgb); int hop = int(uHop); vec4 cx, sx, sy; known(clamp(p + ivec2(1, 0), ivec2(0), m), cx, sx); known(clamp(p + ivec2(0, 1), ivec2(0), m), cx, sy); float slope = abs(sx.w - s0.w) + abs(sy.w - s0.w) + s0.w * .0012 + .0002;
   for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { if (x == 0 && y == 0) continue; ivec2 q = p + ivec2(x, y) * hop; if (any(lessThan(q, ivec2(0))) || any(greaterThan(q, m))) continue;
     vec4 l = texelFetch(tL, q, 0), c, s; known(q, c, s); vec3 a = max(c.rgb, .02); if (uFirst > .5) { l /= uN; l.a = max(0., l.a - lum(l.rgb) * lum(l.rgb)) / uN / max(.0004, lum(a) * lum(a)); l.rgb /= a; }
     float k = (abs(x) == 2 ? .0625 : abs(x) == 1 ? .25 : .375) * (abs(y) == 2 ? .0625 : abs(y) == 1 ? .25 : .375) / .1406; vec3 da = (a - a0) / (a0 + .03);
-    float w = k * pow(max(0., dot(normalize(s.xyz + 1e-6), n0)), 90.) * exp(-abs(s.w - s0.w) / (slope * uHop * length(vec2(x, y)) + .00001)) * exp(-abs(lum(l.rgb) - L0) / sd) * exp(-dot(da, da) * 1.6) * step(abs(c.a - c0.a), .1);
+    float w = k * pow(max(0., dot(normalize(s.xyz + 1e-6), n0)), 90.) * exp(-abs(s.w - s0.w) / (slope * uHop * length(vec2(x, y)) + .00001)) * exp(-abs(lum(l.rgb) - L0) / sd) * exp(-dot(da, da) * (uSoft > .5 ? .15 : 1.6)) * step(abs(c.a - c0.a), .1);
     sum += l.rgb * w; var += l.a * w * w; n += w; if (abs(x) < 2 && abs(y) < 2) { float e = k * exp(-abs(lum(l.rgb) - L0) / (sd * 2. + L0 * .5)) * exp(-dot(da, da) * .3); near += l.rgb * e; nn += e; } }
   // A point on an edge sees two surfaces and matches neither, so nothing like it is near: it takes the light of whatever is beside it
-  vec3 r = mix(sum / n, near / nn, hop < 3 ? 1. - smoothstep(1.5, 2.8, n) : 0.); o = uLast > .5 ? vec4(r * a0, c0.a) : vec4(r, var / (n * n)); }`;
+  vec3 r = mix(sum / n, near / nn, hop < 3 ? 1. - smoothstep(1.5, 2.8, n) : 0.); o = vec4(r, var / (n * n)); }`;
+/* Both layers of light, put back on the colours of the materials. */
+const JOIN = /* glsl */ `precision highp float; uniform sampler2D tL, tM, tC, tS; uniform float uG; out vec4 o; void main(){ ivec2 p = ivec2(gl_FragCoord.xy); vec4 c = texelFetch(tC, p, 0) / uG; float k = 1. / max(.05, length(texelFetch(tS, p, 0).xyz / uG)); o = vec4((texelFetch(tL, p, 0).rgb + texelFetch(tM, p, 0).rgb) * max(c.rgb * k, .02), c.a); }`;
 
 const pass = (fragmentShader: string, uniforms: Record<string, { value: unknown }>, add = false) => new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: VS, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...(add ? { blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor, transparent: true } : { blending: NoBlending }) });
 const table = (data: Float32Array, w: number, h: number) => { const t = new DataTexture(data, w, h, RGBAFormat, FloatType); t.minFilter = t.magFilter = NearestFilter; t.needsUpdate = true; return t; };
@@ -191,8 +209,8 @@ export const canTrace = (r: WebGLRenderer) => r.extensions.has("EXT_color_buffer
 export function createTracer(renderer: WebGLRenderer) {
   const eye = new Camera(), scene = new Scene(), quad = new Mesh(new PlaneGeometry(2, 2)); quad.frustumCulled = false; scene.add(quad);
   const struct = new MeshBVHUniformStruct(), gray = table(new Float32Array([1, 1, 1, 1]), 1, 1);
-  const u = { bvh: { value: struct }, uV0: { value: gray as Texture }, uV1: { value: gray as Texture }, uMat: { value: gray as Texture }, uLamp: { value: gray as Texture }, uSky: { value: gray as Texture }, uScanC: { value: null as Texture | null }, uScanD: { value: null as Texture | null }, uFar: { value: new Matrix4() }, uView: { value: new Matrix4() }, uEye: { value: new Vector3() }, uRight: { value: new Vector3() }, uUp: { value: new Vector3() }, uFwd: { value: new Vector3() }, uLens: { value: [0, 1000, 0, 0] }, uSize: { value: new Vector2() }, uN: { value: 0 }, uLamps: { value: 0 }, uPix: { value: 0.001 }, uSkyTurn: { value: 0 }, uFlat: { value: 12 }, uGain: { value: 1 }, uBack: { value: [0, 0, 0, 0] }, uCut: { value: Array.from({ length: 4 }, () => new Vector4()) }, uCuts: { value: 0 }, uSkyGain: { value: new Vector3(1, 1, 1) }, uDeep: { value: 5 } };
-  const ray = pass(FS, u, true), calm = pass(CALM, { tL: { value: null }, tC: { value: null }, tS: { value: null }, uN: { value: 1 }, uG: { value: 1 }, uFirst: { value: 1 }, uLast: { value: 0 }, uHop: { value: 1 }, uForce: { value: 3 } });
+  const u = { bvh: { value: struct }, uV0: { value: gray as Texture }, uV1: { value: gray as Texture }, uMat: { value: gray as Texture }, uLamp: { value: gray as Texture }, uSky: { value: gray as Texture }, uScanC: { value: null as Texture | null }, uScanD: { value: null as Texture | null }, uFar: { value: new Matrix4() }, uView: { value: new Matrix4() }, uEye: { value: new Vector3() }, uRight: { value: new Vector3() }, uUp: { value: new Vector3() }, uFwd: { value: new Vector3() }, uLens: { value: [0, 1000, 0, 0] }, uSize: { value: new Vector2() }, uN: { value: 0 }, uLamps: { value: 0 }, uBig: { value: 0 }, uPix: { value: 0.001 }, uSkyTurn: { value: 0 }, uFlat: { value: 12 }, uGain: { value: 1 }, uBack: { value: [0, 0, 0, 0] }, uCut: { value: Array.from({ length: 4 }, () => new Vector4()) }, uCuts: { value: 0 }, uSkyGain: { value: new Vector3(1, 1, 1) }, uDeep: { value: 5 }, uAir: { value: [0, 0, 0] } };
+  const ray = pass(FS, u, true), calm = pass(CALM, { tL: { value: null }, tC: { value: null }, tS: { value: null }, uN: { value: 1 }, uG: { value: 1 }, uFirst: { value: 1 }, uSoft: { value: 0 }, uHop: { value: 1 }, uForce: { value: 3 } }), join = pass(JOIN, { tL: { value: null }, tM: { value: null }, tC: { value: null }, tS: { value: null }, uG: { value: 1 } });
   const fill = pass("precision highp float; uniform sampler2D t; in vec2 u; out vec4 o; void main(){ o = texture(t, u); }", { t: { value: null } });
   let sum: WebGLRenderTarget | null = null, ping: WebGLRenderTarget[] = [], n = 0, tile = 0, edge = 160, arrays: WebGLArrayRenderTarget[] = [], held = "", dead = false;
   const size = new Vector2(), draw = (m: RawShaderMaterial, to: WebGLRenderTarget | null, layer = 0) => { quad.material = m; renderer.setRenderTarget(to, layer); renderer.render(scene, eye); };
@@ -232,11 +250,11 @@ export function createTracer(renderer: WebGLRenderer) {
       const mat = new Float32Array(ROWS * 4 * Math.max(1, rows.length)); rows.forEach((r, i) => { r.k[11] = r.scan ? names.indexOf(r.scan) : -1; mat.set(r.k, i * ROWS * 4); }); u.uMat.value = table(mat, ROWS, Math.max(1, rows.length)); geo.dispose(); n = tile = 0;
       return { triangles: count / 3, materials: rows.length, photographs: names.length };
     },
-    /** The lamps, the largest share of the tries going to the strongest. */
+    /** The lamps: first the big ones outside, the largest share of the tries going to the strongest, then the fittings. */
     light(all: Lamp_[]) {
-      const area = (l: Lamp_) => 4 * (l.u?.length() ?? 0) * (l.v?.length() ?? 0) / 1e6, power = (l: Lamp_) => { const y = l.rgb[0] * 0.3 + l.rgb[1] * 0.6 + l.rgb[2] * 0.1; return l.kind === 1 ? Math.sqrt(area(l)) * Math.sqrt(area(l)) * y * 3 : l.kind === 4 ? y * 4 : l.kind === 2 ? y * 4 * (1 - (l.cos ?? 0)) : y * 6; }, list = all.filter((l) => power(l) > 0).sort((a, b) => power(b) - power(a)).slice(0, MAX_LIGHTS), big = (l: Lamp_) => l.kind === 4 || (l.kind === 1 && !!l.seen), total = [true, false].map((g) => list.filter((l) => big(l) === g).reduce((s, l) => s + power(l) ** 0.7, 0)), half = total[0] && total[1] ? 0.5 : 1, d = new Float32Array(5 * 4 * Math.max(1, list.length)); let run = 0;
-      list.forEach((l, i) => { const w = (half * power(l) ** 0.7) / total[big(l) ? 0 : 1], z = new Vector3(), U = l.u ?? z, V = l.v ?? z; run += w; d.set([l.p.x, l.p.y, l.p.z, l.kind, U.x, U.y, U.z, w, V.x, V.y, V.z, i === list.length - 1 ? 1.1 : run, ...l.rgb, l.kind === 1 ? l.seen ?? 0 : l.cos ?? 0.01, l.n.x, l.n.y, l.n.z, 4 * U.length() * V.length()], i * 20); });
-      if (u.uLamp.value !== gray) u.uLamp.value.dispose(); u.uLamp.value = table(d, 5, Math.max(1, list.length)); u.uLamps.value = list.length; n = tile = 0;
+      const area = (l: Lamp_) => 4 * (l.u?.length() ?? 0) * (l.v?.length() ?? 0) / 1e6, power = (l: Lamp_) => { const y = l.rgb[0] * 0.3 + l.rgb[1] * 0.6 + l.rgb[2] * 0.1; return l.kind === 1 ? Math.sqrt(area(l)) * Math.sqrt(area(l)) * y * 3 : l.kind === 4 ? y * 4 : l.kind === 2 ? y * 4 * (1 - (l.cos ?? 0)) : y * 6; }, list = all.filter((l) => power(l) > 0).sort((a, b) => power(b) - power(a)).slice(0, MAX_LIGHTS), big = (l: Lamp_) => l.kind === 4 || (l.kind === 1 && !!l.seen), first = list.filter(big), total = first.reduce((s, l) => s + power(l) ** 0.7, 0), d = new Float32Array(5 * 4 * Math.max(1, list.length)); let run = 0;
+      [...first, ...list.filter((l) => !big(l))].forEach((l, i) => { const w = big(l) ? power(l) ** 0.7 / total : 1, z = new Vector3(), U = l.u ?? z, V = l.v ?? z; run += w; d.set([l.p.x, l.p.y, l.p.z, l.kind, U.x, U.y, U.z, w, V.x, V.y, V.z, i === first.length - 1 ? 1.1 : run, ...l.rgb, l.kind === 1 ? l.seen ?? 0 : l.cos ?? 0.01, l.n.x, l.n.y, l.n.z, 4 * U.length() * V.length()], i * 20); });
+      if (u.uLamp.value !== gray) u.uLamp.value.dispose(); u.uLamp.value = table(d, 5, Math.max(1, list.length)); u.uLamps.value = list.length; u.uBig.value = first.length; n = tile = 0;
     },
     /** What is all around: a photograph of a sky or a soft shade of light. `back`: what the eye sees where there is nothing: a colour, nothing at all, or the surroundings themselves. */
     around(sky: Texture | null, gain: [number, number, number], turn = 0, back: [number, number, number] | "sky" | null = null) { u.uSky.value = sky ?? gray; u.uSkyGain.value.set(...gain); u.uSkyTurn.value = turn; u.uBack.value = back === "sky" ? [0, 0, 0, 2] : back ? [...back, 1] : [0, 0, 0, 0]; n = tile = 0; },
@@ -244,7 +262,7 @@ export function createTracer(renderer: WebGLRenderer) {
     look(s: Shot, W: number, H: number) {
       const cam = s.camera; cam.updateMatrixWorld(); const proj = cam.projectionMatrix.clone(); if (s.rise) { const e = proj.elements; if ((cam as PerspectiveCamera).isPerspectiveCamera) e[9] -= 2 * s.rise; else e[13] += 2 * s.rise; } u.uFar.value.copy(cam.matrixWorld).multiply(proj.invert()); const e = cam.matrixWorld.elements;
       u.uEye.value.setFromMatrixPosition(cam.matrixWorld); u.uRight.value.set(e[0], e[1], e[2]); u.uUp.value.set(e[4], e[5], e[6]); u.uFwd.value.set(-e[8], -e[9], -e[10]); u.uLens.value = [s.lens, s.focus, 0, 0]; u.uSize.value.set(W, H); u.uPix.value = (cam as PerspectiveCamera).isPerspectiveCamera ? (2 * Math.tan(((cam as PerspectiveCamera).fov * Math.PI) / 360)) / H : 1e-5;
-      if (size.x !== W || size.y !== H || !sum) { sum?.dispose(); ping.forEach((t) => t.dispose()); size.set(W, H); sum = new WebGLRenderTarget(W, H, { count: 3, type: FloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter }); sum.textures[1].type = sum.textures[2].type = HalfFloatType; ping = [0, 1].map(() => new WebGLRenderTarget(W, H, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter })); } n = tile = 0;
+      if (size.x !== W || size.y !== H || !sum) { sum?.dispose(); ping.forEach((t) => t.dispose()); size.set(W, H); sum = new WebGLRenderTarget(W, H, { count: 4, type: FloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter }); sum.textures[1].type = sum.textures[2].type = HalfFloatType; ping = [0, 1, 2, 3].map(() => new WebGLRenderTarget(W, H, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter })); } n = tile = 0;
     },
     /** Has the graphics card prepare the shader without holding up the page. */
     ready() { quad.material = ray; const was = renderer.getRenderTarget(); if (sum) renderer.setRenderTarget(sum); const p = renderer.compileAsync(scene, eye); renderer.setRenderTarget(was); return p; },
@@ -258,13 +276,16 @@ export function createTracer(renderer: WebGLRenderer) {
         } S.scissorTest = false; });
       return whole;
     },
+    /** In a room light goes round many times. After three turns it is about the same everywhere, so the rest is taken as this much from all sides; nothing given: five turns are followed and the rest is dropped. */ air(c: [number, number, number] | null) { u.uAir.value = c ?? [0, 0, 0]; u.uDeep.value = c ? 3 : 5; n = tile = 0; },
     reset() { n = tile = 0; }, /** Brightens or darkens everything by this much, and starts again. */ gain(k: number) { u.uGain.value = k; n = tile = 0; }, get gained() { return u.uGain.value; },
     /** The picture so far, linear light, with the grain taken out. `force`: how much; 0 leaves it. */
     picture(force = 3): Texture {
-      const S = sum!, c = calm.uniforms, passes = force > 0 ? (n < 24 ? 5 : n < 120 ? 4 : 3) : 1; c.tC.value = S.textures[1]; c.tS.value = S.textures[2]; c.uN.value = Math.max(1, n); c.uG.value = Math.max(1, Math.min(48, n)); c.uForce.value = force; let src: Texture = S.textures[0];
-      quiet(() => { for (let i = 0; i < passes; i++) { c.tL.value = src; c.uFirst.value = i ? 0 : 1; c.uLast.value = i === passes - 1 ? 1 : 0; c.uHop.value = 2 ** i; const to = ping[i % 2]; draw(calm, to); src = to.texture; } }); return src;
+      const S = sum!, c = calm.uniforms, g = Math.max(1, Math.min(48, n)), J = join.uniforms; c.tC.value = J.tC.value = S.textures[1]; c.tS.value = J.tS.value = S.textures[2]; c.uN.value = Math.max(1, n); c.uG.value = J.uG.value = g;
+      quiet(() => { const [first, soft] = [0, 3].map((layer, k) => { let src: Texture = S.textures[layer]; const passes = force > 0 ? (n < 24 ? 5 : n < 120 ? 4 : 3) + k : 1; c.uSoft.value = k; c.uForce.value = force * (k ? 2.5 : 1);
+          for (let i = 0; i < passes; i++) { c.tL.value = src; c.uFirst.value = i ? 0 : 1; c.uHop.value = 2 ** i; const to = ping[!k && i === passes - 1 ? 2 : i % 2]; draw(calm, to); src = to.texture; } return src; });
+        J.tL.value = first; J.tM.value = soft; draw(join, ping[3]); }); return ping[3].texture;
     },
-    dispose() { dead = true; free(); sum?.dispose(); ping.forEach((t) => t.dispose()); arrays.forEach((t) => t.dispose()); struct.dispose(); ray.dispose(); calm.dispose(); fill.dispose(); gray.dispose(); quad.geometry.dispose(); },
+    dispose() { dead = true; free(); sum?.dispose(); ping.forEach((t) => t.dispose()); arrays.forEach((t) => t.dispose()); struct.dispose(); ray.dispose(); calm.dispose(); join.dispose(); fill.dispose(); gray.dispose(); quad.geometry.dispose(); },
   };
 }
 /** The key under which a person's own picture is kept. */

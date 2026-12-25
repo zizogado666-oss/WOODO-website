@@ -148,9 +148,9 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const depth = () => { const f = st?.focus; if (!f) return camera.position.distanceTo(orbit.target); const d = camera.getWorldDirection(new Vector3()); return Math.max(60, d.dot(v3(f).sub(camera.position))); };
   /** Sets the exposure: a studio has its own; in a room a small test shot decides, as a photographer would. */
   async function level(t: Tracer, rise: number, W: number, H: number, off: () => boolean) {
-    if (!st!.room) return t.gain(rig_.expose); if (trail.at) return t.gain(trail.at);
+    if (!st!.room) return t.gain(rig_.expose); if (trail.at) return t.gain(trail.at); t.air(null);
     persp.clearViewOffset(); t.gain(1); t.look(sight(rise), 96, Math.max(24, Math.round((96 * H) / W))); stand(); await t.ready(); while (t.count < 12 && !off()) { t.step(40); await new Promise((r) => setTimeout(r)); }
-    if (off()) return; const c = lens.meter(t.picture(0)); if (c) filmed(...balance(c), 1); t.gain((trail.at = c ? (1.2 * EVEN / seen_(c)) * mood : 1));
+    if (off()) return; const c = lens.meter(t.picture(0)); if (c) { filmed(...balance(c), 0.88); t.air([c[0] * 0.8, c[1] * 0.8, c[2] * 0.8]); } t.gain((trail.at = c ? ((0.88 * EVEN) / seen_(c)) * mood : 1)); // lamps make deep contrasts, which film for interiors softens
   }
   /** Every strip and spot must have had the same number of turns when the picture is done. */
   const lap = () => Math.max(1, Math.ceil(beams.length / leds.length)), goal = () => { const n = EXPOSURES[mode]; return !n ? 0 : lined(st!.show) ? 12 : Math.ceil((st!.bare && mode !== "balanced" ? EXPOSURES.cinematic : mode === "studio" ? Math.max(n, Math.min(120, lap() * 8)) : n) / lap()) * lap(); };
@@ -704,7 +704,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     if (r) things.push(...shell.solid()); else { ground_ = paper ?? sweep(bg, wide); ground_.position.set(centre.x, -1, centre.z); ground_.updateMatrixWorld(true); things.push({ mesh: ground_, sheet: true }); }
     const lamps: Lamp_[] = [], mul = (c: Color, k: number): [number, number, number] => [c.r * k, c.g * k, c.b * k];
     for (const b of beams) { const I = b.half ? (b.lm / (b.half.length() * 2)) * (r ? 300 : 700) : 0; // in a room strips are dimmed, as for a photograph
-      if (b.half) { const v = b.dir.clone().cross(b.half).normalize().multiplyScalar(5); lamps.push({ kind: 1, p: b.p, u: b.half, v, n: b.dir, rgb: mul(b.col, I / 10), seen: 0 }); } else lamps.push({ kind: 2, p: b.p, n: b.dir, rgb: mul(b.col, ((b.lm / Math.max(0.15, 1 - b.cos)) * 300) / 1e6), cos: b.cos }); }
+      if (b.half) { const v = b.dir.clone().cross(b.half).normalize().multiplyScalar(5); lamps.push({ kind: 1, p: b.p, u: b.half, v, n: b.dir, rgb: mul(b.col, I / 10), seen: 0 }); } else lamps.push({ kind: 2, p: b.p, n: b.dir, rgb: mul(b.col, ((b.lm / Math.max(0.15, 1 - b.cos)) * (r ? 170 : 300)) / 1e6), cos: b.cos }); }
     if (r) {
       const s = skyOf(r.light.preset); if (s.power > 0.3) lamps.push({ kind: 4, p: new Vector3(), n: sunDir.clone(), rgb: mul(sun.color, s.power * 5), cos: 0.009 });
       for (const g of glass) { const p = g.at.clone().addScaledVector(g.dir, 450 + r.wall + 4); lamps.push({ kind: 1, p, u: g.side.clone().multiplyScalar(g.w / 2), v: new Vector3(0, g.h / 2, 0), n: g.dir.clone(), rgb: [0.92, 0.94, 0.93], seen: 2 }); }

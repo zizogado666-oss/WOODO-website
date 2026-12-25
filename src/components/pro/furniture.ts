@@ -450,7 +450,7 @@ export const templates: Template[] = [
     ["bowl", "Bowl", "وعاء", "decor", "things", { kind: "bowl", w: 300 }, { body: { m: "ceramic", f: "raw", c: "#6e5b49" } }, "top"],
     ["tray", "Tray and candle", "صينية وشمعة", "decor", "things", { kind: "tray", w: 380 }, { body: { m: "walnut", f: "oil" }, accent: { m: "ceramic", f: "raw", c: "#efe6d6" }, soft: { m: "ceramic", f: "raw", c: "#a99a84" } }, "top"],
     ["settings", "Place settings", "أطقم طعام", "decor", "things", { kind: "table", w: 1700, d: 900, n: 6 }, { accent: { m: "ceramic", f: "raw", c: "#e8e0d2" }, soft: { m: "ceramic", f: "raw", c: "#b9ad99" }, glass: { m: "glass", f: "raw" } }, "top"],
-    ["clothes", "Hanging clothes", "ملابس معلقة", "decor", "things", { kind: "clothes", w: 600, n: 8 }, { body: { m: "cotton", f: "raw", c: "#3c4148" }, soft: { m: "linen", f: "raw" }, accent: { m: "cotton", f: "raw", c: "#8d7a64" }, back: { m: "cotton", f: "raw", c: "#e6e0d4" } }, "top"],
+    ["clothes", "Hanging clothes", "ملابس معلقة", "decor", "things", { kind: "clothes", w: 600, n: 8 }, { body: { m: "cotton", f: "raw", c: "#3c4148" }, soft: { m: "linen", f: "raw" }, accent: { m: "cotton", f: "raw", c: "#8d7a64" }, back: { m: "cotton", f: "raw", c: "#e6e0d4" } }, "top", 1750],
     ["tvset", "Television", "تلفزيون", "decor", "screen", {}, dark, "wall", 950],
     ["monitor", "Monitor", "شاشة كمبيوتر", "decor", "screen", { w: 610, kind: "monitor" }, dark, "top"],
     ["monitorarm", "Monitor on an arm", "شاشة على ذراع", "decor", "screen", { w: 610, kind: "arm" }, dark, "top"],
