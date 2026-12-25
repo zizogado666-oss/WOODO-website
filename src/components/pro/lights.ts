@@ -65,9 +65,9 @@ export const PLACES: [string, string, string, ((p: P) => boolean)?][] = [
 ];
 /** Puts the chosen strips on the boards the piece already has, so they follow every change of size. */
 export function fitLights(k: Kit, p: P) {
-  const list = k.parts.filter((q) => !q.decor && q.shape === "box"), named = (re: RegExp) => list.filter((q) => re.test(q.name.en)), front = (q: Part) => (q.grain === 2 && q.band?.includes("x+") ? 0 : 2) as 0 | 2;
-  /** A strip across a flat board, `off` from its front edge (or, when negative, from its back). */
-  const across = (q: Part, id: string, en: string, ar: string, up: boolean, off: number, lean: number) => { const f = front(q), run = f === 2 ? 0 : 2, at: V3 = [...q.pos], dir: V3 = [0, up ? 1 : -1, 0]; at[1] += ((up ? 1 : -1) * q.size[1]) / 2; at[f] += off > 0 ? q.size[f] / 2 - off : -q.size[f] / 2 - off; dir[f] = lean; strip(k, p, `${q.key}-${id}`, en, ar, at, run, q.size[run] - 24, dir); };
+  const list = k.parts.filter((q) => !q.decor && (q.shape === "box" || q.shape === "snip")), named = (re: RegExp) => list.filter((q) => re.test(q.name.en)), front = (q: Part) => (q.grain === 2 && q.band?.includes("x+") ? 0 : 2) as 0 | 2;
+  /** A strip across a flat board, `off` from its front edge (or, when negative, from its back). On a board with a cut corner it stays behind the cut. */
+  const across = (q: Part, id: string, en: string, ar: string, up: boolean, off: number, lean: number) => { const f = front(q), run = f === 2 ? 0 : 2, at: V3 = [...q.pos], dir: V3 = [0, up ? 1 : -1, 0]; at[1] += ((up ? 1 : -1) * q.size[1]) / 2; at[f] += off > 0 ? q.size[f] / 2 - off - (q.snip?.cut[1] ?? 0) : -q.size[f] / 2 - off; dir[f] = lean; strip(k, p, `${q.key}-${id}`, en, ar, at, run, q.size[run] - 24, dir); };
   const shelf = /^(Shelf|Fixed shelf|Wall shelf)/, tops = named(/^Top$/), rails = named(/^Top rail$/), floors = named(/^Bottom$/), doors = k.parts.some((q) => q.swing || (q.slide && /door/i.test(q.name.en)));
   if (p.lshelf) for (const q of named(shelf)) if (q.size[1] <= 80) across(q, "l", "Shelf", "رف", false, 24, -0.35);
   if (p.ltop) for (const q of tops.length ? tops : rails.slice(0, 1)) across(q, "li", "Top", "سطح", false, 24 + (q.role === "top" && doors ? p.t + 2 : 0), -0.35);

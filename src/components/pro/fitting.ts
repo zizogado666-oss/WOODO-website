@@ -124,11 +124,12 @@ export function takeOut(host: Piece, slot: Slot, items: Item[]): Item[] {
 }
 
 /* ---------- Corners ---------- */
-export type CornerKind = "shelf" | "carousel" | "open" | "blind-a" | "blind-b" | "robe";
+export type CornerKind = "shelf" | "carousel" | "open" | "angle" | "blind-a" | "blind-b" | "robe";
 export const cornerKinds: { id: CornerKind; label: L; about: L; zones: (Zone | "robe")[] }[] = [
   { id: "shelf", label: { en: "L-shaped unit with shelves", ar: "وحدة L بأرفف" }, about: { en: "The most room inside. Two doors fold open together.", ar: "أكبر مساحة داخلية. بابان يفتحان معًا." }, zones: ["base", "wall"] },
   { id: "carousel", label: { en: "L-shaped unit with turning trays", ar: "وحدة L بصوانٍ دوارة" }, about: { en: "Everything turns to the front.", ar: "كل شيء يدور إلى الأمام." }, zones: ["base"] },
   { id: "open", label: { en: "Open corner shelves", ar: "أرفف ركن مفتوحة" }, about: { en: "No doors. Lighter to look at.", ar: "بلا أبواب. أخف في الشكل." }, zones: ["base", "wall"] },
+  { id: "angle", label: { en: "Angled corner", ar: "ركن مائل" }, about: { en: "One door straight across the corner. Deeper shelves, easy to reach.", ar: "باب واحد مائل على الركن. أرفف أعمق ويسهل الوصول إليها." }, zones: ["wall"] },
   { id: "blind-a", label: { en: "Hidden corner, door on the right", ar: "ركن مخفي والباب يمينًا" }, about: { en: "One straight unit runs into the corner. The other wall starts after it.", ar: "وحدة مستقيمة تدخل في الركن، ويبدأ الحائط الآخر بعدها." }, zones: ["base"] },
   { id: "blind-b", label: { en: "Hidden corner, door on the left", ar: "ركن مخفي والباب يسارًا" }, about: { en: "The same, along the other wall.", ar: "نفس الفكرة على الحائط الآخر." }, zones: ["base"] },
   { id: "robe", label: { en: "Corner wardrobe with two rails", ar: "دولاب ركن بماسورتين" }, about: { en: "Hanging space on both sides of the corner.", ar: "مساحة تعليق على جانبي الركن." }, zones: ["robe"] },
@@ -157,7 +158,7 @@ export function makeCorner(kind: CornerKind, j: number, zone: Zone | "robe", ite
   const like = items.find((i): i is Piece => zoneOf(i) === (zone === "robe" ? null : zone) && i.kind === "piece" && ["unit", "elbow"].includes(genOf(i))), look = (it: Piece): Piece => { if (!like) return it; const p = paramsOf(like) as unknown as Raw, raw = { ...it.raw }; for (const k of ["bh", "t", "handle", "flute", "frame"]) if (p[k] !== undefined) raw[k] = p[k]; if (genOf(like) === "unit") { raw.h = p.h; raw[genOf(it) === "elbow" ? "leg" : "d"] = p.d; } else { raw.h = p.h; raw[genOf(it) === "elbow" ? "leg" : "d"] = p.leg; } return { ...it, raw, looks: like.looks }; };
   const blind = kind.startsWith("blind"), sizes = blind ? [1100, 1000] : zone === "wall" ? [600, 650] : zone === "robe" ? [1200, 1100, 1000] : [900, 850, 800]; let why: Verdict | null = null;
   for (const size of sizes) {
-    let it = blind ? look(fresh("kblind", { w: size, side: kind === "blind-a" ? "left" : "right" })) : look(fresh(zone === "wall" ? "kwallcorner" : zone === "robe" ? "robecorner" : "kcorner", { w: size, b: size, ...(zone === "robe" ? { h: Math.min(2400, r.h - 40) } : {}), ...(kind === "carousel" ? { inside: "carousel" } : {}), ...(kind === "open" ? { doors: false } : {}) }));
+    let it = blind ? look(fresh("kblind", { w: size, side: kind === "blind-a" ? "left" : "right" })) : look(fresh(zone === "wall" ? "kwallcorner" : zone === "robe" ? "robecorner" : "kcorner", { w: size, b: size, ...(zone === "robe" ? { h: Math.min(2400, r.h - 40) } : {}), ...(kind === "carousel" ? { inside: "carousel" } : {}), ...(kind === "open" ? { doors: false } : {}), ...(kind === "angle" ? { front: "angle" } : {}) }));
     if (like) it = { ...it, pos: [0, like.pos[1], 0] }; else if (zone === "wall") it = { ...it, pos: [0, 1480, 0] }; else it = { ...it, pos: [0, 0, 0] };
     const h = paramsOf(it).h, deep = blind ? paramsOf(it).d : paramsOf(it).leg, lo = it.pos[1], hi = lo + h, main = kind === "blind-b" ? B : A, other = kind === "blind-b" ? A : B, needO = blind ? deep + 50 : size;
     if (main.len < size + 5 || other.len < needO + 5) { const s = main.len < size + 5 ? main : other; why = no(`The ${wallName(s.len).en} is too short for a corner unit of ${cm(size)}.`, `${wallName(s.len).ar} أقصر من وحدة ركن ${cmA(size)}.`); continue; }

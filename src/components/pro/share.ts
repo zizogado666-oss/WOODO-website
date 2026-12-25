@@ -7,7 +7,8 @@ const pipe = async (b: Uint8Array, s: CompressionStream | DecompressionStream, m
   for (;;) { const { done, value } = await reader.read(); if (done) break; n += value.length; if (n > max) { await reader.cancel(); throw new Error("too large"); } parts.push(value); } // a tiny link must not unpack into gigabytes
   const out = new Uint8Array(n); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; } return out;
 };
-const tidy = (_: string, v: unknown) => (typeof v === "number" ? Math.round(v * 100) / 100 : v);
+/** Shorter numbers, and no workshop notes: those are for the maker, and a link goes to a customer. */
+const tidy = (k: string, v: unknown) => (k === "note" ? undefined : typeof v === "number" ? Math.round(v * 100) / 100 : v);
 export async function pack(p: Project): Promise<string> {
   const { v, name, unit, items, room } = p, mats = p.mats.map(({ img, mm, ...m }) => (void img, void mm, m)), z = await pipe(new TextEncoder().encode(JSON.stringify({ v, name, unit, items, room, ...(mats.length ? { mats } : {}) }, tidy)), new CompressionStream("deflate-raw"));
   let s = ""; for (const b of z) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

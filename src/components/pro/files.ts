@@ -1,7 +1,7 @@
 import type { L } from "@/lib/i18n";
 import { material } from "./materials.ts";
 import { make, type Item } from "./project.ts";
-import { edgeName, frameOf, madeOf, works, type Plank, type Shop, type Work } from "./making.ts";
+import { edgeName, frameOf, madeOf, outlineOf, works, type Plank, type Shop, type Work } from "./making.ts";
 import type { Cut, Sheet } from "./nest.ts";
 import type { Row, Stock } from "./workshop.ts";
 
@@ -42,7 +42,7 @@ class Dxf {
 export function boardsDxf(list: Board[]): string {
   const d = new Dxf(); let x = 0, y = 0, high = 0;
   for (const b of list) { const f = frameOf(b.part); if (x > 0 && x + f.l > 6000) { x = 0; y += high + 120; high = 0; } const round = b.part.shape === "cyl" && b.part.axis === f.thin, X = (v: number) => x + v, Y = (v: number) => y + v;
-    if (round) d.round("OUTLINE", 7, X(f.l / 2), Y(f.w / 2), f.l); else d.box("OUTLINE", 7, x, y, f.l, f.w); d.text("LABEL", x, y - 34, 22, `${b.no}  ${b.row.name.en}  ${b.row.l} x ${b.row.w} x ${b.row.t}  ${material(b.row.look.m).label.en}`);
+    const edge = outlineOf(b.part); if (edge) d.shape("OUTLINE", 7, edge.map(([a, c]) => [X(a), Y(c)])); else if (round) d.round("OUTLINE", 7, X(f.l / 2), Y(f.w / 2), f.l); else d.box("OUTLINE", 7, x, y, f.l, f.w); d.text("LABEL", x, y - 34, 22, `${b.no}  ${b.row.name.en}  ${b.row.l} x ${b.row.w} x ${b.row.t}  ${material(b.row.look.m).label.en}`);
     for (const e of b.row.edges) { const [a, c] = e[0] === "L" ? [[0, e === "L1" ? 6 : f.w - 6], [f.l, e === "L1" ? 6 : f.w - 6]] : [[e === "S1" ? 6 : f.l - 6, 0], [e === "S1" ? 6 : f.l - 6, f.w]]; d.line("BANDED_EDGE", 3, X(a[0]), Y(a[1]), X(c[0]), Y(c[1])); }
     for (const w of b.works) { const face = w.on === "front" || w.on === "back", side = w.on === "front" ? "face_a" : "face_b", name = `${side}_${w.op}_${w.op === "groove" ? Math.min(...w.run!) : w.d}${w.deep ? `x${w.deep}` : "_THROUGH"}`, colour = w.on === "front" ? 1 : w.on === "back" ? 5 : 6; if (!face) { const len = Math.max(w.deep, 5), end = w.on === "S1" ? [0, w.x, len, w.x] : w.on === "S2" ? [f.l, w.x, f.l - len, w.x] : w.on === "L1" ? [w.x, 0, w.x, len] : [w.x, f.w, w.x, f.w - len]; d.line(`EDGE_${w.on}_${w.op}_${w.d}x${w.deep}`, colour, X(end[0]), Y(end[1]), X(end[2]), Y(end[3])); } else if (w.run) { const [l, h] = w.run; if (l && h) d.box(name, colour, X(w.x - l / 2), Y(w.y - h / 2), l, h); else d.line(`${side}_RUNNER_LINE`, 8, X(w.x - l / 2), Y(w.y - h / 2), X(w.x + l / 2), Y(w.y + h / 2)); } else d.round(name, colour, X(w.x), Y(w.y), w.d); }
     x += f.l + 120; high = Math.max(high, f.w);

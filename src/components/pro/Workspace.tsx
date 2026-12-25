@@ -14,6 +14,7 @@ import { Details, Export, Keys, Projects, type Command } from "./Dialogs";
 import { MaterialBoard, Specs } from "./Sheets";
 import Versions from "./Versions";
 import Pictures from "./Pictures";
+import { Frame, type Guide } from "./Guides";
 import type { Demo } from "./demos";
 import type { Cut_ } from "./section";
 import { buyList } from "./buying";
@@ -53,6 +54,7 @@ import { shots } from "./views";
 import Welcome from "./Welcome";
 import Wizard from "./Wizard";
 import { openScraps } from "./leftovers";
+import { zip } from "./files";
 import Papers from "./Papers";
 import { today } from "./PriceList";
 import { review, type Finding, type Job } from "./release";
@@ -84,7 +86,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
   const [welcome, setWelcome] = useState(start.welcome), [wizard, setWizard] = useState<{ at: number; room: Room | null; fresh: boolean } | null>(null);
   const [meta, setMeta] = useState<Project>(start.p), [hist, setHist] = useState<History>(() => fresh(start.p));
   const [ids, setIds] = useState<string[]>([]), [part, setPart] = useState<string | null>(null);
-  const [tool, setTool] = useState<Tool>("select"), [view, setView] = useState({ ortho: false, fov: 30, apart: 0, alone: false, grid: true, dims: true, local: false, snap: true, step: 10, upright: false, show: "real" as Show, set: plainSet, cut: null as Cut_ | null });
+  const [tool, setTool] = useState<Tool>("select"), [view, setView] = useState({ ortho: false, fov: 30, apart: 0, alone: false, grid: true, dims: true, local: false, snap: true, step: 10, upright: false, show: "real" as Show, set: plainSet, cut: null as Cut_ | null, guide: "" as Guide, shape: "1600x1200" });
   const [cat, setCat_] = useState<Catalogue>(loadCatalogue), [brought, setBrought] = useState<L[]>([]);
   const [ui, setUi] = useState<Ui>(loadUi), [left, setLeft] = useState<Left>("lib"), [tab, setTab] = useState<Tab>("cut"), [sheetOpen, setSheetOpen] = useState<"" | Left | "props" | "dock">("");
   const [dialog, setDialog] = useState<Dialog>(""), [hot, setHot] = useState<number | null>(null);
@@ -259,6 +261,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
     ...(data?.cost.rows ?? []).map((r) => [r.code, t(r.name), r.piece, r.qty, r.l, r.w, r.t, t(material(r.look.m).label), `${t(finish(r.look.f).label)}${r.look.c ? ` ${r.look.c}` : ""}`, edgeText(r, t), +r.kg.toFixed(2), r.notes.map(t).join(" / "), r.cl, r.cw, r.edges.join(" "), r.turn ? t({ en: "yes", ar: "نعم" }) : t({ en: "no", ar: "لا" })])])], { type: "text/csv" }));
   const glb = async () => { try { download(file("glb"), await stage.current!.glb()); } catch (e) { console.error(e); setNote(t({ en: "The 3D file could not be made.", ar: "تعذر إنشاء ملف ثلاثي الأبعاد." })); } };
   /** A picture of any scene, taken without disturbing the one on screen. */
+  const obj = async () => { try { const f = await stage.current!.obj(); download(file("zip", "OBJ"), new Blob([zip([{ name: "model.obj", data: f.obj }, { name: "model.mtl", data: f.mtl }])], { type: "application/zip" })); } catch (e) { console.error(e); setNote(t({ en: "The 3D file could not be made.", ar: "تعذر إنشاء ملف ثلاثي الأبعاد." })); } };
   const picture = (next: Scene_, w = 720, h = 480, n = 10): string => {
     if (ui.quality === "performance" || pace?.mode === "performance") n = 3; // a slow machine gets a rougher picture sooner
     const s = stage.current; if (!s) return ""; const back = s.where(), best = next.room ? shots(next.items, next.room)[0] : null;
@@ -274,6 +277,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
     ...(ui.pro ? [{ label: { en: "Workshop drawings", ar: "رسومات الورشة" }, about: { en: "Scale drawings, cut list, sheet layouts, banding, drilling, work steps, assembly and quality check on A4. No prices.", ar: "رسومات بمقياس وقائمة قطع وتقسيم ألواح وشريط الحافة والثقوب وخطوات العمل والتجميع ومراجعة الجودة على A4. بدون أسعار." }, run: () => print("shop") },
     { label: { en: "Cut list", ar: "قائمة القطع" }, about: { en: "A CSV table that opens in Excel or Google Sheets.", ar: "جدول CSV يفتح في إكسل أو جداول جوجل." }, run: cutCsv }] : []),
     { label: { en: "3D model", ar: "مجسم ثلاثي الأبعاد" }, about: { en: "A GLB mesh in metres with plain colours, for viewers and rendering programs. Not a CAD solid.", ar: "ملف GLB بالمتر وبألوان بسيطة لبرامج العرض. ليس ملف CAD للتصنيع." }, run: glb },
+    ...(ui.pro ? [{ label: { en: "OBJ model", ar: "مجسم OBJ" }, about: { en: "The same mesh as OBJ with its colours, zipped, for older programs such as SketchUp and 3ds Max. In metres.", ar: "المجسم نفسه بصيغة OBJ مع ألوانه في ملف مضغوط، لبرامج مثل سكتش أب و3ds Max. بالمتر." }, run: obj }] : []),
     { label: { en: "Project file", ar: "ملف المشروع" }, about: { en: "Everything in this project except prices. Open it in this studio on another device.", ar: "كل محتويات المشروع عدا الأسعار. افتحه في هذا الاستوديو على جهاز آخر." }, run: () => download(file("woodo.json"), new Blob([JSON.stringify(project, null, 1)], { type: "application/json" })) },
   ];
 
@@ -446,6 +450,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
             <div className="relative min-h-0 flex-1">
               <View state={state} stage={stage} lang={lang} unit={unit} on={on} bar={bar} fresh={freshPiece} onDrop={addPiece} onPick={pick} onPickAll={(l, more) => { const all = wholeGroups(items, l.filter((id) => !items.find((i) => i.id === id)?.locked)); pickIds(more ? [...new Set([...ids, ...all])] : all); }} onCommit={(next) => change((all) => all.map((i) => next.find((n) => n.id === i.id) ?? i))} sizes={sizes} editable={editable} onSize={onSize} hot={hot}
                 label={t({ en: `3D view: ${items.map((i) => i.name).join(", ") || "empty"}`, ar: `عرض ثلاثي الأبعاد: ${items.map((i) => i.name).join("، ") || "فارغ"}` })}>
+                {view.guide && !showing && !walk && <Frame guide={view.guide} size={view.shape} />}
                 {!items.length && !showing && !welcome && <div className="pointer-events-none absolute inset-x-0 top-[12%] grid justify-items-center gap-3 p-6 text-center"><p className="max-w-[34ch] bg-(--panel) px-4 py-2.5 text-[17px]">{room ? t({ en: "Your room is ready. Add pieces one by one, or have it designed for you.", ar: "غرفتك جاهزة. أضف القطع واحدة تلو الأخرى أو دعنا نصممها لك." }) : t({ en: "Pick a piece from the library to start.", ar: "اختر قطعة من المكتبة لتبدأ." })}</p>{room && <button type="button" className="pro-b pro-go pointer-events-auto !min-h-11 !px-5" onClick={() => setDialog("auto")}><Icon name="ideas" />{t({ en: "Design my room for me", ar: "صمم غرفتي لي" })}</button>}</div>}
                 {!showing && <div className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center gap-2 px-3 *:pointer-events-auto">
                   {foreign && <p role="alert" className="flex items-center gap-3 bg-(--panel) px-3 py-1">{t({ en: "This project was changed in another tab.", ar: "تغيّر هذا المشروع في نافذة أخرى." })}<button type="button" className="pro-b pro-line" onClick={() => { kept.current = { meta, items, room }; location.reload(); }}>{t({ en: "Load that version", ar: "حمّل تلك النسخة" })}</button><button type="button" className="pro-b" onClick={() => setForeign(false)}>{t({ en: "Keep mine", ar: "احتفظ بنسختي" })}</button></p>}
@@ -455,7 +460,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
                     <button type="button" className="pro-b pro-go !px-4" onClick={() => { setTrial(null); setPeek(false); }}>{t({ en: "Keep it", ar: "احتفظ به" })}</button><button type="button" className="pro-b pro-line" onClick={goBack}>{t({ en: "Go back", ar: "ارجع" })}</button><button type="button" className="pro-b" aria-pressed={peek} onClick={() => setPeek(!peek)}>{t({ en: "Compare with before", ar: "قارن بما قبله" })}</button></div>}
                   <div className="flex max-w-full items-center bg-(--panel) px-1 shadow-[0_6px_20px_rgb(0_0_0/.12)]" role="toolbar" aria-label={t({ en: "Tools", ar: "الأدوات" })}>
                     {wide && <>{tools}<span className="mx-1 h-6 w-px bg-(--line)" /></>}
-                    <CameraMenu stage={stage} items={items} room={room} view={view} onFlip={(k) => flip(k)()} onLens={(fov) => setView((v) => ({ ...v, fov }))} onCut={(cut) => setView((v) => ({ ...v, cut }))} seen={meta.seen} onSeen={(seen) => setMeta((m) => ({ ...m, seen }))} quality={ui.quality} onQuality={(quality) => setUi((u) => ({ ...u, quality }))} pace={pace} />
+                    <CameraMenu stage={stage} items={items} room={room} view={view} onFlip={(k) => flip(k)()} onLens={(fov) => setView((v) => ({ ...v, fov }))} onCut={(cut) => setView((v) => ({ ...v, cut }))} onGuide={(x) => setView((v) => ({ ...v, ...x }))} seen={meta.seen} onSeen={(seen) => setMeta((m) => ({ ...m, seen }))} quality={ui.quality} onQuality={(quality) => setUi((u) => ({ ...u, quality }))} pace={pace} />
                     <DrawMenu show={view.show} onShow={(show) => setView((v) => ({ ...v, show }))} />
                     <button type="button" className="pro-b" title="F" aria-label={t({ en: "Fit to the view", ar: "ملء المنظر" })} onClick={() => stage.current?.focus(ids)}><Icon name="fit" /></button>
                     <IconButton icon="person" label={t({ en: "Show or hide a person for scale", ar: "أظهر أو أخفِ شخصًا للمقياس" })} on={items.some((i) => i.kind === "piece" && !i.hidden && template(i.tpl)!.group === "people")} onClick={person} />
@@ -500,7 +505,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
         {dialog === "help" && <Help commands={commands} onClose={() => setDialog("")} />}
         {dialog === "swapmat" && <SwapMaterial items={items} room={room} ids={ids} onTry={propose} onClose={() => setDialog("")} />}
         {dialog === "keys" && <Keys commands={commands} onClose={() => setDialog("")} />}
-        {dialog === "picture" && <Pictures project={project} stage={stage} onClose={() => setDialog("")} onSave={(f, ext, what) => { download(file(ext, what), f); setNote(typeof f === "string" ? t({ en: "Picture saved", ar: "حُفظت الصورة" }) : t({ en: "Film saved", ar: "حُفظ الفيديو" })); }} />}
+        {dialog === "picture" && <Pictures project={project} stage={stage} guide={view.guide} size={view.shape} onGuide={(x) => setView((v) => ({ ...v, ...x }))} onClose={() => setDialog("")} onSave={(f, ext, what) => { download(file(ext, what), f); setNote(typeof f === "string" ? t({ en: "Picture saved", ar: "حُفظت الصورة" }) : t({ en: "Film saved", ar: "حُفظ الفيديو" })); }} />}
         {dialog === "export" && <Export options={options} onClose={() => setDialog("")} />}
         {dialog === "projects" && <Projects current={project} onExample={example} onDetails={() => setDialog("details")} onCompare={() => setDialog("versions")} onClose={() => setDialog("")} onNew={newProject} onOpen={(p) => (p.id === meta.id ? setDialog("") : open(p))} onCopy={(p) => open(asCopy(p.id === meta.id ? project : p, t({ en: `${p.name} copy`, ar: `نسخة من ${p.name}` })), "", true)} onDelete={(p) => removeProject(p.id)} onFile={openFile} onLink={openLink}
           onRestore={restore} />}

@@ -3,17 +3,17 @@ import { useMemo, useState } from "react";
 import { Choice, Num, useT } from "./bits";
 import { Bars, type Floor } from "./Dock";
 import { boards, boardsDxf, places, workLines, xlsx, type Board } from "./files";
-import { assembly, edgeName, frameOf, madeOf, stations, type Edge, type Station } from "./making";
+import { assembly, edgeName, frameOf, madeOf, outlineOf, stations, type Edge, type Station } from "./making";
 import { shopBook } from "./pack";
 import { isProp, make } from "./project";
 import { download } from "./store";
 
 /** One face of a board with everything drilled or cut into it. Holes in an edge are drawn as short lines, as long as they are deep. */
 export function BoardDrawing({ b, face, hot }: { b: Board; face: "front" | "back"; hot?: Set<string> }) {
-  const t = useT(), f = frameOf(b.part), pad = Math.max(f.l, f.w) * 0.02 + 14, line = Math.max(f.l, f.w) / 420, round = b.part.shape === "cyl" && b.part.axis === f.thin, mine = b.works.filter((w) => w.on === face || (w.on !== "front" && w.on !== "back")), at = (e: Edge) => (e === "L1" ? [0, 0, f.l, 0] : e === "L2" ? [0, f.w, f.l, f.w] : e === "S1" ? [0, 0, 0, f.w] : [f.l, 0, f.l, f.w]);
+  const t = useT(), f = frameOf(b.part), pad = Math.max(f.l, f.w) * 0.02 + 14, line = Math.max(f.l, f.w) / 420, round = b.part.shape === "cyl" && b.part.axis === f.thin, edge = outlineOf(b.part), mine = b.works.filter((w) => w.on === face || (w.on !== "front" && w.on !== "back")), at = (e: Edge) => (e === "L1" ? [0, 0, f.l, 0] : e === "L2" ? [0, f.w, f.l, f.w] : e === "S1" ? [0, 0, 0, f.w] : [f.l, 0, f.l, f.w]);
   return (
     <svg viewBox={`${-pad} ${-pad} ${f.l + 2 * pad} ${f.w + 2 * pad}`} className="block max-h-[320px] w-full" role="img" aria-label={t({ en: `${b.no}, ${edgeName[face].en}, ${b.row.l} × ${b.row.w} mm, ${mine.length} holes and grooves`, ar: `${b.no}، ${edgeName[face].ar}، ${b.row.l} × ${b.row.w} مم، ${mine.length} ثقوب ومجاري` })} fill="none" stroke="currentColor" strokeWidth={line}>
-      {round ? <ellipse cx={f.l / 2} cy={f.w / 2} rx={f.l / 2} ry={f.w / 2} /> : <rect width={f.l} height={f.w} fill="currentColor" fillOpacity=".05" />}
+      {edge ? <polygon points={edge.map((q) => q.join()).join(" ")} fill="currentColor" fillOpacity=".05" /> : round ? <ellipse cx={f.l / 2} cy={f.w / 2} rx={f.l / 2} ry={f.w / 2} /> : <rect width={f.l} height={f.w} fill="currentColor" fillOpacity=".05" />}
       {b.row.edges.map((e) => { const [x1, y1, x2, y2] = at(e); return <line key={e} x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={line * 4} />; })}
       {mine.map((w, i) => { const on = !hot || hot.has(`${w.on}|${w.op}|${w.d}|${w.deep}`), look = { opacity: on ? 1 : 0.25, stroke: hot && on ? "var(--mark)" : undefined };
         if (w.on !== face) { const n = Math.max(w.deep, 8), [x1, y1, x2, y2] = w.on === "S1" ? [0, w.x, n, w.x] : w.on === "S2" ? [f.l, w.x, f.l - n, w.x] : w.on === "L1" ? [w.x, 0, w.x, n] : [w.x, f.w, w.x, f.w - n]; return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={line * 2} {...look} />; }

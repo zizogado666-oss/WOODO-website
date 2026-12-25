@@ -9,7 +9,7 @@ export type Side = "x-" | "x+" | "y-" | "y+" | "z-" | "z+";
 export type Role = "body" | "top" | "front" | "back" | "leg" | "inner" | "metal" | "glass" | "soft" | "accent";
 export type Part = {
   key: string; name: L; role: Role;
-  shape: "box" | "cyl" | "flute" | "taper" | "bend" | "soft" | "ball" | "drape" | "leaf" | "figure" | "shaker" | "slab" | "frame" | "raised" | "vee" | "reed" | "louvre"; axis?: 0 | 1 | 2; // axis: the direction a cylinder runs in
+  shape: "box" | "cyl" | "flute" | "taper" | "bend" | "soft" | "ball" | "drape" | "leaf" | "figure" | "shaker" | "slab" | "frame" | "raised" | "vee" | "reed" | "louvre" | "snip"; axis?: 0 | 1 | 2; // axis: the direction a cylinder runs in
   k?: number; // taper: size at the foot against the top. bend: how far the middle sits back, mm. soft: corner radius, mm. leaf: number of leaves. shaker, frame, raised, louvre: width of the rails, mm. vee, reed: distance between the lines, mm
   tilt?: V3; // degrees, about the part's own centre
   swing?: { x: number; z: number; a: number; /** A flap: it turns about a level line, and x is the height of that line. */ up?: boolean }; slide?: V3; // how a door turns (about an upright line) or a drawer travels
@@ -21,6 +21,7 @@ export type Part = {
   pose?: string;
   mesh?: number; // a 3D file the person brought in is drawn in place of this box
   holes?: [number, number, number, number][]; // slab: openings cut through it, each x, z, width and depth from its middle
+  /** snip: a level board without its front corner on the left (-1) or the right (1). `cut` is how much goes along x and along z, in a straight line or a curve. */ snip?: { side: 1 | -1; cut: [number, number]; round?: boolean };
   through?: boolean; // hangs through an opening in what lies on top, so meeting it is no clash
   fixed?: Look; // a bought part keeps its own material
   into?: number; // how far it goes into a groove on every side, beyond the size drawn
@@ -56,7 +57,15 @@ const base: Record<Role, Look> = {
 export const lookOf = (looks: Looks, r: Role): Look => looks[r] ?? (fallback[r] && looks[fallback[r]!]) ?? base[r];
 
 /** How much of its box a part really fills: an open frame is mostly air. */
-export const bulk = (p: Pick<Part, "shape" | "size" | "k">) => { const [w, h] = p.size, f = Math.min(p.k ?? 0, w / 3, h / 3); return p.shape === "cyl" ? Math.PI / 4 : p.shape === "frame" ? 1 - ((w - 2 * f) * (h - 2 * f)) / (w * h) : p.shape === "louvre" ? 0.8 : 1; };
+export const bulk = (p: Pick<Part, "shape" | "size" | "k" | "snip">) => { const [w, h] = p.size, s = p.snip; if (s) return 1 - (s.cut[0] * s.cut[1] * (s.round ? 1 - Math.PI / 4 : 0.5)) / (w * p.size[2]); const f = Math.min(p.k ?? 0, w / 3, h / 3); return p.shape === "cyl" ? Math.PI / 4 : p.shape === "frame" ? 1 - ((w - 2 * f) * (h - 2 * f)) / (w * h) : p.shape === "louvre" ? 0.8 : 1; };
+/** The edge of a snipped board, in mm from its back left corner: x to the right, z to the front. */
+export function snipped({ size: [w, , d], snip }: Pick<Part, "size" | "snip">): [number, number][] {
+  if (!snip) return []; const { side, cut: [a, b], round } = snip, n = round ? 24 : 1;
+  const pts: [number, number][] = [[0, 0], [w, 0], ...Array.from({ length: n + 1 }, (_, i): [number, number] => (round ? [w - a + a * Math.cos((i / n) * (Math.PI / 2)), d - b + b * Math.sin((i / n) * (Math.PI / 2))] : i ? [w - a, d] : [w, d - b])), [0, d]];
+  return side > 0 ? pts : pts.map(([x, z]): [number, number] => [w - x, z]).reverse();
+}
+/** How long the new edge is. */
+export const snipEdge = ({ cut: [a, b], round }: NonNullable<Part["snip"]>) => (round ? (Math.PI / 2) * Math.sqrt((a * a + b * b) / 2) : Math.hypot(a, b));
 export const mm = (v: number) => `${Math.round(v)} mm`;
 export const mmAr = (v: number) => `${Math.round(v)} مم`;
 

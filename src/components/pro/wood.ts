@@ -94,6 +94,9 @@ vec4 cloth(vec3 p){
     float chip = (1. - smoothstep(.92, 1.08, best)) * (1. - smoothstep(6., 26., px)); vec3 stone_ = tone > .85 ? uDark : tone > .7 ? mix(uDark, vec3(.32, .33, .33), .7) : uLight * .72; return vec4(mix(uLight * (.96 + .08 * ns(p * .4)), stone_, chip), 0.);
   #elif TEX == 14 // cork
     float a = ns(p * .22), b = ns(p * .5 + 5.), near = 1. - smoothstep(2., 10., px); return vec4(mix(uDark, uLight, clamp(mix(.72, .35 + a * .55 + b * .35 - step(.78, a) * .5, near), 0., 1.)), a * near);
+  #elif TEX == 15 // OSB: long flakes lying every way
+    float best = 9., next = 9., tone = 0.; vec3 q = p / 30., g = floor(q); for (int i = 0; i < 27; i++) { vec3 o = vec3(float(i % 3), float((i / 3) % 3), float(i / 9)) - 1., s = g + o, c = o + vec3(hsh(s), hsh(s + 7.), hsh(s + 13.)) - fract(q), dir = normalize(vec3(hsh(s + 21.), hsh(s + 31.), hsh(s + 41.)) - .5 + 1e-3); float d = length(c - dir * dot(c, dir) * .72); if (d < best) { next = best; best = d; tone = hsh(s + 3.3); } else next = min(next, d); }
+    float edge = smoothstep(0., .1, next - best), near = 1. - smoothstep(4., 26., px); return vec4(mix(mix(uLight, uDark, .4), mix(uDark, uLight, .15 + tone * .85) * mix(.72, 1., edge), near), (tone + edge * .5) * near);
   #elif TEX == 10 // leaves
     return vec4(mix(uDark, uLight, clamp(fbm(p * .02) * 1.5 - .3, 0., 1.)), 0.);
   #else
@@ -108,7 +111,7 @@ vec3 relief(vec3 n, float h, float face){ // tilts the surface by the slope of i
 
 const linear = (hex: string) => new Color(hex);
 const CORE = { ply: 1, block: 2, mdf: 3, chip: 4 };
-const TEX = { weave: 1, loop: 2, pile: 3, hide: 4, vein: 5, pits: 6, speck: 7, wall: 8, tile: 9, leaf: 10, screen: 11, photo: 12, chips: 13, cork: 14 };
+const TEX = { weave: 1, loop: 2, pile: 3, hide: 4, vein: 5, pits: 6, speck: 7, wall: 8, tile: 9, leaf: 10, screen: 11, photo: 12, chips: 13, cork: 14, flakes: 15 };
 /** Textures laid flat on each face; the others run through the whole body like the grain does. */
 const FLAT = ["weave", "tile"];
 const cache = new Map<string, MeshPhysicalMaterial>(), glowing = new Set<MeshPhysicalMaterial>(), mirrors = new Set<MeshPhysicalMaterial>();
@@ -191,8 +194,8 @@ export function stamp(g: BufferGeometry, [across, long, deep]: number[], o: numb
   return g;
 }
 /** Builds a part's shape and stores where every point lies inside the tree it was cut from. */
-export function geometry(p: Pick<Part, "shape" | "axis" | "size" | "grain" | "band" | "k" | "pose" | "holes"> & { look: Look }, seed: number): BufferGeometry {
-  const g = form(p, seed), [a, b] = [0, 1, 2].filter((k) => k !== p.grain).sort((x, y) => p.size[y] - p.size[x]), long = p.grain, hard = p.shape === "box" || p.shape === "cyl" || p.shape === "flute" || p.shape === "slab";
+export function geometry(p: Pick<Part, "shape" | "axis" | "size" | "grain" | "band" | "k" | "pose" | "holes" | "snip"> & { look: Look }, seed: number): BufferGeometry {
+  const g = form(p, seed), [a, b] = [0, 1, 2].filter((k) => k !== p.grain).sort((x, y) => p.size[y] - p.size[x]), long = p.grain, hard = p.shape === "box" || p.shape === "cyl" || p.shape === "flute" || p.shape === "slab" || p.shape === "snip";
   const cut = stamp(g, [a, long, b], [rnd(seed) * 4000, rnd(seed + 5) * 4000, rnd(seed + 9) * 60], p.look, hard ? (face, plus, deep) => {
     const side = "xyz"[face] + (plus ? "+" : "-"), raw = face !== b && !(p.band ?? []).some((x) => x === side);
     return [raw ? (face === long ? 2 : 1) : 0, deep + p.size[b] / 2];

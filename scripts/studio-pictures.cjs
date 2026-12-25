@@ -7,7 +7,7 @@ const at = "/src/components/pro/", all = await Promise.all(["stage", "room", "au
 const d = () => document.createElement("div"), no = () => {};
 window.base = { items: [], room: null, ids: [], part: null, tool: "select", snap: true, step: 10, ortho: false, local: false, fov: 30, apart: 0, alone: false, grid: false, dims: false, ink: { line: "#2f74c0", grid: "#bbb", major: "#999", shadow: 0.34 }, ajar: [], quality: "studio", walk: false, eye: 1700, bare: true, lens: 0, show: "real", upright: false, cut: null, set: { back: "", light: "soft" } };
 window.s = createStage(document.getElementById("host"), { pick: no, commit: no, say: String, open: no, opening: no, twice: no, pace: no, tell: no, fitted: no, cube: d(), dims: [d(), d(), d()], tape: d(), dot: d(), bar: d(), spin: d() });
-window.piece = (id, style) => { let it = newPiece([], id, id); if (template(id).gen === "elbow") it = { ...it, rot: [0, -75, 0] }; s.set({ ...base, bare: id !== "person", items: [style ? dress(it, styleOf(style)) : it] }); s.view("iso"); return 0.8; };
+window.piece = (id, style) => { let it = newPiece([], id, id); const turn = template(id).gen === "elbow" ? -75 : id === "monitorarm" ? 125 : 0; if (turn) it = { ...it, rot: [0, turn, 0] }; s.set({ ...base, bare: id !== "person", items: [style ? dress(it, styleOf(style)) : it] }); s.view("iso"); return 0.8; };
 window.room = (type, style, preset, seed = 0) => { const r = newRoom(type), x = design(r, style, [], (l) => l.en, seed); x.room = { ...x.room, light: { ...x.room.light, preset, lamps: ["evening", "hotel"].includes(preset) } }; s.set({ ...base, ...x }); const v = shots(x.items, x.room)[0]; s.look(v.at, v.to, v.fov, 0); };
 window.ready = 1;
 </script>`;
@@ -22,7 +22,7 @@ const LOOKS = { living: "warm", bedroom: "japandi", master: "luxury", dining: "e
   await new Promise((ok) => server.listen(0, ok)); fs.mkdirSync(out, { recursive: true });
   const { templates } = await import("../src/components/pro/furniture.ts"), { styles } = await import("../src/components/pro/styles.ts");
   const jobs = [
-    ...templates.map((x) => ({ name: `t-${x.id}`, go: ["piece", x.id], W: 360, H: 270, n: 48 })),
+    ...templates.filter((x) => x.gen !== "model").map((x) => ({ name: `t-${x.id}`, go: ["piece", x.id], W: 360, H: 270, n: 48 })),
     ...Object.entries(LOOKS).map(([id, style]) => ({ name: `room-${id}`, go: ["room", id, style, "afternoon"], W: 640, H: 427, n: 24 })),
     ...styles.map((s, i) => ({ name: `style-${s.id}`, go: ["room", "living", s.id, ["hotel", "deco"].includes(s.id) ? "evening" : "afternoon", i % 3], W: 640, H: 427, n: 24 })),
     ...["day", "evening"].map((k) => ({ name: `welcome-${k}`, go: ["room", "living", "warm", k === "day" ? "afternoon" : "evening"], W: 1600, H: 1000, n: 32 })),

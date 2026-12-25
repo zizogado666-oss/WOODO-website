@@ -4,20 +4,20 @@ import type { L } from "@/lib/i18n";
 import Modal from "../Modal";
 import { Choice, useT } from "./bits";
 import { Head } from "./Dialogs";
+import { GuideLines, GuidePick, SIZES, type Guide } from "./Guides";
 import { film, filmType, tour, turntable, type Frame } from "./film";
 import type { Project } from "./project";
 import type { Stage, ViewName } from "./stage";
 import { shots } from "./views";
 
-const SIZES: [string, L][] = [["1600x1200", { en: "Standard, 1600 × 1200", ar: "عادي، 1600 × 1200" }], ["1080x1350", { en: "Instagram, 1080 × 1350", ar: "إنستجرام، 1080 × 1350" }], ["1080x1080", { en: "Square, 1080 × 1080", ar: "مربع، 1080 × 1080" }], ["1920x1080", { en: "Wide, 1920 × 1080", ar: "عريض، 1920 × 1080" }], ["3840x2160", { en: "4K, 3840 × 2160", ar: "4K، 3840 × 2160" }]];
 const GROUNDS: [string, L][] = [["#e3ded3", { en: "Lime plaster", ar: "جير فاتح" }], ["#ffffff", { en: "White", ar: "أبيض" }], ["#b9b2a4", { en: "Stone", ar: "حجري" }], ["#2a211a", { en: "Dark walnut", ar: "جوز داكن" }]];
 const CARE: [string, L][] = [["24", { en: "Quick look", ar: "سريعة" }], ["80", { en: "Good", ar: "جيدة" }], ["260", { en: "Finest, takes longer", ar: "أدق جودة، تأخذ وقتًا" }]];
 const TYPES: [string, string][] = [["image/png", "PNG"], ["image/jpeg", "JPG"], ["image/webp", "WebP"]];
 const ANGLES: [ViewName, L][] = [["iso", { en: "Corner", ar: "زاوية" }], ["front", { en: "Front", ar: "أمام" }], ["left", { en: "Side", ar: "جانب" }], ["back", { en: "Back", ar: "خلف" }]];
-type Props = { project: Project; stage: RefObject<Stage | null>; onClose: () => void; /** Hands over a finished file: its address, its ending, and what it shows. */ onSave: (url: string | Blob, ext: string, what?: string) => void };
+type Props = { project: Project; stage: RefObject<Stage | null>; guide: Guide; size: string; onGuide: (x: { guide?: Guide; shape?: string }) => void; onClose: () => void; /** Hands over a finished file: its address, its ending, and what it shows. */ onSave: (url: string | Blob, ext: string, what?: string) => void };
 /** Still pictures and short films of the design, drawn in the browser. */
-export default function Pictures({ project, stage, onClose, onSave }: Props) {
-  const t = useT(), { room, items } = project, [kind, setKind] = useState<"one" | "all" | "film">("one"), [size, setSize] = useState("1600x1200"), [bg, setBg] = useState("#e3ded3"), [care, setCare] = useState("80"), [type, setType] = useState("image/png"), [secs, setSecs] = useState("8"), [look, setLook] = useState(""), [done, setDone] = useState<number | null>(null), [note, setNote] = useState("");
+export default function Pictures({ project, stage, guide, size, onGuide, onClose, onSave }: Props) {
+  const t = useT(), { room, items } = project, [kind, setKind] = useState<"one" | "all" | "film">("one"), [bg, setBg] = useState("#e3ded3"), [care, setCare] = useState("80"), [type, setType] = useState("image/png"), [secs, setSecs] = useState("8"), [look, setLook] = useState(""), [done, setDone] = useState<number | null>(null), [note, setNote] = useState("");
   const [w, h] = size.split("x").map(Number), title = t({ en: "Pictures and film", ar: "صور وفيديو" }), stop = useRef<AbortController | null>(null), views = room ? shots(items, room).slice(0, 6) : [], canFilm = filmType() !== null;
   useEffect(() => setLook(stage.current?.shot(720, Math.round((720 * h) / w), bg, "image/jpeg", 0.9, 20, 2500) ?? ""), [stage, w, h, bg]);
   useEffect(() => () => stop.current?.abort(), []);
@@ -40,11 +40,12 @@ export default function Pictures({ project, stage, onClose, onSave }: Props) {
       <Head title={title} onClose={onClose} />
       <div className="grid gap-5 p-5 min-[700px]:grid-cols-[1fr_290px]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {look && <img src={look} alt={t({ en: "Preview of the picture", ar: "معاينة الصورة" })} className="max-h-[56vh] w-full object-contain" />}
-        <div className="grid content-start gap-3">
+        {look && <div className="relative mx-auto w-fit self-start"><img src={look} alt={t({ en: "Preview of the picture", ar: "معاينة الصورة" })} className="block max-h-[56vh] max-w-full" />{guide && <GuideLines guide={guide} />}</div>}
+        <div className="grid content-start gap-3 [--choice:180px]">
           <div role="group" aria-label={t({ en: "What to make", ar: "ماذا تريد" })} className="grid gap-1.5">{([["one", { en: "This view", ar: "هذا المنظر" }], ["all", room ? { en: `Every view of the room (${views.length})`, ar: `كل مناظر الغرفة (${views.length})` } : { en: "Four catalogue angles", ar: "أربع زوايا كتالوج" }], ["film", room ? { en: "A film through the room", ar: "فيديو داخل الغرفة" } : { en: "A film once round it", ar: "فيديو يدور حولها" }]] as ["one" | "all" | "film", L][]).map(([k, l]) => <button key={k} type="button" data-make={k} aria-pressed={kind === k} disabled={busy || (k === "film" && !canFilm)} onClick={() => setKind(k)} className="pro-b pro-line !justify-start">{t(l)}</button>)}</div>
           {!canFilm && <p className="text-[13px] text-(--dim)">{t({ en: "This browser cannot record film. Chrome, Edge and Safari can.", ar: "هذا المتصفح لا يسجل الفيديو. كروم وإيدج وسفاري يمكنها ذلك." })}</p>}
-          <Choice label={t({ en: "Size", ar: "المقاس" })} value={size} of={SIZES.filter(([v]) => kind !== "film" || v !== "3840x2160").map(([v, l]) => [v, t(l)])} onChange={setSize} disabled={busy} />
+          <Choice label={t({ en: "Size", ar: "المقاس" })} value={size} of={SIZES.filter(([v]) => kind !== "film" || v !== "3840x2160").map(([v, l]) => [v, t(l)])} onChange={(shape) => onGuide({ shape })} disabled={busy} />
+          <GuidePick value={guide} onChange={(g) => onGuide({ guide: g })} disabled={busy} />
           {kind === "film" ? <Choice label={t({ en: "Length", ar: "المدة" })} value={secs} of={["6", "8", "12", "18"].map((s) => [s, t({ en: `${s} seconds`, ar: `${s} ${+s > 10 ? "ثانية" : "ثوانٍ"}` })])} onChange={setSecs} disabled={busy} /> : <><Choice label={t({ en: "Quality", ar: "الجودة" })} value={care} of={CARE.map(([v, l]) => [v, t(l)])} onChange={setCare} disabled={busy} /><Choice label={t({ en: "File", ar: "الملف" })} value={type} of={TYPES} onChange={setType} disabled={busy} /></>}
           {!room && <Choice label={t({ en: "Background", ar: "الخلفية" })} value={bg} of={GROUNDS.map(([v, l]) => [v, t(l)])} onChange={setBg} disabled={busy} />}
           {busy ? <div className="grid gap-2"><progress value={done} max={1} aria-label={t({ en: "Drawing", ar: "جارٍ الرسم" })} className="h-2 w-full accent-(--go)" /><button type="button" className="pro-b pro-line" onClick={() => stop.current?.abort()}>{t({ en: "Stop", ar: "أوقف" })}</button></div>

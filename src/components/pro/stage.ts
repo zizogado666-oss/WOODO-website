@@ -2,7 +2,7 @@ import type { L } from "@/lib/i18n";
 import { fitInto, hostAt, looseApp, type Verdict } from "./fitting";
 import {
   Box3, BufferGeometry, Color, CubeCamera, DataUtils, DirectionalLight, Euler, Float32BufferAttribute, Group, HemisphereLight, HalfFloatType, LineBasicMaterial, LineSegments, MathUtils, Matrix4, Mesh,
-  MeshStandardMaterial, MOUSE, NeutralToneMapping, Object3D, OrthographicCamera, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Quaternion, Raycaster, Scene, ShadowMaterial,
+  MeshStandardMaterial, MOUSE, NeutralToneMapping, Object3D, OrthographicCamera, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Quaternion, Raycaster, Scene, ShadowMaterial, SRGBColorSpace,
   Plane, PointLight, Spherical, SpotLight, Vector2, Vector3, Vector4, WebGLCubeRenderTarget, WebGLRenderer, type WebGLRenderTarget,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -673,6 +673,22 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     const url = end(bg, type, 0.95); wake(3); return stop.aborted ? null : url;
   }
 
+  /** What is on show in metres, with plain colours in place of the drawn grain, for other 3D programs. */
+  async function plainModel<T>(use: (out: Group, mats: MeshStandardMaterial[]) => T | Promise<T>): Promise<T> {
+    const out = new Group(), mats = new Map<string, MeshStandardMaterial>(); out.scale.setScalar(0.001);
+    for (const n of visible()) {
+      const g = new Group(); g.name = n.item.name; g.position.copy(n.group.position); g.rotation.copy(n.group.rotation); out.add(g);
+      for (const c of n.group.children as Mesh[]) {
+        const { look: l, name, gone } = c.userData; if (gone) continue;
+        const m = material(l.m), key = `${l.m}${l.c ?? ""}`, src = c.geometry, geo = new BufferGeometry();
+        for (const a of ["position", "normal"]) geo.setAttribute(a, src.getAttribute(a));
+        if (!mats.has(key)) mats.set(key, new MeshStandardMaterial({ name: m.label.en, color: l.c && (l.f === "paint" || !takesFinish(m)) ? l.c : new Color(m.light).lerp(new Color(m.dark), 0.35), metalness: m.kind === "metal" ? 1 : 0, roughness: 0.6 }));
+        const mesh = new Mesh(geo, mats.get(key)); mesh.name = name; mesh.position.copy(c.userData.at); if (c.userData.tilt && !n.one) mesh.rotation.copy(c.rotation); g.add(mesh);
+      }
+    }
+    try { return await use(out, [...mats.values()]); } finally { mats.forEach((m) => m.dispose()); }
+  }
+
   return {
     set(next: StageState) {
       const prev = st; st = next;
@@ -724,23 +740,18 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     frame(f: { at: V3; to: V3; fov: number }, W: number, H: number, bg: string, n: number, held_: boolean) { filming = true; steady = held_; look(f.at, f.to, f.fov, 0); return shot(W, H, bg, "image/jpeg", 0.92, n); },
     /** Hands the screen back after a film. */
     rest() { filming = steady = false; size(); wake(3); },
-    /** The model as a GLB file in metres, with plain colours in place of the drawn grain. */
+    /** The model as a GLB file, or as the two files of an OBJ model. */
     async glb(): Promise<Blob> {
       const { GLTFExporter } = await import("three/examples/jsm/exporters/GLTFExporter.js");
-      const out = new Group(), mats = new Map<string, MeshStandardMaterial>(); out.scale.setScalar(0.001);
-      for (const n of visible()) {
-        const g = new Group(); g.name = n.item.name; g.position.copy(n.group.position); g.rotation.copy(n.group.rotation); out.add(g);
-        for (const c of n.group.children as Mesh[]) {
-          const { look: l, name, gone } = c.userData; if (gone) continue;
-          const m = material(l.m), key = `${l.m}${l.c ?? ""}`, src = c.geometry, geo = new BufferGeometry();
-          for (const a of ["position", "normal"]) geo.setAttribute(a, src.getAttribute(a));
-          if (!mats.has(key)) mats.set(key, new MeshStandardMaterial({ name: m.label.en, color: l.c && (l.f === "paint" || !takesFinish(m)) ? l.c : new Color(m.light).lerp(new Color(m.dark), 0.35), metalness: m.kind === "metal" ? 1 : 0, roughness: 0.6 }));
-          const mesh = new Mesh(geo, mats.get(key)); mesh.name = name; mesh.position.copy(c.userData.at); if (c.userData.tilt && !n.one) mesh.rotation.copy(c.rotation); g.add(mesh);
-        }
-      }
-      const data = await new GLTFExporter().parseAsync(out, { binary: true });
-      mats.forEach((m) => m.dispose());
-      return new Blob([data as ArrayBuffer], { type: "model/gltf-binary" });
+      return plainModel(async (out) => new Blob([(await new GLTFExporter().parseAsync(out, { binary: true })) as ArrayBuffer], { type: "model/gltf-binary" }));
+    },
+    async obj(): Promise<{ obj: string; mtl: string }> {
+      const { OBJExporter } = await import("three/examples/jsm/exporters/OBJExporter.js");
+      return plainModel((out, mats) => {
+        const c = new Color(); mats.forEach((m, i) => (m.name = `${m.name.replace(/\W+/g, "_")}_${i + 1}`)); out.updateMatrixWorld(true);
+        out.traverse((o) => { if ((o as Mesh).isMesh) o.name = `${o.parent!.name}, ${o.name}`.replace(/\s+/g, " "); });
+        return { obj: `# metres\nmtllib model.mtl\n${new OBJExporter().parse(out)}`, mtl: mats.map((m) => { m.color.getRGB(c, SRGBColorSpace); return `newmtl ${m.name}\nKd ${[c.r, c.g, c.b].map((v) => v.toFixed(4)).join(" ")}\nKs 0.0400 0.0400 0.0400\nillum 2\n`; }).join("\n") };
+      });
     },
     dispose() {
       dead = true; cancelAnimationFrame(raf); ro.disconnect(); shell.dispose(); lens.dispose(); modes.dispose(); section.dispose(); paper?.geometry.dispose(); paper?.material.dispose(); room_?.dispose(); glassy?.dispose(); orbit.dispose(); removeEventListener("keydown", onKey, true); removeEventListener("keyup", onKey, true); hooks.spin.removeEventListener("pointerdown", onSpin); el.removeEventListener("pointercancel", onUp); el.removeEventListener("dblclick", onDouble); gizmo.detach(); gizmo.dispose();

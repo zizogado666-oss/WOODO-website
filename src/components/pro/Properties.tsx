@@ -99,6 +99,11 @@ export default function Properties(props: Props) {
   const off = !!one.locked, made = make(one);
   const nameField = <Entry label={t(W.name)} text={one.name} disabled={off} read={(s) => { if (!s.trim()) return t({ en: "Type a name.", ar: "اكتب اسمًا." }); edit({ ...one, name: s.trim().slice(0, 120) }); }} />;
 
+  const noteField = pro && <Section title={t({ en: "Note for the workshop", ar: "ملاحظة للورشة" })}>
+    <textarea key={one.note ?? ""} dir="auto" rows={2} maxLength={400} disabled={off} aria-label={t({ en: "Note for the workshop", ar: "ملاحظة للورشة" })} className="pro-in !h-auto py-1.5" defaultValue={one.note} onBlur={(e) => { const note = e.target.value.trim() || undefined; if (note !== one.note) edit({ ...one, note }); }} />
+    <p className="text-[13px] text-(--dim)">{t({ en: "Printed on the workshop papers only. It never goes on a customer’s paper or in a shared link.", ar: "تُطبع على أوراق الورشة فقط، ولا تظهر في أوراق العميل أو في رابط المشاركة." })}</p>
+  </Section>;
+
   /* One board inside a piece */
   const board = one.kind === "piece" && part ? made.parts.find((p) => p.key === part) : null;
   if (one.kind === "piece" && board) {
@@ -151,7 +156,7 @@ export default function Properties(props: Props) {
         </Section>
         {place([0, 1, 2])}
         {!round && <SawBox b={b} off={off} onCut={(two) => props.add(two, [b.id])} />}
-        {repeat}{actions}
+        {noteField}{repeat}{actions}
       </>
     );
   }
@@ -195,7 +200,7 @@ export default function Properties(props: Props) {
         {!tpl.prop && <><button type="button" className="pro-b pro-line" onClick={onCompare}>{t({ en: "Compare it in other woods", ar: "قارنها بأخشاب أخرى" })}</button>{items.some((i) => i.id !== it.id && i.kind === "piece" && !template(i.tpl)!.prop) && <button type="button" className="pro-b pro-line" onClick={onMatch}>{t({ en: "Use these materials on every piece", ar: "استخدم هذه الخامات في كل القطع" })}</button>}</>}
       </Section>}
       {place([1])}
-      {sizeOf(it).every((v) => v > 0) && repeat}{actions}
+      {!tpl.prop && noteField}{sizeOf(it).every((v) => v > 0) && repeat}{actions}
     </>
   );
 }

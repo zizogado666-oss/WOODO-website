@@ -6,7 +6,7 @@ import { customs, isCut, isFinish, isMaterial, know, readCustom, type Custom, ty
 import { readRoom, type Room } from "./room.ts";
 import { units, type Unit } from "./units.ts";
 
-type Common = { id: string; name: string; pos: V3; rot: V3; hidden?: boolean; locked?: boolean; /** Things with the same group are chosen and moved together. */ group?: string };
+type Common = { id: string; name: string; pos: V3; rot: V3; hidden?: boolean; locked?: boolean; /** Things with the same group are chosen and moved together. */ group?: string; /** The maker's own note: on the workshop drawings, never on the customer's papers or in a link. */ note?: string };
 /** A piece made from a template. `own` holds changes to single boards, by board key, so they survive a resize. */
 export type Piece = Common & { kind: "piece"; tpl: string; raw: Raw; looks: Looks; own: Record<string, { look?: Look; hidden?: boolean; grain?: 0 | 1 | 2; /** Edges that get banding, instead of the usual ones. */ band?: Side[]; /** The workshop may turn it on the sheet although the material has a grain. */ turn?: boolean; note?: string }> };
 /** One free board or round part. Its position is its centre. */
@@ -41,7 +41,9 @@ const boxOf = (pts: V3[]): Box => ({
   min: [0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i]))) as V3, max: [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i]))) as V3,
 });
 const corners = ({ min, max }: Box): V3[] => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]]);
-const partBox = (p: Part): Box => ({ min: p.pos.map((v, i) => v - p.size[i] / 2) as V3, max: p.pos.map((v, i) => v + p.size[i] / 2) as V3 });
+const square = (p: Part): Box => ({ min: p.pos.map((v, i) => v - p.size[i] / 2) as V3, max: p.pos.map((v, i) => v + p.size[i] / 2) as V3 });
+/** A door or plinth set at an angle is measured as it stands. Other tilted parts keep their plain box, which is how their pieces have always been sized. */
+const partBox = (p: Part): Box => (p.tilt?.[1] && (p.swing || p.role === "front") ? boxOf(corners({ min: p.size.map((v) => -v / 2) as V3, max: p.size.map((v) => v / 2) as V3 }).map((c) => add(turn(c, p.tilt!), p.pos))) : square(p));
 const placed = (b: Box, it: Common): Box => boxOf(corners(b).map((c) => add(turn(c, it.rot), it.pos)));
 export const union = (bs: Box[]): Box => boxOf(bs.flatMap((b) => [b.min, b.max]));
 
@@ -52,7 +54,7 @@ export function make(it: Item): Made {
   if (old) return old;
   let out: Made;
   if (it.kind === "board") {
-    const part = { key: "board", name: { en: it.name, ar: it.name }, role: "body" as Role, shape: it.shape, axis: it.axis, size: it.size, pos: [0, 0, 0] as V3, grain: it.grain, band: it.band, look: it.look };
+    const part = { key: "board", name: { en: it.name, ar: it.name }, role: "body" as Role, shape: it.shape, axis: it.axis, size: it.size, pos: [0, 0, 0] as V3, grain: it.grain, band: it.band, look: it.look, ...(it.note ? { say: it.note } : {}) };
     out = { parts: [part], ware: [], issues: [], bad: [], box: partBox(part) };
   } else {
     const b = build(template(it.tpl)!, it.raw, it.looks);
@@ -188,7 +190,7 @@ function readItem(v: unknown): Item | null {
   if (!o || typeof o !== "object") return null;
   const pos = vec(o.pos, -1e5, 1e5), rot = vec(o.rot, -3600, 3600);
   if (!pos || !rot) return null;
-  const common: Common = { id: text(o.id, 20) || uid(), name: text(o.name) || "Item", pos, rot, ...(o.hidden === true ? { hidden: true } : {}), ...(o.locked === true ? { locked: true } : {}), ...(text(o.group, 20) ? { group: text(o.group, 20) } : {}) };
+  const common: Common = { id: text(o.id, 20) || uid(), name: text(o.name) || "Item", pos, rot, ...(o.hidden === true ? { hidden: true } : {}), ...(o.locked === true ? { locked: true } : {}), ...(text(o.group, 20) ? { group: text(o.group, 20) } : {}), ...(text(o.note, 400) ? { note: text(o.note, 400) } : {}) };
   if (o.kind === "board") {
     const size = vec(o.size, 1, 6000), look = readLook(o.look);
     if (!size || !look) return null;

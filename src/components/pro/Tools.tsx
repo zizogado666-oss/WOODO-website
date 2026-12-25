@@ -1,11 +1,15 @@
 "use client";
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { L } from "@/lib/i18n";
 import Modal from "../Modal";
-import { Icon, IconButton, Menu, MenuItem, unitName, useSay, useT, type IconName } from "./bits";
+import { Choice, Icon, IconButton, Menu, MenuItem, unitName, Swatch, useLook, useSay, useT, type IconName } from "./bits";
 import { Head, type Command } from "./Dialogs";
 import { lookOf, template } from "./furniture";
-import type { Look } from "./materials";
+import { GuidePick, SIZES, type Guide } from "./Guides";
+import LookPicker from "./LookPicker";
+import { roles, type Role } from "./kit";
+import { ROLE_KINDS } from "./Properties";
+import { allMaterials, material, type Look } from "./materials";
 import { make, type Item, type Piece, type Seen } from "./project";
 import { bounds, type Room } from "./room";
 import type { Quality, Stage, Tool, ViewName } from "./stage";
@@ -64,8 +68,8 @@ export function PieceBar({ one, many, room, ajar, act, more }: { more: Command[]
   );
 }
 
-export type ViewSet = { ortho: boolean; apart: number; alone: boolean; grid: boolean; dims: boolean; snap: boolean; upright: boolean; fov: number; cut: Cut_ | null };
-type Flip = Exclude<keyof ViewSet, "apart" | "fov" | "cut">;
+export type ViewSet = { ortho: boolean; apart: number; alone: boolean; grid: boolean; dims: boolean; snap: boolean; upright: boolean; fov: number; cut: Cut_ | null; guide: Guide; shape: string };
+type Flip = Exclude<keyof ViewSet, "apart" | "fov" | "cut" | "guide" | "shape">;
 /** The ways the design can be drawn. */
 export function DrawMenu({ show, onShow }: { show: Show; onShow: (s: Show) => void }) {
   const t = useT(), now = shows.find((s) => s.id === show)!;
@@ -74,8 +78,8 @@ export function DrawMenu({ show, onShow }: { show: Show; onShow: (s: Show) => vo
 /** Focal length on a full-frame camera, from the height of the view in degrees, and back. */
 export const mmOf = (fov: number) => Math.round(12 / Math.tan((fov * Math.PI) / 360)), fovOf = (mm: number) => (Math.atan(12 / mm) * 360) / Math.PI;
 const SIDES: [ViewName, L][] = [["iso", { en: "From the corner", ar: "من الركن" }], ["top", { en: "From above", ar: "من أعلى" }], ["front", { en: "Front", ar: "أمامي" }], ["right", { en: "Right side", ar: "الجانب الأيمن" }], ["left", { en: "Left side", ar: "الجانب الأيسر" }], ["back", { en: "Back", ar: "خلفي" }]];
-type CameraProps = { stage: RefObject<Stage | null>; items: Item[]; room: Room | null; view: ViewSet; onFlip: (k: Flip) => void; onLens: (fov: number) => void; onCut: (c: Cut_ | null) => void; seen: Seen[]; onSeen: (s: Seen[]) => void; quality: Quality; onQuality: (q: Quality) => void; pace: { fps: number; mode: string } | null };
-export function CameraMenu({ stage, items, room, view, onFlip, onLens, onCut, seen, onSeen, quality, onQuality, pace }: CameraProps) {
+type CameraProps = { stage: RefObject<Stage | null>; items: Item[]; room: Room | null; view: ViewSet; onFlip: (k: Flip) => void; onLens: (fov: number) => void; onCut: (c: Cut_ | null) => void; onGuide: (x: { guide?: Guide; shape?: string }) => void; seen: Seen[]; onSeen: (s: Seen[]) => void; quality: Quality; onQuality: (q: Quality) => void; pace: { fps: number; mode: string } | null };
+export function CameraMenu({ stage, items, room, view, onFlip, onLens, onCut, onGuide, seen, onSeen, quality, onQuality, pace }: CameraProps) {
   const t = useT(), flips: [Flip, L, IconName, string][] = [["dims", { en: "Measurements", ar: "المقاسات" }, "dims", "D"], ["snap", { en: "Snap into place", ar: "الالتقاط التلقائي" }, "snap", "S"], ["ortho", { en: "Flat drawing view", ar: "منظر مسطح" }, "persp", "P"], ["upright", { en: "Keep walls upright", ar: "حافظ على استقامة الحوائط" }, "door", "U"], ["alone", { en: "Show only the choice", ar: "عرض المختار وحده" }, "alone", "I"], ...(room ? [] : [["grid", { en: "Floor grid", ar: "شبكة الأرضية" }, "grid", "G"] as [Flip, L, IconName, string]])];
 const Q: [Quality, L][] = [["auto", { en: "Automatic", ar: "تلقائي" }], ["performance", { en: "Performance", ar: "أداء" }], ["balanced", { en: "Balanced", ar: "متوازنة" }], ["studio", { en: "High", ar: "عالية" }], ["cinematic", { en: "Ultra", ar: "فائقة" }]], named = Q.find(([q]) => q === pace?.mode)?.[1];
   return (
@@ -92,6 +96,7 @@ const Q: [Quality, L][] = [["auto", { en: "Automatic", ar: "تلقائي" }], ["
       <label className="grid gap-0.5 px-3 py-1"><span className="flex justify-between"><span>{t({ en: "Lens", ar: "العدسة" })}</span><span className="tabular-nums text-(--dim)">{t({ en: `${mmOf(view.fov)} mm`, ar: `${mmOf(view.fov)} مم` })}</span></span><input type="range" min={18} max={100} step={1} value={mmOf(view.fov)} onChange={(e) => onLens(fovOf(+e.target.value))} className="w-full accent-(--go)" /></label>
       <div className="grid gap-1 px-3 py-1"><label className="flex items-center justify-between gap-3">{t({ en: "Cut open", ar: "قص للداخل" })}<select data-cut className="pro-in !w-auto" value={view.cut?.axis ?? ""} onChange={(e) => { if (e.target.value === "") return onCut(null); const axis = +e.target.value as 0 | 1 | 2; if (room) stage.current?.view(axis === 1 ? "top" : "iso", true); const w = stage.current?.where(); onCut({ axis, at: axis === 1 ? 0.45 : 0.5, flip: !!w && w.at[axis] < w.to[axis] }); /* the near half goes, so the inside shows */ }}>{([["", { en: "No", ar: "لا" }], ["0", { en: "From the side", ar: "من الجانب" }], ["1", { en: "From above", ar: "من أعلى" }], ["2", { en: "From the front", ar: "من الأمام" }]] as [string, L][]).map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</select></label>
         {view.cut && <><input type="range" aria-label={t({ en: "Where to cut", ar: "مكان القص" })} min={0.01} max={0.99} step={0.01} value={view.cut.at} onChange={(e) => onCut({ ...view.cut!, at: +e.target.value })} className="w-full accent-(--go)" /><button type="button" className="pro-b pro-line" onClick={() => onCut({ ...view.cut!, flip: !view.cut!.flip })}>{t({ en: "Show the other half", ar: "اعرض النصف الآخر" })}</button></>}</div>
+      <div className="grid gap-1 px-3 py-1"><GuidePick value={view.guide} onChange={(guide) => onGuide({ guide })} />{view.guide && <Choice label={t({ en: "Picture size", ar: "مقاس الصورة" })} value={view.shape} of={SIZES.map(([v, l]) => [v, t(l)])} onChange={(shape) => onGuide({ shape })} />}</div>
       <label className="flex items-center justify-between gap-3 px-3 py-1">{t({ en: "Picture quality", ar: "جودة الصورة" })}<select className="pro-in !w-auto" value={quality} onChange={(e) => onQuality(e.target.value as Quality)}>{Q.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</select></label>
       {pace && pace.fps > 0 && <p className="px-3 py-1 text-[12px] text-(--dim)">{t({ en: `${pace.fps} frames a second${named ? `, ${named.en.toLowerCase()} quality` : ""}`, ar: `${pace.fps} إطار في الثانية` })}</p>}
     </>}</Menu>
@@ -116,14 +121,35 @@ export function WalkBar({ stage, eye, onEye, onLeave }: { stage: RefObject<Stage
 /** The same piece in six woods, side by side, at its own sizes. */
 const WOODS: [L, string, string][] = [[{ en: "European oak", ar: "بلوط أوروبي" }, "oak-euro", "oak-block"], [{ en: "Walnut", ar: "جوز" }, "walnut", "walnut-block"], [{ en: "Ash", ar: "دردار" }, "ash", "birch-ply"], [{ en: "Beech", ar: "زان" }, "beech", "beech-block"], [{ en: "Smoked oak", ar: "بلوط مدخن" }, "oak-euro", "oak-block"], [{ en: "Painted", ar: "مدهون" }, "beech", "mdf"]];
 export function Compare({ it, picture, onUse, onClose }: { it: Piece; picture: (i: Item) => string; onUse: (i: Piece, name: string) => void; onClose: () => void }) {
-  const t = useT(), title = t({ en: `${it.name} in six woods`, ar: `${it.name} في ستة أخشاب` });
+  const t = useT(), [two, setTwo] = useState(false), title = t(two ? { en: `${it.name}, two materials`, ar: `${it.name} بخامتين` } : { en: `${it.name} in six woods`, ar: `${it.name} في ستة أخشاب` });
   const [all] = useState(() => WOODS.map(([l, solid, sheet], n) => { const f: Partial<Look> = n === 4 ? { f: "smoke" } : n === 5 ? { f: "paint", c: "#8b9384" } : { f: "oil" }, body = lookOf(it.looks, "body"), boardy = make(it).parts.some((p) => p.role === "body" && p.size.some((s) => s < 26)) || body.m.includes("block") || body.m.includes("mdf"), wood: Look = { m: boardy ? sheet : solid, f: "oil", ...f }, { top, front, ...rest } = it.looks, stay = (x?: Look) => (x && ["marble", "marble-dark", "travertine", "granite", "glass", "glass-smoke", "glass-frost"].includes(x.m) ? x : undefined); const next: Piece = { ...it, looks: { ...rest, body: wood, leg: { m: solid, f: "oil", ...f }, ...(stay(top) ? { top } : {}), ...(stay(front) ? { front } : {}) } }; return { l, next, pic: picture(next) }; }));
   return (
     <Modal label={title} onClose={onClose} className="!w-[min(1000px,calc(100vw-24px))]"><Head title={title} onClose={onClose} />
-      <ul className="grid grid-cols-2 gap-4 p-5 min-[760px]:grid-cols-3">{all.map(({ l, next, pic }) => <li key={l.en}><button type="button" className="group w-full cursor-pointer text-start" onClick={() => onUse(next, t(l))}>
+      <div role="group" aria-label={t({ en: "What to compare", ar: "ماذا تقارن" })} className="flex gap-2 px-5 pt-4">{([[false, { en: "Six woods", ar: "ستة أخشاب" }], [true, { en: "Any two materials", ar: "أي خامتين" }]] as [boolean, L][]).map(([v, l]) => <button key={l.en} type="button" aria-pressed={two === v} onClick={() => setTwo(v)} className="pro-b pro-line">{t(l)}</button>)}</div>
+      {two ? <TwoLooks it={it} picture={picture} onUse={onUse} /> : <ul className="grid grid-cols-2 gap-4 p-5 min-[760px]:grid-cols-3">{all.map(({ l, next, pic }) => <li key={l.en}><button type="button" className="group w-full cursor-pointer text-start" onClick={() => onUse(next, t(l))}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {pic ? <img src={pic} alt="" className="aspect-[4/3] w-full bg-[#e3ded3] object-cover" /> : <span className="block aspect-[4/3] bg-(--lift)" />}<span className="mt-1.5 flex items-center justify-between font-medium">{t(l)}<Icon name="check" className="opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" /></span></button></li>)}</ul>
+        {pic ? <img src={pic} alt="" className="aspect-[4/3] w-full bg-[#e3ded3] object-cover" /> : <span className="block aspect-[4/3] bg-(--lift)" />}<span className="mt-1.5 flex items-center justify-between font-medium">{t(l)}<Icon name="check" className="opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" /></span></button></li>)}</ul>}
     </Modal>
+  );
+}
+
+/** One part of the piece in two materials, side by side in the same light. */
+function TwoLooks({ it, picture, onUse }: { it: Piece; picture: (i: Item) => string; onUse: (i: Piece, name: string) => void }) {
+  const t = useT(), name = useLook(), used = [...new Set(make(it).parts.filter((x) => !x.fixed).map((x) => x.role))], [role, setRole] = useState<Role>(used[0] ?? "body"), only = ROLE_KINDS[role];
+  const pair = (r: Role): [Look, Look] => { const now = lookOf(it.looks, r), kind = material(now.m).kind, other = allMaterials().find((m) => m.kind === kind && m.id !== now.m && (!ROLE_KINDS[r] || ROLE_KINDS[r]!.includes(m.kind)) && m.id !== "leaf") ?? material(now.m); return [now, { ...now, m: other.id }]; };
+  const [looks, setLooks] = useState(() => pair(role)), [open, setOpen] = useState<0 | 1 | null>(1), wearing = (l: Look): Piece => ({ ...it, looks: { ...it.looks, [role]: l } }), key = JSON.stringify([role, looks]), [pics, setPics] = useState<string[]>([]);
+  useEffect(() => { const id = setTimeout(() => setPics(looks.map((l) => picture(wearing(l)))), 120); return () => clearTimeout(id); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="grid gap-4 p-5" data-two>
+      {used.length > 1 && <div className="max-w-[340px]"><Choice label={t({ en: "On the", ar: "على" })} value={role} of={used.map((r) => [r, t(roles[r])])} onChange={(r) => { setRole(r); setLooks(pair(r)); }} /></div>}
+      <div className="grid gap-4 min-[620px]:grid-cols-2">{([0, 1] as const).map((n) => <section key={n} aria-label={t(n ? { en: "Second material", ar: "الخامة الثانية" } : { en: "First material", ar: "الخامة الأولى" })} className="grid content-start gap-2">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {pics[n] ? <img src={pics[n]} alt={name(looks[n])} className="aspect-[4/3] w-full bg-[#e3ded3] object-cover" /> : <span className="block aspect-[4/3] bg-(--lift)" />}
+        <p className="flex items-center gap-2 font-medium"><Swatch look={looks[n]} className="h-7 w-7" />{name(looks[n])}</p>
+        <div className="flex gap-2"><button type="button" className="pro-b pro-go" onClick={() => onUse(wearing(looks[n]), name(looks[n]))}>{t({ en: "Use this one", ar: "استخدم هذه" })}</button><button type="button" className="pro-b pro-line" aria-expanded={open === n} onClick={() => setOpen(open === n ? null : n)}>{t({ en: "Choose another", ar: "اختر غيرها" })}</button></div>
+        {open === n && <LookPicker look={looks[n]} only={only} onChange={(l) => setLooks(n ? [looks[0], l] : [l, looks[1]])} />}
+      </section>)}</div>
+    </div>
   );
 }
 

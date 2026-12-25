@@ -59,7 +59,7 @@ test("every template, at its limits and in between, builds boards that stay insi
 test("boards of one piece never occupy the same space", () => {
   for (const t of templates) {
     if (t.gen === "frame" || t.prop || ["chair", "lounge"].includes(t.gen)) continue; // the panel sits in a rebate, inside the frame; chair joints are tenoned into each other
-    const parts = build(t, {}, t.looks).parts.filter((x) => !x.decor);
+    const parts = build(t, {}, t.looks).parts.filter((x) => !x.decor && !x.tilt?.[1]); // turned fronts have a check of their own in fitting.test.ts
     for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
       const a = parts[i], b = parts[j]; if (`${a.key}-pane` === b.key || [a, b].some((q) => /^(Halved|Mitred|Set into)/.test(q.note?.en ?? ""))) continue; const over = [0, 1, 2].map((k) => (a.size[k] + b.size[k]) / 2 - Math.abs(a.pos[k] - b.pos[k]));
       assert.ok(over.some((v) => v <= 0.6), `${t.id}: ${a.key} runs into ${b.key} by ${over.map((v) => v.toFixed(1))}`);

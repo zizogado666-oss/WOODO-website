@@ -2,6 +2,7 @@ import type { L } from "@/lib/i18n";
 import { material, takesFinish, type Look } from "./materials.ts";
 import { add, isProp, make, turn, type Item } from "./project.ts";
 import { bulk, type V3, type Ware } from "./furniture.ts";
+import { snipEdge, snipped, type Part } from "./kit.ts";
 import { lightWare } from "./lights.ts";
 import { choice, frameOf, madeOf, rule, shopDefaults, type Edge, type Shop } from "./making.ts";
 import { atLeast, measure, offcuts, quick, remade, type Aim, type Ask, type Found, type Laid, type Measure, type Need, type Sheet, type Size } from "./nest.ts";
@@ -14,10 +15,13 @@ export type Row = {
   l: number; w: number; t: number; // l runs with the grain; finished sizes in mm
   look: Look; long: number; short: number; // banded long and short edges on each board
   notes: L[]; kg: number; bought: boolean; keys: string[];
-  /** Size to cut: smaller by the banding, larger where it sits in a groove. */ cl: number; cw: number; /** Edges that get banding. L1 and L2 run with the grain. */ edges: Edge[]; /** May be turned on the sheet. */ turn: boolean;
+  /** Size to cut: smaller by the banding, larger where it sits in a groove. */ cl: number; cw: number; /** Edges that get banding. L1 and L2 run with the grain. */ edges: Edge[]; /** May be turned on the sheet. */ turn: boolean; /** Banding for a cut corner, mm on each board. */ snip?: number;
 };
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
+/** Which corner to take off, how much, and what to band. */
+const snipNote = (snip: NonNullable<Part["snip"]>, grain: Part["grain"], band: boolean): L => { const { side, cut: [a, b], round } = snip, e = grain === 0 ? `${side > 0 ? "S2" : "S1"}/L2` : `S2/${side > 0 ? "L2" : "L1"}`, [x, z] = [Math.round(a), Math.round(b)], len = Math.round(snipEdge(snip));
+  return round ? { en: `Round corner ${e}, radius ${x} mm${band ? `; band the curve, ${len} mm` : ""}`, ar: `دوّر الركن ${e} بنصف قطر ${x} مم${band ? `، وشريط للمنحنى ${len} مم` : ""}` } : { en: `Cut corner ${e} off, ${x} × ${z} mm${band ? `; band the cut, ${len} mm` : ""}`, ar: `اقطع الركن ${e} بمقدار ${x} × ${z} مم${band ? `، وشريط للقطع ${len} مم` : ""}` }; };
 export function cutList(items: Item[], shop: Shop = shopDefaults): Row[] {
   const tape = choice(shop, "less") === "yes" ? rule(shop, "tape") : 0;
   const rows: Row[] = [], shown = items.filter((i) => !i.hidden && !isProp(i)), pieces = shown.filter((i) => i.kind === "piece"), loose = shown.filter((i) => i.kind === "board");
@@ -31,11 +35,11 @@ export function cutList(items: Item[], shop: Shop = shopDefaults): Row[] {
       const at = (a: number) => banded.filter((s) => "xyz".indexOf(s[0]) === a).length;
       const long = at(f.across), short = at(p.grain), edges = ([["L1", f.across, "-"], ["L2", f.across, "+"], ["S1", f.grain, "-"], ["S2", f.grain, "+"]] as const).filter(([, a, s]) => banded.some((b) => "xyz".indexOf(b[0]) === a && b[1] === s)).map(([e]) => e);
       const more = choice(shop, "joint") === "dado" ? (madeOf(it, shop).extra[p.key] ?? [0, 0]) : [0, 0], into = 2 * (p.into ?? 0), cl = r1(l - tape * short + more[0] + into), cw = r1(w - tape * long + more[1] + into), turn = !m.grain || !!p.turn;
-      const notes = [p.note ?? (p.shape === "flute" ? { en: "Fluted face, 20 mm pitch", ar: "وجه مضلع، كل ٢٠ مم" } : null), p.shape === "cyl" ? (p.axis === p.grain ? { en: "Turned round", ar: "مخروط دائري" } : { en: "Cut round", ar: "يُقص دائريًا" }) : null, p.into ? { en: `Goes ${p.into} mm into a groove on every side`, ar: `يدخل ${p.into} مم في مجرى من كل جانب` } : null, p.say ? { en: p.say, ar: p.say } : null].filter((n): n is L => !!n);
+      const notes = [p.note ?? (p.shape === "flute" ? { en: "Fluted face, 20 mm pitch", ar: "وجه مضلع، كل ٢٠ مم" } : null), p.shape === "cyl" ? (p.axis === p.grain ? { en: "Turned round", ar: "مخروط دائري" } : { en: "Cut round", ar: "يُقص دائريًا" }) : null, p.snip ? snipNote(p.snip, p.grain, m.kind === "sheet" && p.look.f !== "paint") : null, p.into ? { en: `Goes ${p.into} mm into a groove on every side`, ar: `يدخل ${p.into} مم في مجرى من كل جانب` } : null, p.say ? { en: p.say, ar: p.say } : null].filter((n): n is L => !!n);
       const volume = l * w * t * bulk(p);
       const same = own.find((r) => r.name.en === p.name.en && r.l === l && r.w === w && r.t === t && r.look.m === p.look.m && r.look.f === p.look.f && r.look.c === p.look.c && r.long === long && r.short === short && r.cl === cl && r.cw === cw && r.turn === turn && r.notes.map((n) => n.en).join() === notes.map((n) => n.en).join());
       if (same) { same.qty++; same.keys.push(`${it.id}/${p.key}`); }
-      else own.push({ code: "", name: p.name, piece, qty: 1, l, w, t, look: p.look, long, short, notes, kg: (volume / 1e9) * m.density, bought: !takesFinish(m), keys: [`${it.id}/${p.key}`], cl, cw, edges, turn });
+      else own.push({ code: "", name: p.name, piece, qty: 1, l, w, t, look: p.look, long, short, notes, kg: (volume / 1e9) * m.density, bought: !takesFinish(m), keys: [`${it.id}/${p.key}`], cl, cw, edges, turn, ...(p.snip && m.kind === "sheet" && p.look.f !== "paint" ? { snip: Math.round(snipEdge(p.snip)) } : {}) });
     }
     own.sort((a, b) => +a.bought - +b.bought || b.t - a.t || b.l * b.w - a.l * a.w);
     own.forEach((r, i) => { r.code = `${tag}${i + 1}`; });
@@ -114,8 +118,9 @@ export function flat(items: Item[], view: View): Flat {
       if (p.shape === "cyl") {
         const ax = p.axis ?? 1, [u, v] = [0, 1, 2].filter((k) => k !== ax), half = [a, b, c];
         for (let i = 0; i < 24; i++) for (const s of [-1, 1]) { const q: V3 = [0, 0, 0]; q[ax] = s * half[ax]; q[u] = Math.cos((i / 12) * Math.PI) * half[u]; q[v] = Math.sin((i / 12) * Math.PI) * half[v]; local.push(q); }
-      } else for (const x of [-a, a]) for (const y of [-b, b]) for (const z of [-c, c]) local.push([x, y, z]);
-      const world = local.map((q) => add(it.pos, turn(add(q, p.pos), it.rot)));
+      } else if (p.snip) for (const [x, z] of snipped(p)) for (const y of [-b, b]) local.push([x - a, y, z - c]);
+      else for (const x of [-a, a]) for (const y of [-b, b]) for (const z of [-c, c]) local.push([x, y, z]);
+      const world = local.map((q) => add(it.pos, turn(add(p.tilt ? turn(q, p.tilt) : q, p.pos), it.rot)));
       const eye = world.map(([x, y, z]): V3 => (view === "side" ? [-z, -y, x] : view === "top" ? [x, z, y] : [x, -y, z]));
       out.push({ pts: hull(eye.map((q) => [q[0], q[1]])), key: `${it.id}/${p.key}`, near: Math.max(...eye.map((q) => q[2])) });
     }

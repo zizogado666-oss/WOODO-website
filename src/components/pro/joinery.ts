@@ -90,7 +90,7 @@ export const faced = (p: P): Partial<Part> => {
   if (f === "raised") return { shape: "raised", k, note: { en: `Frame ${k} mm, raised centre panel`, ar: `إطار ${k} مم وحشوة بارزة` } };
   if (f === "louvre") return { shape: "louvre", k, note: { en: `Frame ${k} mm, sloping slats every 34 mm`, ar: `إطار ${k} مم وشرائح مائلة كل ٣٤ مم` } };
   if (k && pane && OPEN.includes(f)) return { shape: "frame", k, note: alu(f) ? { en: `Aluminium frame, ${k} mm, made to size`, ar: `إطار ألومنيوم ${k} مم حسب المقاس` } : { en: `Open frame, ${k} mm, with an 8 mm rebate`, ar: `إطار مفتوح ${k} مم بمجرى ٨ مم` }, pane: { look: { m: pane.m, f: "raw" }, name: pane, t: pane.t }, ...(alu(f) ? { fixed: { m: f === "alu" ? "alu-black" : "champagne", f: "raw" } } : {}) };
-  return k ? { shape: "shaker", k, note: { en: `Framed face, ${k} mm frame, centre 6 mm deep`, ar: `واجهة بإطار ${k} مم وعمق ٦ مم` } } : {};
+  return k ? { shape: "shaker", k, note: { en: `Framed face, ${k} mm frame, centre 6 mm deep`, ar: `واجهة بإطار ${k} مم وعمق 6 مم` } } : {};
 };
 /** Drawers keep a solid front: glass and louvres are for doors. */
-const drawn = (f: Partial<Part>): Partial<Part> => (f.shape === "louvre" ? {} : f.shape === "frame" ? (f.fixed ? {} : { shape: "shaker", k: f.k, note: { en: `Framed face, ${f.k} mm frame, centre 6 mm deep`, ar: `واجهة بإطار ${f.k} مم وعمق ٦ مم` } }) : f);
+const drawn = (f: Partial<Part>): Partial<Part> => (f.shape === "louvre" ? {} : f.shape === "frame" ? (f.fixed ? {} : { shape: "shaker", k: f.k, note: { en: `Framed face, ${f.k} mm frame, centre 6 mm deep`, ar: `واجهة بإطار ${f.k} مم وعمق 6 مم` } }) : f);

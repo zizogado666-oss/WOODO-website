@@ -1,7 +1,7 @@
 import { BoxGeometry, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Path, PlaneGeometry, Shape, SphereGeometry, Vector2 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { Part, V3 } from "./kit.ts";
+import { snipped, type Part, type V3 } from "./kit.ts";
 
 /* Every form a part can take. All are drawn from numbers, centred on the part, in millimetres. */
 const rnd = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -138,7 +138,7 @@ function blend(bones: Bone[]): BufferGeometry {
 }
 
 /** The bare form of a part: position and normal only, never indexed. */
-export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "holes">, seed: number): BufferGeometry {
+export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "holes" | "snip">, seed: number): BufferGeometry {
   const [w, h, d] = p.size, k = p.k ?? 1; let g: BufferGeometry;
   switch (p.shape) {
     case "cyl": {
@@ -172,6 +172,10 @@ export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "h
       if (p.shape === "vee") { s.lineTo(-w / 2, out); for (let i = 1; i < n; i++) { const x = -w / 2 + i * step; s.lineTo(x - deep, out); s.lineTo(x, out + deep); s.lineTo(x + deep, out); } s.lineTo(w / 2, out); }
       else { s.lineTo(-w / 2, k < 0 ? out : out + deep); for (let i = 0; i < n; i++) for (let j = 1; j <= 6; j++) { const a = Math.sin((j / 6) * Math.PI) * deep; s.lineTo(-w / 2 + (i + j / 6) * step, k < 0 ? out + a : out + deep - a); } }
       s.lineTo(w / 2, d / 2); s.closePath(); const e = new ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); e.rotateX(-Math.PI / 2); e.translate(0, -h / 2, 0); g = toCreasedNormals(e, 0.7); break;
+    }
+    case "snip": {
+      const e = new ExtrudeGeometry(new Shape(snipped(p).map(([x, z]) => new Vector2(x - w / 2, d / 2 - z)).reverse()), { depth: h, bevelEnabled: false }); // drawn flat, so front and back change places
+      e.rotateX(-Math.PI / 2); e.translate(0, -h / 2, 0); g = toCreasedNormals(e, 0.5); break;
     }
     case "slab": {
       const s = new Shape([new Vector2(-w / 2, -d / 2), new Vector2(w / 2, -d / 2), new Vector2(w / 2, d / 2), new Vector2(-w / 2, d / 2)]);

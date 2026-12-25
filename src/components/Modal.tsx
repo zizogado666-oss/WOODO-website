@@ -7,10 +7,12 @@ export default function Modal({ label, onClose, className, children }: { label: 
   close.current = onClose;
   useLayoutEffect(() => {
     const d = ref.current!, on = () => close.current();
-    d.addEventListener("close", on);
+    // Escape is answered at once: the close event comes a moment later and would shut a window opened in between. A file picker's cancel bubbles up here too.
+    const esc = (e: Event) => { if (e.target === d) { e.preventDefault(); on(); } };
+    d.addEventListener("cancel", esc); d.addEventListener("close", on);
     d.showModal();
     document.documentElement.style.overflow = "hidden";
-    return () => { d.removeEventListener("close", on); d.close(); document.documentElement.style.overflow = ""; };
+    return () => { d.removeEventListener("cancel", esc); d.removeEventListener("close", on); d.close(); document.documentElement.style.overflow = ""; };
   }, []);
   return <dialog ref={ref} aria-label={label} onClick={(e) => { if (e.target === ref.current) onClose(); }} className={className}>{children}</dialog>;
 }

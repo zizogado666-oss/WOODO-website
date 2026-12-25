@@ -48,6 +48,7 @@ export function reachOf(it: Item): number {
   return n;
 }
 export function frontZone(it: Item, deep: number): Foot { const m = make(it), b = m.box, p = m.p;
+  if (gen(it) === "elbow" && p!.front === ("angle" as unknown as number) && (p!.base === ("wall" as unknown as number) || p!.h > 1400)) return flatten(it, [b.min[0] + p!.leg + 40, b.min[1], b.min[2] + p!.leg + 40], [b.max[0] + 200, b.max[1], b.max[2] + 200]); // its door swings out past the corner
   if (gen(it) === "elbow") return flatten(it, [b.min[0] + p!.leg + 40, b.min[1], b.min[2] + p!.leg + 40], b.max); // a corner unit opens into its own elbow
   if (gen(it) === "unit" && p!.kind === ("blind" as unknown as number)) { const left = p!.side === ("left" as unknown as number); return flatten(it, [b.min[0] + (left ? p!.bw : 0) + 20, b.min[1], b.max[2] + 5], [b.max[0] - (left ? 0 : p!.bw) - 20, b.max[1], b.max[2] + deep]); }
   return flatten(it, [b.min[0] + 20, b.min[1], b.max[2] + 5], [b.max[0] - 20, b.max[1], b.max[2] + deep]); }

@@ -68,6 +68,7 @@ export default function Drawing({ f, shot }: { f: Floor; shot: string }) {
             <Views views={views} s={s} />
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {n === 0 && shot && <img src={shot} alt="" style={{ maxHeight: `${Math.max(38, 212 - h)}mm`, maxWidth: "100%" }} className="mx-auto mt-3" />}
+            {items.length === 1 && items[0].note && <p data-note className="mt-3 border-s-2 border-black ps-3 text-[12px] whitespace-pre-line" dir="auto">{items[0].note}</p>}
             <p className="mt-3 text-[11px]">{mm}. {t({ en: "Print at 100% to keep the scale. Finished sizes: check them on site and agree the joints before cutting.", ar: "اطبع بنسبة 100% للحفاظ على المقياس. المقاسات نهائية: راجعها في الموقع واتفق على الوصلات قبل القص." })}{b.min[1] > 1 && ` ${t({ en: `Stands or hangs ${num(b.min[1])} mm above the floor.`, ar: `ترتفع ${num(b.min[1])} مم عن الأرض.` })}`}</p>
           </div>
         );

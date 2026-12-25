@@ -26,7 +26,7 @@ const n1 = (v: number) => `${+v.toFixed(v < 10 ? 2 : 1)}`;
 function counted(rows: Row[], ware: Ware[]) {
   const sum = (pick: (r: Row) => [string, number] | null) => { const m = new Map<string, number>(); for (const r of rows) { const x = pick(r); if (x && x[1] > 0) m.set(x[0], (m.get(x[0]) ?? 0) + x[1]); } return m; }, kind = (r: Row) => material(r.look.m).kind, flat = (r: Row) => (r.qty * r.l * r.w) / 1e6;
   return {
-    sheet: sum((r) => (kind(r) === "sheet" ? [`sheet:${r.look.m}:${r.t}`, (r.qty * r.cl * r.cw) / 1e6] : null)), solid: sum((r) => (kind(r) === "solid" ? [`solid:${r.look.m}`, (r.qty * r.l * r.w * r.t) / 1e9] : null)), band: sum((r) => [`band:${r.look.m}`, (r.qty * (r.long * r.l + r.short * r.w)) / 1000]), glass: sum((r) => (kind(r) === "glass" ? [`glass:${r.look.m}`, flat(r)] : null)),
+    sheet: sum((r) => (kind(r) === "sheet" ? [`sheet:${r.look.m}:${r.t}`, (r.qty * r.cl * r.cw) / 1e6] : null)), solid: sum((r) => (kind(r) === "solid" ? [`solid:${r.look.m}`, (r.qty * r.l * r.w * r.t) / 1e9] : null)), band: sum((r) => [`band:${r.look.m}`, (r.qty * (r.long * r.l + r.short * r.w + (r.snip ?? 0))) / 1000]), glass: sum((r) => (kind(r) === "glass" ? [`glass:${r.look.m}`, flat(r)] : null)),
     other: sum((r) => (["stone", "fabric"].includes(kind(r)) ? [`${kind(r)}:${r.look.m}`, flat(r)] : null)), finish: sum((r) => (r.bought || r.look.f === "raw" ? null : [`finish:${r.look.f}`, (r.qty * 2 * (r.l * r.w + r.l * r.t + r.w * r.t)) / 1e6])), ware,
   };
 }

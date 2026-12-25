@@ -13,7 +13,7 @@ const cyl = (axis: 0 | 1 | 2 = 1): Partial<Part> => ({ shape: "cyl", axis });
 const str = (v: unknown) => v as string;
 export const nicheOf = (a: Appliance | undefined, t: number, w: number) => !!a && w - 2 * t >= a.w[0] - 0.5 && w - 2 * t <= a.w[1] + 0.5;
 
-const KINDS: [string, string, string][] = [["doors", "Doors", "أبواب"], ["drawers", "Drawers", "أدراج"], ["oven", "Oven", "فرن"], ["dish", "Dishwasher", "غسالة أطباق"], ["tower", "Tall oven unit", "عمود فرن"], ["duo", "Tall oven and microwave unit", "عمود فرن وميكروويف"], ["fridge", "Built-in fridge", "ثلاجة مدمجة"], ["hood", "Hood", "شفاط"], ["micro", "Microwave", "ميكروويف"], ["waste", "Pull-out bins", "سلال مهملات"], ["bottle", "Narrow pull-out", "سلة ضيقة منزلقة"], ["blind", "Corner with a hidden part", "ركن بجزء مخفي"], ["open", "Open shelves", "أرفف مفتوحة"], ["bottles", "Bottle rack", "حامل زجاجات"], ["trays", "Tray slots", "خانات صواني"], ["larder", "Pull-out larder", "خزانة مؤن منزلقة"], ["inner", "Drawers behind a door", "أدراج خلف باب"], ["lift", "Lift-up door", "باب يرتفع لأعلى"], ["wine", "Wine cooler", "ثلاجة مشروبات"], ["filler", "Filler strip", "حشوة"], ["panel", "End panel", "جنب نهائي"]];
+const KINDS: [string, string, string][] = [["doors", "Doors", "أبواب"], ["drawers", "Drawers", "أدراج"], ["oven", "Oven", "فرن"], ["dish", "Dishwasher", "غسالة أطباق"], ["tower", "Tall oven unit", "عمود فرن"], ["duo", "Tall oven and microwave unit", "عمود فرن وميكروويف"], ["fridge", "Built-in fridge", "ثلاجة مدمجة"], ["hood", "Hood", "شفاط"], ["micro", "Microwave", "ميكروويف"], ["waste", "Pull-out bins", "سلال مهملات"], ["bottle", "Narrow pull-out", "سلة ضيقة منزلقة"], ["blind", "Corner with a hidden part", "ركن بجزء مخفي"], ["open", "Open shelves", "أرفف مفتوحة"], ["bottles", "Bottle rack", "حامل زجاجات"], ["trays", "Tray slots", "خانات صواني"], ["larder", "Pull-out larder", "خزانة مؤن منزلقة"], ["inner", "Drawers behind a door", "أدراج خلف باب"], ["lift", "Lift-up door", "باب يرتفع لأعلى"], ["round", "Rounded end shelves", "أرفف نهاية دائرية"], ["wine", "Wine cooler", "ثلاجة مشروبات"], ["filler", "Filler strip", "حشوة"], ["panel", "End panel", "جنب نهائي"]];
 const is = (...of: string[]) => (p: P) => of.includes(str(p.kind));
 const choices = (slot: string[], none = false): [string, string, string][] => [...(none ? [["none", "Nothing", "لا شيء"] as [string, string, string]] : []), ...appliances.filter((a) => slot.includes(a.slot)).map((a): [string, string, string] => [a.id, a.label.en, a.label.ar])];
 const hidden = () => false;
@@ -23,46 +23,59 @@ const unit: Gen = {
     len("w", "Width", "العرض", 12, 1500, 600), len("h", "Height", "الارتفاع", 300, 2800, 870), len("d", "Depth", "العمق", 250, 700, 580),
     pick("kind", "What it holds", "وظيفتها", "doors", KINDS, { when: hidden }),
     pick("app", "Oven", "الفرن", "oven60", choices(["oven", "micro", "dish", "fridge", "hood", "warm", "wash", "wine"]), { when: hidden }), pick("app2", "Above the oven", "فوق الفرن", "micro", choices(["oven", "micro", "warm"]), { when: hidden }), pick("on", "In the worktop", "في السطح", "none", choices(["hob", "sink"], true), { when: hidden }),
-    int("n", "Doors", "الأبواب", 1, 2, 2, { when: is("doors", "hood", "micro", "inner", "lift") }), int("drawers", "Drawers", "الأدراج", 2, 5, 3, { when: is("drawers", "inner") }), pick("tidy", "Organisers", "منظمات الأدراج", "none", [["none", "None", "بدون"], ["cutlery", "Cutlery, then plates", "أدوات مائدة ثم أطباق"], ["spice", "Spices, then plates", "توابل ثم أطباق"]], { when: is("drawers") }), int("shelves", "Shelves", "الأرفف", 0, 6, 1, { when: (p) => is("doors", "blind", "tower", "duo", "fridge", "open", "lift")(p) && str(p.on).slice(0, 4) !== "sink" }),
+    int("n", "Doors", "الأبواب", 1, 2, 2, { when: is("doors", "hood", "micro", "inner", "lift") }), int("drawers", "Drawers", "الأدراج", 2, 5, 3, { when: is("drawers", "inner") }), pick("tidy", "Organisers", "منظمات الأدراج", "none", [["none", "None", "بدون"], ["cutlery", "Cutlery, then plates", "أدوات مائدة ثم أطباق"], ["spice", "Spices, then plates", "توابل ثم أطباق"]], { when: is("drawers") }), int("shelves", "Shelves", "الأرفف", 0, 6, 1, { when: (p) => is("doors", "blind", "tower", "duo", "fridge", "open", "lift", "round")(p) && str(p.on).slice(0, 4) !== "sink" }),
     pick("side", "Hidden part on the", "الجزء المخفي على", "left", [["left", "Left", "اليسار"], ["right", "Right", "اليمين"]], { when: is("blind") }), len("bw", "Hidden width", "عرض الجزء المخفي", 300, 800, 650, { when: is("blind") }),
+    pick("end", "Rounded on the", "الجهة الدائرية", "right", [["left", "Left", "اليسار"], ["right", "Right", "اليمين"]], { when: is("round") }),
     pick("inside", "Inside the corner", "داخل الركن", "shelf", [["shelf", "Shelf", "رف"], ["trays", "Swing-out trays", "صوانٍ دوارة للخارج"]], { when: is("blind") }),
     len("oy", "Oven starts at", "بداية الفرن", 300, 1200, 860, { when: is("tower", "duo") }),
-    GRIP((p) => !is("filler", "panel", "open", "bottles", "trays", "wine")(p), "bar"),
-    yes("flute", "Fluted fronts", "واجهات مضلعة", false, { when: (p) => !is("filler", "panel", "open", "bottles", "trays", "wine")(p) }), ...FACES((p) => !p.flute && !is("filler", "panel", "open", "bottles", "trays", "wine")(p)),
+    GRIP((p) => !is("filler", "panel", "open", "bottles", "trays", "wine", "round")(p), "bar"),
+    yes("flute", "Fluted fronts", "واجهات مضلعة", false, { when: (p) => !is("filler", "panel", "open", "bottles", "trays", "wine", "round")(p) }), ...FACES((p) => !p.flute && !is("filler", "panel", "open", "bottles", "trays", "wine", "round")(p)),
+    pick("how", "How the fronts sit", "وضع الواجهات", "over", [["over", "Cover the cabinet", "تغطي الوحدة"], ["inset", "Inset, between the sides", "داخل الوحدة بين الجوانب"], ["frame", "Inset in a face frame", "داخل إطار أمامي"], ["lap", "Lying on a face frame", "فوق إطار أمامي"]], { when: is("doors", "drawers") }),
     pick("base", "Stands on", "القاعدة", "plinth", [["plinth", "Plinth", "وزرة"], ["wall", "Wall-hung", "معلقة"]], { when: hidden }), len("bh", "Plinth height", "ارتفاع الوزرة", 60, 200, 120, { when: (p) => p.base === "plinth" }),
     len("t", "Board thickness", "سُمك اللوح", 12, 25, 18, more), len("gap", "Gap between fronts", "الفراغ بين الواجهات", 1, 8, 3, more), len("bt", "Back thickness", "سُمك الظهر", 3, 25, 6, more), len("wt", "Worktop above", "سُمك السطح", 0, 80, 0, { when: hidden }),
     ...lightDefs(PLACES.map(([key, en, ar, when]) => [key, en, ar, (p) => !is("filler", "panel", "dish", "wine")(p) && (key !== "lside" || !is("drawers", "bottle", "waste", "larder", "bottles")(p)) && (key !== "lshelf" || is("doors", "blind", "tower", "duo", "fridge", "open", "lift")(p)) && (key !== "ldraw" || is("drawers", "oven")(p)) && key !== "lrail" && (!when || key === "ldraw" || when(p))])),
   ],
   build(p) {
     const k = new Kit(), { w, h, d, t, gap, bt } = p, kind = str(p.kind), wall = p.base === "wall", y0 = wall ? 0 : p.bh, ft = t + 2, zf = d / 2 - ft, zb = -d / 2, face = faced(p), inner = w - 2 * t, yb = y0 + t, yt = h - t;
+    // Inset fronts lie between the sides, which then reach the front plane. A face frame covers the edges of the body, and spacers behind it carry hinges and runners; the fronts lie in it or on it.
+    const how = is("doors", "drawers")(p) ? str(p.how) : "over", framed = how === "frame" || how === "lap", rim = framed ? 2 * t : t, clear = inner - (framed ? 2 * t : 0), ahead = how === "inset" ? ft : how === "frame" ? 2 : how === "lap" ? -t : 0;
+    const lip = how === "over" ? 0 : how === "lap" ? rim - 12 : rim, ends: [number, number, number, number] = [lip - w / 2, w / 2 - lip, y0 + lip, h - lip]; // fronts that lie on a frame cover 12 mm of it
     const plinth = () => { if (!wall) k.add("plinth", "Plinth", "وزرة", "front", [w, y0 - 3, t], [0, (y0 - 3) / 2, zf - 40 - t / 2], 0, ["y-"]); };
     const door = (id: string, x0: number, x1: number, a: number, b: number, n = 1, right = false) => { // right: hinged on the right
       for (let q = 0; q < n; q++) {
         const dw = (x1 - x0) / n - gap, x = x0 + ((q + 0.5) * (x1 - x0)) / n, dh = b - a - gap, y = (a + b) / 2, atLeft = n === 2 ? q === 0 : !right, moves = { swing: { x: x - (atLeft ? 1 : -1) * (dw / 2), z: zf + 2, a: atLeft ? -105 : 105 } };
         k.add(`${id}${q}`, "Door", "باب", "front", [dw, dh, t], [x, y, zf + 2 + t / 2], 1, ["x-", "x+", "y-", "y+"], { ...face, ...moves });
-        k.need("hinge", "Soft-close hinge", "مفصلة هادئة", hingesFor(dh));
+        if (how === "over" || how === "lap") k.need("hinge", "Soft-close hinge", "مفصلة هادئة", hingesFor(dh)); else k.need("hinge-inset", "Soft-close hinge for inset doors", "مفصلة هادئة لباب داخلي", hingesFor(dh));
         handle(k, `${id}${q}-h`, str(p.handle), x + (atLeft ? 1 : -1) * (dw / 2 - 35), wall || a > 1000 ? a + Math.min(130, dh / 2) : Math.min(b - Math.min(130, dh / 2), Math.max(a + 130, 1000)), d / 2, true, moves);
         if (dw > 600) k.warn(`Doors ${mm(dw)} wide put a lot of weight on their hinges. Two narrower doors last longer.`, `عرض الباب ${mmAr(dw)} يحمّل المفصلات كثيرًا. بابان أضيق يدومان أطول.`);
       }
     };
     const pull = (id: string, a: number, b: number, roof = b, deep = d - ft - bt) => { // one drawer whose front runs from a to b
-      drawer(k, id, { x: 0, y: (a + b) / 2, w: w - gap, h: b - a - gap, t }, -inner / 2, inner / 2, Math.max(a + 12, yb + 5), Math.min(b - 25, roof), zf, deep, face);
+      drawer(k, id, { x: 0, y: (a + b) / 2, w: w - 2 * lip - gap, h: b - a - gap, t }, -clear / 2, clear / 2, Math.max(a + 12, yb + 5), Math.min(b - 25, roof), zf, deep, face);
       handle(k, `${id}-h`, str(p.handle), 0, b - a > 220 ? b - 60 : (a + b) / 2, d / 2, false, { slide: [0, 0, travel(deep)] });
     };
-    const shelf = (id: string, y: number, fixed: boolean, deep = d - ft - bt) => { k.add(id, fixed ? "Fixed shelf" : "Shelf", fixed ? "رف ثابت" : "رف", "body", [fixed ? inner : inner - 2, t, deep], [0, y, zf - deep / 2], 0, ["z+"]); if (!fixed) k.need("pin", "Shelf pin", "حامل رف", 4); };
-    const shelves = (id: string, a: number, b: number, n: number, deep = d - ft - bt - 20) => { for (let i = 1; i <= n; i++) { const g = (b - a - n * t) / (n + 1); if (g < 90) return; const y = a + i * g + (i - 0.5) * t; k.add(`${id}${i}`, "Shelf", "رف", "body", [inner - 2, t, deep], [0, y, zf - 20 - deep / 2], 0, ["z+"]); k.need("pin", "Shelf pin", "حامل رف", 4); } };
+    const shelf = (id: string, y: number, fixed: boolean, deep = d - ft - bt) => { k.add(id, fixed ? "Fixed shelf" : "Shelf", fixed ? "رف ثابت" : "رف", "body", [fixed ? inner : clear - 2, t, deep], [0, y, zf - deep / 2], 0, ["z+"]); if (!fixed) k.need("pin", "Shelf pin", "حامل رف", 4); };
+    const shelves = (id: string, a: number, b: number, n: number, deep = d - ft - bt - 20) => { for (let i = 1; i <= n; i++) { const g = (b - a - n * t) / (n + 1); if (g < 90) return; const y = a + i * g + (i - 0.5) * t; k.add(`${id}${i}`, "Shelf", "رف", "body", [clear - 2, t, deep], [0, y, zf - 20 - deep / 2], 0, ["z+"]); k.need("pin", "Shelf pin", "حامل رف", 4); } };
     const back = (id: string, a: number, b: number) => k.add(id, "Back", "ظهر", "back", [w, b - a, bt], [0, (a + b) / 2, zb + bt / 2], 1);
     /** The body. An oven needs air, so its part of the back stays open, and a sink or a hob needs the top open. */
     const body = (open: boolean, holes: [number, number][] = []) => {
-      const cd = d - ft - bt, cz = zf - cd / 2;
+      const cd = d - ft - bt + ahead, zt = zf + ahead, cz = zt - cd / 2;
       for (const [s, a] of [["l", -1], ["r", 1]] as const) k.add(`side-${s}`, "Side", "جنب", "body", [t, h - y0, cd], [a * (w / 2 - t / 2), (h + y0) / 2, cz], 1, ["z+"]);
       k.add("bottom", "Bottom", "قاع", "body", [inner, t, cd], [0, y0 + t / 2, cz], 0, ["z+"]);
-      if (open) { k.add("rail-f", "Top rail", "عارضة علوية", "body", [inner, t, 80], [0, h - t / 2, zf - 40], 0, ["z+"]); k.add("rail-b", "Top rail", "عارضة علوية", "body", [inner, t, 80], [0, h - t / 2, zb + bt + 40], 0); }
+      if (open) { k.add("rail-f", "Top rail", "عارضة علوية", "body", [inner, t, 80], [0, h - t / 2, zt - 40], 0, ["z+"]); k.add("rail-b", "Top rail", "عارضة علوية", "body", [inner, t, 80], [0, h - t / 2, zb + bt + 40], 0); }
       else k.add("top", "Top", "سطح", "body", [inner, t, cd], [0, h - t / 2, cz], 0, ["z+"]);
       let from = y0, n = 1; for (const [a, b] of [...holes, [h, h]] as [number, number][]) { if (a - from > 40) back(holes.length ? `back-${n++}` : "back", from, a); from = b; }
       if (wall) k.need("hanger", "Cabinet wall hanger (pair)", "علّاقة حائط (زوج)", 1);
       else { k.need("foot", "Adjustable cabinet foot", "رجل وحدة قابلة للضبط", 4); k.need("clip", "Plinth clip", "مشبك وزرة", 2); }
       if (!wall && h > 1400) k.need("tip", "Anti-tip wall bracket", "زاوية تثبيت بالحائط", 2);
+      if (framed) {
+        for (const [s, a] of [["l", -1], ["r", 1]] as const) {
+          k.add(`frame-${s}`, "Frame stile", "قائم الإطار", "front", [rim, h - y0, t], [(a * (w - rim)) / 2, (h + y0) / 2, zt + t / 2], 1, ["x-", "x+"]);
+          k.add(`pack-${s}`, "Spacer behind the frame", "حشوة خلف الإطار", "body", [t, yt - yb, cd], [(a * (clear + t)) / 2, (yb + yt) / 2, cz], 1);
+        }
+        for (const [s, y] of [["b", y0 + rim / 2], ["t", h - rim / 2]] as const) k.add(`frame-${s}`, "Frame rail", "عارضة الإطار", "front", [w - 2 * rim, rim, t], [0, y, zt + t / 2], 0, ["y-", "y+"]);
+        k.need("screw-pocket", "Pocket-hole screw", "مسمار جيب", 8); // two at each end of a rail
+      }
     };
     /** An oven or a microwave standing on `y`. */
     const heat = (id: string, a: Appliance, y: number) => {
@@ -119,6 +132,15 @@ const unit: Gen = {
       if (Math.abs(w - a.w[0]) > 4) k.stop(`${a.label.en} needs a bay ${mm(a.w[0])} wide.`, `${a.label.ar} تحتاج مكانًا عرضه ${mmAr(a.w[0])}.`); if (h < a.h[0]) k.stop(`${a.label.en} needs ${mm(a.h[0])} under the worktop. This one has ${mm(h)}.`, `${a.label.ar} تحتاج ${mmAr(a.h[0])} تحت السطح. المتاح ${mmAr(h)}.`); if (d < a.d) k.stop(`${a.label.en} needs ${mm(a.d)} of depth.`, `${a.label.ar} تحتاج عمق ${mmAr(a.d)}.`);
       return k;
     }
+    if (kind === "round") { // open shelves at the end of a run: a side against the neighbour, and every level rounded where people walk past
+      const e = str(p.end) === "left" ? -1 : 1, r = Math.min(w - t - 20, d - bt - 60), lw = w - t, deep = d - bt, z = zb + bt + deep / 2, level = (id: string, en: string, ar: string, y: number) => k.add(id, en, ar, "body", [lw, t, deep], [(e * t) / 2, y, z], 0, [e > 0 ? "x+" : "x-", "z+"], { shape: "snip", snip: { side: e, cut: [r, r], round: true } });
+      k.add("side", "Side", "جنب", "body", [t, h - y0, deep], [(-e * lw) / 2, (h + y0) / 2, z], 1, ["z+"]); k.add("back", "Back", "ظهر", "back", [w, h - y0, bt], [0, (h + y0) / 2, zb + bt / 2], 1);
+      level("bottom", "Bottom", "قاع", y0 + t / 2); level("top", "Top", "سطح", h - t / 2); const n = p.shelves; for (let i = 1; i <= n; i++) { const g = (yt - yb - n * t) / (n + 1); if (g > 90) level(`shelf${i}`, "Fixed shelf", "رف ثابت", yb + i * g + (i - 0.5) * t); }
+      const in_ = r * (1 - Math.SQRT1_2) + 20; // the plinth keeps its square corner, inside the curve
+      if (wall) k.need("hanger", "Cabinet wall hanger (pair)", "علّاقة حائط (زوج)", 1);
+      else { k.add("plinth-f", "Plinth", "وزرة", "front", [w - in_, y0 - 3, t], [(-e * in_) / 2, (y0 - 3) / 2, d / 2 - in_ - t / 2], 0, ["y-"]); k.add("plinth-s", "Plinth", "وزرة", "front", [t, y0 - 3, d - in_ - t], [e * (w / 2 - in_ - t / 2), (y0 - 3) / 2, (-in_ - t) / 2], 2, ["y-"]); k.need("foot", "Adjustable cabinet foot", "رجل وحدة قابلة للضبط", 4); k.need("clip", "Plinth clip", "مشبك وزرة", 2); if (h < 1400) k.warn("A worktop laid over this unit keeps its square corner. Ask for it to be rounded with the shelves.", "السطح فوق هذه الوحدة يبقى بركن مربع. اطلب تدويره مثل الأرفف."); else k.need("tip", "Anti-tip wall bracket", "زاوية تثبيت بالحائط", 2); }
+      fitLights(k, p); return k;
+    }
     const fill = (what: string, doors: boolean) => fillBay(k, "in", what, { x0: -inner / 2, x1: inner / 2, y0: yb, y1: yt, z0: zb + bt, z1: zf, doors, t }, p);
     if (kind === "open") { body(false); shelves("shelf", yb, yt, p.shelves, d - ft - bt); for (const q of k.parts) if (q.key.startsWith("shelf")) q.pos = [q.pos[0], q.pos[1], zf - q.size[2] / 2]; }
     if (kind === "bottles") { body(false); fill("bottles", false); }
@@ -142,10 +164,10 @@ const unit: Gen = {
         const out = 400, moves = { slide: [0, 0, out] as V3 }; k.add("front0", "Pull-out front", "واجهة منزلقة", "front", [w - gap, h - y0 - gap, t], [0, (h + y0) / 2, zf + 2 + t / 2], 1, ["x-", "x+", "y-", "y+"], { ...face, ...moves }); handle(k, "front0-h", str(p.handle), 0, h - 60, d / 2, false, moves);
         const n = inner > 420 ? 2 : 1, bw = (inner - 40) / n; for (let i = 0; i < n; i++) bought(k, `bin${i}`, "Bin", "سلة", { m: "mdf", f: "paint", c: i ? "#5a6258" : "#4a4a48" }, [bw - 14, Math.min(420, high - yb - 60), 380], [((i + 0.5) / n - 0.5) * (inner - 40), yb + 20 + Math.min(420, high - yb - 60) / 2, zf - 210], { shape: "soft", axis: 1, k: 22, ...moves });
         k.need(`bins-${n}`, `Pull-out bin frame, ${n} ${n > 1 ? "bins" : "bin"}`, `نظام سلال مهملات منزلق (${n})`, 1);
-      } else door("door", -w / 2, w / 2, y0, h, p.n);
+      } else door("door", ...ends, p.n);
     }
     if (kind === "drawers") { // the top one is shallow, the rest are deep enough for pots
-      body(true); const all = h - y0, n = p.drawers, first = n > 2 ? Math.min(180, all / n) : all / n; let y = h;
+      body(true); const all = h - y0 - 2 * lip, n = p.drawers, first = n > 2 ? Math.min(180, all / n) : all / n; let y = h - lip;
       for (let j = 0; j < n; j++) { const tall = j === 0 ? first : (all - first) / (n - 1); pull(`drawer${j}`, y - tall, y, j === 0 && on ? high : yt - 10); y -= tall; }
       if (str(p.tidy) !== "none") organise(k, str(p.tidy), n);
       if (sinking) k.stop("A sink cannot go over drawers. Choose doors.", "لا يمكن وضع حوض فوق الأدراج. اختر أبوابًا.");
@@ -232,7 +254,8 @@ function organise(k: Kit, what: string, n: number) {
 const elbow: Gen = {
   defs: [
     len("w", "Along the first wall", "على الحائط الأول", 550, 1500, 900), len("b", "Along the second wall", "على الحائط الثاني", 550, 1500, 900), len("h", "Height", "الارتفاع", 300, 2800, 870), len("leg", "Depth of each side", "عمق كل جانب", 280, 700, 580),
-    yes("doors", "Doors", "أبواب", true), pick("inside", "Inside the corner", "داخل الركن", "shelf", [["shelf", "Shelves", "أرفف"], ["carousel", "Turning trays", "صوانٍ دوارة"], ["rail", "Hanging rails", "مواسير تعليق"]]), int("shelves", "Shelves", "الأرفف", 1, 6, 1),
+    yes("doors", "Doors", "أبواب", true), pick("front", "Front", "الواجهة", "fold", [["fold", "Folding, into the corner", "قابلة للطي داخل الركن"], ["angle", "One door across the corner", "باب واحد مائل"]], { when: (p) => p.base === "wall" || p.h > 1400 }), pick("inside", "Inside the corner", "داخل الركن", "shelf", [["shelf", "Shelves", "أرفف"], ["carousel", "Turning trays", "صوانٍ دوارة"], ["rail", "Hanging rails", "مواسير تعليق"]]), int("shelves", "Shelves", "الأرفف", 1, 6, 1),
+    pick("hang", "Hinged on the", "المفصلات على", "right", [["right", "Right", "اليمين"], ["left", "Left", "اليسار"]], { when: (p) => p.doors && str(p.front) === "angle" && (p.base === "wall" || p.h > 1400) }),
     GRIP((p) => p.doors, "bar"),
     yes("flute", "Fluted fronts", "واجهات مضلعة", false, { when: (p) => p.doors }), ...FACES((p) => p.doors && !p.flute),
     pick("base", "Stands on", "القاعدة", "plinth", [["plinth", "Plinth", "وزرة"], ["wall", "Wall-hung", "معلقة"]], { when: hidden }), len("bh", "Plinth height", "ارتفاع الوزرة", 60, 200, 120, { when: (p) => p.base === "plinth" }),
@@ -240,14 +263,19 @@ const elbow: Gen = {
     ...lightDefs(PLACES.filter(([key]) => key !== "ldraw")),
   ],
   build(p) {
-    const k = new Kit(), { w, b, h, t, gap, bt } = p, D = p.leg, wall = p.base === "wall", y0 = wall ? 0 : p.bh, ft = p.doors ? t + 2 : 0, x0 = -w / 2, z0 = -b / 2, x1 = w / 2, z1 = b / 2, cd = D - ft, face = faced(p), role: Role = "body";
+    const k = new Kit(), { w, b, h, t, gap, bt } = p, D = p.leg, wall = p.base === "wall", y0 = wall ? 0 : p.bh, ft = p.doors ? t + 2 : 0, x0 = -w / 2, z0 = -b / 2, x1 = w / 2, z1 = b / 2, cd = D - ft, face = faced(p), role: Role = "body", angled = str(p.front) === "angle" && (wall || h > 1400);
     if (w - D < 160 || b - D < 160) k.stop(`Each side must reach at least ${mm(D + 160)} so the corner can open.`, `كل جانب يجب ألا يقل عن ${mmAr(D + 160)} حتى يفتح الركن.`);
     // Every level is two boards joined on the line where the second side starts
-    const level = (id: string, en: string, ar: string, y: number, inset: number) => { const c = cd - inset; k.add(`${id}-a`, en, ar, role, [w - 2 * t, t, c - bt], [0, y, z0 + bt + (c - bt) / 2], 0, ["z+"]); k.add(`${id}-b`, en, ar, role, [c - bt, t, b - t - c], [x0 + bt + (c - bt) / 2, y, z0 + c + (b - t - c) / 2], 2, ["x+"]); k.need("joint", "Worktop or shelf joining bolt", "وصلة ربط ألواح", 2); };
+    // An angled front runs straight between the two sides, which reach forward to close the wedge beside the door: `n_` points out of it, `u` along it from the first side
+    const lx = w - t - cd, lz = b - t - cd, deep = angled ? D : cd, L = Math.hypot(lx, lz), n_ = [lz / L, lx / L], u = [-lx / L, lz / L], on = (s: number, out: number): [number, number] => [x1 - t + u[0] * s + n_[0] * out, z0 + cd + u[1] * s + n_[1] * out];
+    const level = (id: string, en: string, ar: string, y: number, inset: number) => {
+      if (angled) return void k.add(id, en, ar, role, [w - t - bt, t, b - t - bt], [(bt - t) / 2, y, (bt - t) / 2], 0, [], { shape: "snip", snip: { side: 1, cut: [lx + (inset * L) / lz, lz + (inset * L) / lx] } });
+      const c = cd - inset; k.add(`${id}-a`, en, ar, role, [w - 2 * t, t, c - bt], [0, y, z0 + bt + (c - bt) / 2], 0, ["z+"]); k.add(`${id}-b`, en, ar, role, [c - bt, t, b - t - c], [x0 + bt + (c - bt) / 2, y, z0 + c + (b - t - c) / 2], 2, ["x+"]); k.need("joint", "Worktop or shelf joining bolt", "وصلة ربط ألواح", 2); };
     level("bottom", "Bottom", "قاع", y0 + t / 2, 0); level("top", "Top", "سطح", h - t / 2, 0);
-    k.add("side-a", "Side", "جنب", role, [t, h - y0, cd - bt], [x1 - t / 2, (h + y0) / 2, z0 + bt + (cd - bt) / 2], 1, ["z+"]); k.add("side-b", "Side", "جنب", role, [cd - bt, h - y0, t], [x0 + bt + (cd - bt) / 2, (h + y0) / 2, z1 - t / 2], 1, ["x+"]);
+    k.add("side-a", "Side", "جنب", role, [t, h - y0, deep - bt], [x1 - t / 2, (h + y0) / 2, z0 + bt + (deep - bt) / 2], 1, ["z+"]); k.add("side-b", "Side", "جنب", role, [deep - bt, h - y0, t], [x0 + bt + (deep - bt) / 2, (h + y0) / 2, z1 - t / 2], 1, ["x+"]);
     k.add("back-a", "Back", "ظهر", "back", [w, h - y0, bt], [0, (h + y0) / 2, z0 + bt / 2], 1); k.add("back-b", "Back", "ظهر", "back", [bt, h - y0, b - bt], [x0 + bt / 2, (h + y0) / 2, bt / 2], 1);
-    if (!wall) { k.add("plinth-a", "Plinth", "وزرة", "front", [w - D + 40 + t, y0 - 3, t], [x1 - (w - D + 40 + t) / 2, (y0 - 3) / 2, z0 + cd - 40 - t / 2], 0, ["y-"]); k.add("plinth-b", "Plinth", "وزرة", "front", [t, y0 - 3, b - cd + 40], [x0 + cd - 40 - t / 2, (y0 - 3) / 2, z1 - (b - cd + 40) / 2], 2, ["y-"]); k.need("foot", "Adjustable cabinet foot", "رجل وحدة قابلة للضبط", 5); k.need("clip", "Plinth clip", "مشبك وزرة", 4); }
+    if (!wall && angled) { const q = (40 - t) * Math.min(...n_), s0 = -(t * L + q * lz) / lx, s1 = L + (t * L + q * lx) / lz, [x, z] = on((s0 + s1) / 2, -q - t / 2); k.add("plinth", "Plinth", "وزرة", "front", [s1 - s0 - 2, y0 - 3, t], [x, (y0 - 3) / 2, z], 0, ["y-"], { tilt: [0, (Math.atan2(n_[0], n_[1]) * 180) / Math.PI, 0] }); k.need("foot", "Adjustable cabinet foot", "رجل وحدة قابلة للضبط", 5); k.need("clip", "Plinth clip", "مشبك وزرة", 2); k.need("tip", "Anti-tip wall bracket", "زاوية تثبيت بالحائط", 2); }
+    else if (!wall) { k.add("plinth-a", "Plinth", "وزرة", "front", [w - D + 40 + t, y0 - 3, t], [x1 - (w - D + 40 + t) / 2, (y0 - 3) / 2, z0 + cd - 40 - t / 2], 0, ["y-"]); k.add("plinth-b", "Plinth", "وزرة", "front", [t, y0 - 3, b - cd + 40], [x0 + cd - 40 - t / 2, (y0 - 3) / 2, z1 - (b - cd + 40) / 2], 2, ["y-"]); k.need("foot", "Adjustable cabinet foot", "رجل وحدة قابلة للضبط", 5); k.need("clip", "Plinth clip", "مشبك وزرة", 4); }
     else k.need("hanger", "Cabinet wall hanger (pair)", "علّاقة حائط (زوج)", 2);
     const yb = y0 + t, yt = h - t, n = p.shelves, inside = str(p.inside);
     if (inside === "carousel") {
@@ -259,7 +287,12 @@ const elbow: Gen = {
       k.add("rail-a", "Hanging rail", "ماسورة تعليق", "metal", [w - D - t, 25, 25], [x1 - t - (w - D - t) / 2, y, z0 + cd / 2], 0, undefined, cyl(0)); k.add("rail-b", "Hanging rail", "ماسورة تعليق", "metal", [25, 25, b - D - t], [x0 + cd / 2, y, z1 - t - (b - D - t) / 2], 2, undefined, cyl(2)); k.need("rail", "Hanging rail with ends", "ماسورة تعليق بأطرافها", 2);
       k.add("post", "Corner post", "قائم ركن", role, [t, y - yb + 40, 120], [x0 + bt + t / 2 + 30, (y + 40 + yb) / 2, z0 + bt + 60], 1);
     } else for (let i = 1; i <= n; i++) { const g = (yt - yb - n * t) / (n + 1); if (g > 90) { level(`shelf${i}`, "Shelf", "رف", yb + i * g + (i - 0.5) * t, 20); k.need("pin", "Shelf pin", "حامل رف", 6); } }
-    if (p.doors) { // two leaves joined at the inner corner turn together
+    if (p.doors && angled) { // drawn as a straight door first, then turned into place with everything on it
+      const trim = (a: number, c: number) => ((2 + t) * a + (L * gap) / 2) / c, sa = trim(lz, lx), sb = trim(lx, lz), dw = L - sa - sb, dh = h - y0 - gap, y = (h + y0) / 2, right = str(p.hang) !== "left", from = k.parts.length, deg = (Math.atan2(n_[0], n_[1]) * 180) / Math.PI, [ox, oz] = on(sa + dw / 2, 0), to = (x: number, z: number): [number, number] => [ox - u[0] * x + n_[0] * z, oz - u[1] * x + n_[1] * z], moves = { swing: { x: (right ? dw : -dw) / 2, z: 2, a: right ? 100 : -100 } };
+      k.add("door0", "Door", "باب", "front", [dw, dh, t], [0, y, 2 + t / 2], 1, ["x-", "x+", "y-", "y+"], { ...face, ...moves }); handle(k, "door0-h", str(p.handle), (right ? -1 : 1) * (dw / 2 - 35), wall ? y0 + Math.min(130, dh / 2) : 1000, 2 + t, true, moves);
+      for (const q of k.parts.slice(from)) { const [x, z] = to(q.pos[0], q.pos[2]), [hx, hz] = to(moves.swing.x, moves.swing.z); q.pos = [x, q.pos[1], z]; q.tilt = [q.tilt?.[0] ?? 0, deg + (q.tilt?.[1] ?? 0), q.tilt?.[2] ?? 0]; q.swing = { x: hx, z: hz, a: moves.swing.a }; }
+      k.need("hinge-45", "Soft-close hinge for an angled corner door", "مفصلة هادئة لباب ركن مائل", hingesFor(dh)); k.warn("Hinges for an angled door differ from maker to maker. Mark their plates from the drawing of the hinge you buy.", "مفصلات الباب المائل تختلف من مصنع لآخر. حدد أماكن القواعد من رسم المفصلة التي تشتريها.");
+    } else if (p.doors) { // two leaves joined at the inner corner turn together
       const dh = h - y0 - gap, y = (h + y0) / 2, aw = w - D - gap, bw = b - D - gap, zf = z0 + D - t / 2, xf = x0 + D - t / 2, moves = { swing: { x: x1 - gap / 2, z: z0 + cd, a: 105 } }, hy = wall ? y0 + 130 : Math.min(h - 130, Math.max(y0 + 130, 1000)), out = { ...face };
       k.add("door0", "Corner door", "باب ركن", "front", [aw, dh, t], [x0 + D + gap / 2 + aw / 2, y, zf], 1, ["x-", "x+", "y-", "y+"], { ...out, ...moves });
       k.add("door1", "Corner door", "باب ركن", "front", [t, dh, bw], [xf, y, z0 + D + gap / 2 + bw / 2], 1, ["z-", "z+", "y-", "y+"], moves);

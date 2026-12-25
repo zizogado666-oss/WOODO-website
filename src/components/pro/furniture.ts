@@ -407,14 +407,15 @@ export const templates: Template[] = [
 
   // Kitchen units. Each is a real cabinet with the opening its appliance asks for.
   ...([
-    ["kbase", "Base unit", "وحدة سفلية", { w: 800 }], ["kdrawers", "Drawer unit", "وحدة أدراج", { w: 800, kind: "drawers" }], ["ksink", "Sink unit", "وحدة حوض", { w: 800, on: "sink50" }], ["koven", "Oven and hob unit", "وحدة فرن وبوتاجاز", { w: 600, kind: "oven", on: "hob60" }], ["khob", "Hob over drawers", "بوتاجاز فوق أدراج", { w: 900, kind: "drawers", on: "hob60" }], ["kdish", "Dishwasher bay", "مكان غسالة أطباق", { w: 600, kind: "dish", app: "dish60" }],
+    ["kbase", "Base unit", "وحدة سفلية", { w: 800 }], ["kdrawers", "Drawer unit", "وحدة أدراج", { w: 800, kind: "drawers" }], ["kinset", "Inset base unit", "وحدة بواجهات داخلية", { w: 800, how: "inset", frame: "shaker" }], ["kframe", "Face-frame base unit", "وحدة بإطار أمامي", { w: 900, how: "frame", frame: "raised" }], ["ksink", "Sink unit", "وحدة حوض", { w: 800, on: "sink50" }], ["koven", "Oven and hob unit", "وحدة فرن وبوتاجاز", { w: 600, kind: "oven", on: "hob60" }], ["khob", "Hob over drawers", "بوتاجاز فوق أدراج", { w: 900, kind: "drawers", on: "hob60" }], ["kdish", "Dishwasher bay", "مكان غسالة أطباق", { w: 600, kind: "dish", app: "dish60" }],
     ["kwaste", "Pull-out bins", "وحدة سلال مهملات", { w: 450, kind: "waste" }], ["kbottle", "Narrow pull-out", "وحدة ضيقة منزلقة", { w: 300, kind: "bottle" }], ["kblind", "Corner with a hidden part", "وحدة ركن بجزء مخفي", { w: 1100, kind: "blind" }],
     ["kwall", "Wall unit", "وحدة علوية", { w: 800, h: 720, d: 350, base: "wall", shelves: 2 }], ["khood", "Hood unit", "وحدة شفاط", { w: 600, h: 720, d: 350, base: "wall", kind: "hood", app: "hood60" }], ["kmicro", "Microwave wall unit", "وحدة ميكروويف علوية", { w: 600, h: 720, d: 350, base: "wall", kind: "micro", app: "micro" }],
     ["ktall", "Tall larder", "خزانة مؤن طويلة", { w: 600, h: 2200, shelves: 5, n: 1 }], ["ktower", "Tall oven unit", "عمود فرن", { w: 600, h: 2200, kind: "tower" }], ["kduo", "Tall oven and microwave unit", "عمود فرن وميكروويف", { w: 600, h: 2200, kind: "duo" }], ["kfridge", "Built-in fridge unit", "وحدة ثلاجة مدمجة", { w: 600, h: 2200, kind: "fridge", app: "fridge" }],
     ["kfiller", "Filler strip", "حشوة", { w: 50, kind: "filler" }], ["kpanel", "End panel", "جنب نهائي", { w: 18, kind: "panel", d: 600 }],
   ] as [string, string, string, Template["set"]][]).map(([id, en, ar, set]) => T(id, en, ar, "kitchen", "unit", set, sage)),
   T("kcorner", "L-shaped corner unit", "وحدة ركن على شكل L", "kitchen", "elbow", {}, sage), T("kcarousel", "Corner unit with turning trays", "وحدة ركن بصوانٍ دوارة", "kitchen", "elbow", { inside: "carousel" }, sage),
-  T("kwallcorner", "Corner wall unit", "وحدة ركن علوية", "kitchen", "elbow", { w: 600, b: 600, leg: 350, h: 720, base: "wall", shelves: 2 }, sage),
+  T("kwallcorner", "Corner wall unit", "وحدة ركن علوية", "kitchen", "elbow", { w: 600, b: 600, leg: 350, h: 720, base: "wall", shelves: 2 }, sage), T("kwallangle", "Angled corner wall unit", "وحدة ركن علوية مائلة", "kitchen", "elbow", { w: 600, b: 600, leg: 350, h: 720, base: "wall", shelves: 2, front: "angle" }, sage),
+  T("ktallangle", "Angled corner larder", "خزانة مؤن ركن مائلة", "kitchen", "elbow", { w: 900, b: 900, leg: 580, h: 2200, shelves: 5, front: "angle" }, sage),
   T("worktop", "Worktop", "سطح عمل", "kitchen", "worktop", {}, { top: { m: "marble", f: "raw" }, body: { m: "marble", f: "raw" } }),
   T("robecorner", "Corner wardrobe", "دولاب ركن", "bedroom", "elbow", { w: 1100, b: 1100, leg: 600, h: 2400, inside: "rail", doors: false, bh: 80, bt: 8 }, { body: { m: "oak-block", f: "matt" } }),
 
@@ -451,6 +452,7 @@ export const templates: Template[] = [
     ["clothes", "Hanging clothes", "ملابس معلقة", "decor", "things", { kind: "clothes", w: 600, n: 8 }, { body: { m: "cotton", f: "raw", c: "#3c4148" }, soft: { m: "linen", f: "raw" }, accent: { m: "cotton", f: "raw", c: "#8d7a64" }, back: { m: "cotton", f: "raw", c: "#e6e0d4" } }, "top"],
     ["tvset", "Television", "تلفزيون", "decor", "screen", {}, dark, "wall", 950],
     ["monitor", "Monitor", "شاشة كمبيوتر", "decor", "screen", { w: 610, kind: "monitor" }, dark, "top"],
+    ["monitorarm", "Monitor on an arm", "شاشة على ذراع", "decor", "screen", { w: 610, kind: "arm" }, dark, "top"],
     ["laptop", "Laptop", "لابتوب", "decor", "screen", { w: 320, kind: "laptop" }, { ...dark, metal: { m: "stainless", f: "raw" } }, "top"],
     ["column", "Column", "عمود", "build", "fixture", { w: 300, d: 300, h: 2800 }, plaster],
     ["roundcolumn", "Round column", "عمود دائري", "build", "fixture", { w: 300, d: 300, h: 2800, kind: "roundcolumn" }, plaster],
@@ -465,6 +467,9 @@ export const templates: Template[] = [
     ["toilet", "Toilet", "مرحاض", "build", "fixture", { w: 380, h: 800, d: 660, kind: "toilet" }, white],
     ["bath", "Bathtub", "بانيو", "build", "fixture", { w: 1700, h: 560, d: 750, kind: "bath" }, white],
     ["shower", "Shower screen", "زجاج دش", "build", "fixture", { w: 1000, h: 2000, d: 30, kind: "shower" }, { glass: { m: "glass", f: "raw" }, metal: { m: "steel", f: "raw" } }],
+    ["stairs", "Straight stairs", "سلم مستقيم", "build", "fixture", { w: 1000, h: 3060, d: 5040, kind: "stairs" }, { ...plaster, accent: { m: "oak-euro", f: "oil" } }],
+    ["fireplace", "Fireplace", "مدفأة", "build", "fixture", { w: 1400, h: 1150, d: 350, kind: "fireplace" }, { body: { m: "marble-beige", f: "raw" }, accent: { m: "granite", f: "raw" }, back: { m: "mdf", f: "paint", c: "#1c1a18" }, soft: { m: "pine", f: "raw" } }],
+    ["glasswall", "Glass partition", "قاطع زجاج", "build", "fixture", { w: 2800, h: 2600, d: 50, kind: "glasswall" }, { glass: { m: "glass", f: "raw" }, metal: { m: "alu-black", f: "raw" } }],
     ["person", "Person", "شخص", "people", "person", {}, { body: { m: "ceramic", f: "raw", c: "#b8ab9a" } }],
   ] as [string, string, string, Group, GenId, Template["set"], Looks, Template["on"]?, number?][]).map(([id, en, ar, g, gen, set, looks, on, up]): Template => ({ ...T(id, en, ar, g, gen, set, looks), prop: true, on, up, old: ["hob", "oven"].includes(id) })),
   ...rows.map(([id, en, ar, g, gen, set, look, x]): Template => ({ ...T(id, en, ar, g as Group, gen as GenId, set, look), ...x })),
