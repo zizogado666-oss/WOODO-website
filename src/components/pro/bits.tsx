@@ -2,16 +2,17 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { L, Lang } from "@/lib/i18n";
 import type { Formula } from "./furniture";
-import { finish, finishes, material, materials, paints, takesFinish, type Look, type Material } from "./materials";
+import { finish, material, takesFinish, type Custom, type Look, type Material } from "./materials";
 import { evaluate, show, type Unit } from "./units";
 
-export const Env = createContext<{ lang: Lang; unit: Unit }>({ lang: "en", unit: "mm" });
+export const Env = createContext<{ lang: Lang; unit: Unit; /** What the open design is made of already. */ used?: Look[]; /** Keeps one of the person's own materials with the design, or takes it out. */ onMat?: (c: Custom, gone?: boolean) => void }>({ lang: "en", unit: "mm" });
 export const useT = () => { const { lang } = useContext(Env); return (l: L) => l[lang]; };
 export const unitName: Record<Unit, L> = { mm: { en: "mm", ar: "مم" }, cm: { en: "cm", ar: "سم" }, m: { en: "m", ar: "م" }, ft: { en: "ft and in", ar: "قدم وبوصة" }, in: { en: "in", ar: "بوصة" } };
 export const lengthText = (mm: number, unit: Unit, lang: Lang) => (unit === "ft" ? show(mm, unit) : `${show(mm, unit)} ${unitName[unit][lang]}`);
 export const useSay = () => { const { lang, unit } = useContext(Env); return (mm: number) => lengthText(mm, unit, lang); };
 
 const ICONS = {
+  back: "M12.5 4L6.5 10l6 6", about: "M10 17.500a7.500 7.500 0 1 0 0-15 7.500 7.500 0 0 0 0 15zM10 9v4.500M10 6v.500",
   select: "M5 3l11 7-5 1.2L8.4 16z", move: "M10 2v16M2 10h16M10 2L8 4.4M10 2l2 2.4M10 18l-2-2.4M10 18l2-2.4M2 10l2.4-2M2 10l2.4 2M18 10l-2.4-2M18 10l-2.4 2", rotate: "M16.5 10A6.5 6.5 0 1 1 13 4.2M13 1.5v3.2h-3.2", size: "M3 17V8.5h8.5V17zM11.5 3H17v5.5M17 3l-6 6",
   measure: "M2.5 13.5l11-11 4 4-11 11zM6 10l2 2M8.5 7.5l1.4 1.4M11 5l2 2", undo: "M7 4L3 8l4 4M3 8h9a4.5 4.5 0 0 1 0 9H8", redo: "M13 4l4 4-4 4M17 8H8a4.5 4.5 0 0 0 0 9h4", eye: "M1.8 10S5 4.5 10 4.5 18.2 10 18.2 10 15 15.5 10 15.5 1.8 10 1.8 10zM10 12.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z", hidden: "M3 3l14 14M6 5.6A8.600 8.600 0 0 1 10 4.500c5 0 8.200 5.500 8.200 5.500a14 14 0 0 1-2.600 3.100M4 7.300A14 14 0 0 0 1.800 10S5 15.500 10 15.500a8 8 0 0 0 3-.6",
   lock: "M4.500 9h11v8h-11zM6.500 9V6.500a3.500 3.500 0 0 1 7 0V9", unlock: "M4.500 9h11v8h-11zM6.500 9V6.500a3.500 3.500 0 0 1 6.600-1.600", bin: "M3.500 5.500h13M8 5.500V3h4v2.500M5 5.500l.8 11.500h8.400L15 5.500M8.300 8.500v5.500M11.700 8.500v5.500", copy: "M7 7h10v10H7zM13 7V3H3v10h4", find: "M8.500 14.500a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM13 13l4.500 4.500",
@@ -118,7 +119,7 @@ export function Choice<V extends string>({ label, value, of, onChange, disabled 
   return <div className="grid grid-cols-[1fr_var(--choice,116px)] items-center gap-x-3"><label htmlFor={id} className="leading-tight text-(--dim)">{label}</label><select id={id} className="pro-in" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as V)}>{of.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>;
 }
 export const Section = ({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) => (
-  <section className="grid gap-2 border-b border-(--line) px-4 py-4"><div className="flex min-h-6 items-center justify-between"><h3 className="font-medium">{title}</h3>{aside}</div>{children}</section>
+  <section className="grid grid-cols-[minmax(0,1fr)] gap-2 border-b border-(--line) px-4 py-4"><div className="flex min-h-6 items-center justify-between"><h3 className="font-medium">{title}</h3>{aside}</div>{children}</section>
 );
 
 /* ---------- Materials ---------- */
@@ -128,45 +129,17 @@ const patch = (m: Material) => {
   if (m.tex === "vein") return `linear-gradient(118deg, transparent 38%, ${m.dark} 41%, transparent 45% 66%, ${m.dark} 67%, transparent 69%), ${m.light}`;
   if (m.tex === "weave" || m.tex === "loop") return `repeating-linear-gradient(0deg, ${m.dark}55 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, ${m.dark}55 0 1px, transparent 1px 3px), ${m.light}`;
   if (m.tex === "pits" || m.tex === "speck") return `radial-gradient(${m.dark} 0.8px, transparent 1.2px) 0 0/7px 5px, ${m.light}`;
+  if (m.img) return `url("${m.img}") center/cover ${m.light}`;
+  if (m.tex === "chips") return `radial-gradient(${m.dark} 1.6px, transparent 2px) 0 0/9px 7px, radial-gradient(#7778 1.2px, transparent 1.6px) 4px 5px/11px 9px, ${m.light}`;
   if (!m.grain) return m.light;
   const ch = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255, row = (i: number) => `<feFunc${"RGB"[i]} type="table" tableValues="${ch(m.dark, i).toFixed(3)} ${((ch(m.dark, i) + ch(m.light, i)) / 2).toFixed(3)} ${ch(m.light, i).toFixed(3)} ${ch(m.light, i).toFixed(3)}"/>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><filter id="g" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="${(0.55 / m.ring + 0.05).toFixed(3)} .008" numOctaves="3" seed="${m.ring}"/><feColorMatrix values="2.2 0 0 0 -.6 2.2 0 0 0 -.6 2.2 0 0 0 -.6 0 0 0 0 1"/><feComponentTransfer>${[0, 1, 2].map(row).join("")}</feComponentTransfer></filter><rect width="64" height="64" filter="url(#g)"/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") center/cover ${m.light}`;
 };
-const patches = new Map(materials.map((m) => [m.id, patch(m)]));
-export const Swatch = ({ look, className = "h-7 w-7" }: { look: Look; className?: string }) => <span aria-hidden className={`inline-block shrink-0 border border-black/20 ${className}`} style={{ background: look.c && (look.f === "paint" || !takesFinish(material(look.m))) ? look.c : patches.get(look.m) }} />;
+const patches = new Map<string, string>();
+export const patchOf = (m: Material) => { const k = `${m.id}${m.rev ?? ""}`, had = patches.get(k); if (had) return had; const p = patch(m); patches.set(k, p); return p; };
+export const Swatch = ({ look, className = "h-7 w-7" }: { look: Look; className?: string }) => <span aria-hidden className={`inline-block shrink-0 border border-black/20 ${className}`} style={{ background: look.c && (look.f === "paint" || !takesFinish(material(look.m))) ? look.c : patchOf(material(look.m)) }} />;
 export const useLook = () => { const t = useT(); return (l: Look) => { const m = material(l.m); return !takesFinish(m) || l.f === "raw" ? t(m.label) : `${t(m.label)}${t({ en: ", ", ar: "، " })}${t(finish(l.f).label).toLowerCase()}`; }; };
-
-const KINDS: [Material["kind"], L][] = [["solid", { en: "Solid wood", ar: "خشب صلب" }], ["sheet", { en: "Boards", ar: "ألواح" }], ["metal", { en: "Metal", ar: "معدن" }], ["glass", { en: "Glass", ar: "زجاج" }], ["stone", { en: "Stone and tile", ar: "حجر وبلاط" }], ["fabric", { en: "Fabric and leather", ar: "قماش وجلد" }], ["other", { en: "Paint and other", ar: "دهان وأخرى" }]];
-export type Kinds = Material["kind"][];
-/** Colours that sit well with wood: plaster and sand, clay, greens, blues, darks. */
-const cloths = ["#f0ede6", "#e4dccd", "#cfc2ac", "#b7a68c", "#8b7a63", "#b98564", "#a5613f", "#7b3b34", "#7e8a6a", "#4c5a52", "#23473c", "#6d8f9c", "#3f6a6b", "#2f3b4a", "#5c5d50", "#2a2724"];
-export function LookPicker({ look, onChange, only, disabled }: { look: Look; onChange: (l: Look, tag?: string) => void; only?: Kinds; disabled?: boolean }) {
-  const t = useT(), m = material(look.m), id = useId(), wood = m.kind === "solid" || m.kind === "sheet", tint = wood ? look.f === "paint" || look.f === "stain" : m.kind === "fabric" || ["plaster", "ceramic", "tile", "concrete"].includes(m.id), hues = wood ? paints : cloths;
-  return (
-    <fieldset disabled={disabled} className="grid gap-3">
-      {KINDS.filter(([k]) => !only ? k !== "other" : only.includes(k)).map(([k, l]) => (
-        <div key={k} role="group" aria-label={t(l)}>
-          <p className="mb-1.5 text-[13px] text-(--dim)">{t(l)}</p>
-          <div className="grid grid-cols-7 gap-1.5">
-            {materials.filter((x) => x.kind === k && !["leaf", "screen", "led"].includes(x.id)).map((x) => (
-              <button key={x.id} type="button" title={t(x.label)} aria-label={t(x.label)} aria-pressed={x.id === look.m} onClick={() => onChange(takesFinish(x) ? { ...(wood ? look : {}), m: x.id, f: wood ? look.f : "oil" } : { m: x.id, f: "raw", ...(x.kind === m.kind && x.kind === "fabric" && look.c ? { c: look.c } : {}) })}
-                className="aspect-square cursor-pointer border border-black/25 aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-(--mark)" style={{ background: patches.get(x.id) }} />
-            ))}
-          </div>
-        </div>
-      ))}
-      <p className="text-[13px]">{t(m.label)}</p>
-      {wood && <Choice label={t({ en: "Finish", ar: "التشطيب" })} value={look.f} of={finishes.map((f) => [f.id, t(f.label)])} onChange={(f) => onChange({ m: look.m, f, ...(f === "paint" || f === "stain" ? { c: look.c ?? (f === "paint" ? paints[0] : "#8a5a3a") } : {}) })} />}
-      {tint && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {hues.map((c) => <button key={c} type="button" aria-label={t({ en: `Colour ${c}`, ar: `لون ${c}` })} aria-pressed={look.c === c} onClick={() => onChange({ ...look, c })} className="h-7 w-7 cursor-pointer border border-black/25 aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-(--mark)" style={{ background: c }} />)}
-          <label htmlFor={id} className="sr-only">{t({ en: "Any other colour", ar: "لون آخر" })}</label><input id={id} type="color" value={look.c ?? m.light} onChange={(e) => onChange({ ...look, c: e.target.value }, "tint")} className="h-7 w-9 cursor-pointer bg-transparent" />
-        </div>
-      )}
-    </fieldset>
-  );
-}
 
 /** A bar between two panels. Drag it, or focus it and use the arrow keys. */
 export function Split({ label, value, min, max, onChange, across, sign }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void; across?: boolean; sign: 1 | -1 }) {

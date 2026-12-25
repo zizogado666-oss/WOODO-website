@@ -71,29 +71,7 @@ export function Projects({ current, onClose, onOpen, onNew, onCopy, onDelete, on
   );
 }
 
-/* ---------- Pictures and files ---------- */
-const SIZES: [string, L][] = [["1600x1200", { en: "Standard, 1600 × 1200", ar: "عادي، 1600 × 1200" }], ["1080x1350", { en: "Instagram, 1080 × 1350", ar: "إنستجرام، 1080 × 1350" }], ["1920x1080", { en: "Wide, 1920 × 1080", ar: "عريض، 1920 × 1080" }], ["3840x2160", { en: "4K, 3840 × 2160", ar: "4K، 3840 × 2160" }]];
-const GROUNDS: [string, L][] = [["#e3ded3", { en: "Lime plaster", ar: "جير فاتح" }], ["#ffffff", { en: "White", ar: "أبيض" }], ["#b9b2a4", { en: "Stone", ar: "حجري" }], ["#2a211a", { en: "Dark walnut", ar: "جوز داكن" }]];
-export function Picture({ stage, onClose, onSave }: { stage: RefObject<Stage | null>; onClose: () => void; onSave: (url: string) => void }) {
-  const t = useT(), [size, setSize] = useState("1600x1200"), [bg, setBg] = useState("#e3ded3"), [w, h] = size.split("x").map(Number), title = t({ en: "Picture", ar: "صورة" });
-  const [look, setLook] = useState("");
-  useEffect(() => setLook(stage.current?.shot(900, Math.round((900 * h) / w), bg, "image/jpeg", 0.9) ?? ""), [stage, w, h, bg]);
-  return (
-    <Modal label={title} onClose={onClose} className="">
-      <Head title={title} onClose={onClose} />
-      <div className="grid gap-5 p-5 min-[700px]:grid-cols-[1fr_280px]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {look && <img src={look} alt={t({ en: "Preview of the picture", ar: "معاينة الصورة" })} className="max-h-[56vh] w-full object-contain" />}
-        <div className="grid content-start gap-3">
-          <Choice label={t({ en: "Size", ar: "المقاس" })} value={size} of={SIZES.map(([v, l]) => [v, t(l)])} onChange={setSize} />
-          <Choice label={t({ en: "Background", ar: "الخلفية" })} value={bg} of={GROUNDS.map(([v, l]) => [v, t(l)])} onChange={setBg} />
-          <button type="button" className="pro-b pro-go" onClick={() => onSave(stage.current!.shot(w, h, bg))}>{t({ en: "Save picture", ar: "احفظ الصورة" })}</button>
-          <p className="text-[13px] text-(--dim)">{t({ en: "Taken from where the camera stands now. This is a computer drawing: say so when you share it.", ar: "من زاوية الكاميرا الحالية. هذه رسمة بالكمبيوتر: وضّح ذلك عند نشرها." })}</p>
-        </div>
-      </div>
-    </Modal>
-  );
-}
+/* ---------- Files ---------- */
 export function Export({ options, onClose }: { options: { label: L; about: L; run: () => void }[]; onClose: () => void }) {
   const t = useT(), title = t({ en: "Export", ar: "تصدير" });
   return <Modal label={title} onClose={onClose} className=""><Head title={title} onClose={onClose} /><ul className="p-3">{options.map((o) => <li key={o.label.en}><button type="button" className="w-full cursor-pointer px-3 py-3 text-start hover:bg-(--lift)" onClick={() => { onClose(); setTimeout(o.run); }}><span className="block font-medium">{t(o.label)}</span><span className="block text-(--dim)">{t(o.about)}</span></button></li>)}</ul></Modal>;

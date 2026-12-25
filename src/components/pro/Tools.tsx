@@ -9,6 +9,8 @@ import type { Look } from "./materials";
 import { make, type Item, type Piece, type Seen } from "./project";
 import type { Room } from "./room";
 import type { Quality, Stage, Tool, ViewName } from "./stage";
+import { shows, type Show } from "./modes";
+import type { Cut_ } from "./section";
 import { shots } from "./views";
 
 export const TOOLS: [Tool, L, string, IconName][] = [["select", { en: "Select and drag", ar: "اختيار وسحب" }, "V", "select"], ["move", { en: "Move", ar: "تحريك" }, "W", "move"], ["rotate", { en: "Rotate", ar: "تدوير القطعة" }, "E", "rotate"], ["size", { en: "Resize", ar: "تغيير المقاس" }, "R", "size"], ["measure", { en: "Measure", ar: "قياس" }, "M", "measure"]];
@@ -36,12 +38,20 @@ export function PieceBar({ one, many, room, ajar, act }: { one: Item | null; man
   );
 }
 
-export type ViewSet = { ortho: boolean; apart: number; alone: boolean; grid: boolean; dims: boolean; snap: boolean };
+export type ViewSet = { ortho: boolean; apart: number; alone: boolean; grid: boolean; dims: boolean; snap: boolean; upright: boolean; fov: number; cut: Cut_ | null };
+type Flip = Exclude<keyof ViewSet, "apart" | "fov" | "cut">;
+/** The ways the design can be drawn. */
+export function DrawMenu({ show, onShow }: { show: Show; onShow: (s: Show) => void }) {
+  const t = useT(), now = shows.find((s) => s.id === show)!;
+  return <Menu up label={t({ en: `Drawn as: ${now.label.en}`, ar: `طريقة العرض: ${now.label.ar}` })} icon="theme" text={t(now.label)}>{(close) => shows.map((s) => <MenuItem key={s.id} data-show={s.id} aria-pressed={s.id === show} onClick={() => { close(); onShow(s.id); }}><span className="block">{t(s.label)}</span><span className="block text-[12px] text-(--dim)">{t(s.about)}</span></MenuItem>)}</Menu>;
+}
+/** Focal length on a full-frame camera, from the height of the view in degrees, and back. */
+export const mmOf = (fov: number) => Math.round(12 / Math.tan((fov * Math.PI) / 360)), fovOf = (mm: number) => (Math.atan(12 / mm) * 360) / Math.PI;
 const SIDES: [ViewName, L][] = [["iso", { en: "From the corner", ar: "من الركن" }], ["top", { en: "From above", ar: "من أعلى" }], ["front", { en: "Front", ar: "أمامي" }], ["right", { en: "Right side", ar: "الجانب الأيمن" }], ["left", { en: "Left side", ar: "الجانب الأيسر" }], ["back", { en: "Back", ar: "خلفي" }]];
-type CameraProps = { stage: RefObject<Stage | null>; items: Item[]; room: Room | null; view: ViewSet; onFlip: (k: Exclude<keyof ViewSet, "apart">) => void; seen: Seen[]; onSeen: (s: Seen[]) => void; quality: Quality; onQuality: (q: Quality) => void; pace: { fps: number; mode: string } | null };
-export function CameraMenu({ stage, items, room, view, onFlip, seen, onSeen, quality, onQuality, pace }: CameraProps) {
-  const t = useT(), flips: [Exclude<keyof ViewSet, "apart">, L, IconName, string][] = [["dims", { en: "Measurements", ar: "المقاسات" }, "dims", "D"], ["snap", { en: "Snap into place", ar: "الالتقاط التلقائي" }, "snap", "S"], ["ortho", { en: "Flat drawing view", ar: "منظر مسطح" }, "persp", "P"], ["alone", { en: "Show only the choice", ar: "عرض المختار وحده" }, "alone", "I"], ...(room ? [] : [["grid", { en: "Floor grid", ar: "شبكة الأرضية" }, "grid", "G"] as [Exclude<keyof ViewSet, "apart">, L, IconName, string]])];
-  const Q: [Quality, L][] = [["auto", { en: "Automatic", ar: "تلقائي" }], ["performance", { en: "Performance", ar: "أداء" }], ["studio", { en: "Studio", ar: "استوديو" }], ["cinematic", { en: "Cinematic", ar: "سينمائي" }]];
+type CameraProps = { stage: RefObject<Stage | null>; items: Item[]; room: Room | null; view: ViewSet; onFlip: (k: Flip) => void; onLens: (fov: number) => void; onCut: (c: Cut_ | null) => void; seen: Seen[]; onSeen: (s: Seen[]) => void; quality: Quality; onQuality: (q: Quality) => void; pace: { fps: number; mode: string } | null };
+export function CameraMenu({ stage, items, room, view, onFlip, onLens, onCut, seen, onSeen, quality, onQuality, pace }: CameraProps) {
+  const t = useT(), flips: [Flip, L, IconName, string][] = [["dims", { en: "Measurements", ar: "المقاسات" }, "dims", "D"], ["snap", { en: "Snap into place", ar: "الالتقاط التلقائي" }, "snap", "S"], ["ortho", { en: "Flat drawing view", ar: "منظر مسطح" }, "persp", "P"], ["upright", { en: "Keep walls upright", ar: "حافظ على استقامة الحوائط" }, "door", "U"], ["alone", { en: "Show only the choice", ar: "عرض المختار وحده" }, "alone", "I"], ...(room ? [] : [["grid", { en: "Floor grid", ar: "شبكة الأرضية" }, "grid", "G"] as [Flip, L, IconName, string]])];
+const Q: [Quality, L][] = [["auto", { en: "Automatic", ar: "تلقائي" }], ["performance", { en: "Performance", ar: "أداء" }], ["balanced", { en: "Balanced", ar: "متوازنة" }], ["studio", { en: "High", ar: "عالية" }], ["cinematic", { en: "Ultra", ar: "فائقة" }]], named = Q.find(([q]) => q === pace?.mode)?.[1];
   return (
     <Menu up label={t({ en: "Camera and view", ar: "الكاميرا والعرض" })} icon="eye" text={t({ en: "View", ar: "المنظر" })}>{(close) => <>
       {room && shots(items, room).map((s) => <MenuItem key={s.id} data-shot={s.id} onClick={() => { close(); stage.current?.look(s.at, s.to, s.fov, 1100); }}>{t(s.label)}</MenuItem>)}
@@ -53,8 +63,11 @@ export function CameraMenu({ stage, items, room, view, onFlip, seen, onSeen, qua
       <hr className="my-1.5 border-(--line)" />
       {flips.map(([k, l, icon, key]) => <MenuItem key={k} icon={icon} keys={key} aria-pressed={!!view[k]} onClick={() => onFlip(k)}>{t(l)}</MenuItem>)}
       <hr className="my-1.5 border-(--line)" />
+      <label className="grid gap-0.5 px-3 py-1"><span className="flex justify-between"><span>{t({ en: "Lens", ar: "العدسة" })}</span><span className="tabular-nums text-(--dim)">{t({ en: `${mmOf(view.fov)} mm`, ar: `${mmOf(view.fov)} مم` })}</span></span><input type="range" min={18} max={100} step={1} value={mmOf(view.fov)} onChange={(e) => onLens(fovOf(+e.target.value))} className="w-full accent-(--go)" /></label>
+      <div className="grid gap-1 px-3 py-1"><label className="flex items-center justify-between gap-3">{t({ en: "Cut open", ar: "قص للداخل" })}<select data-cut className="pro-in !w-auto" value={view.cut?.axis ?? ""} onChange={(e) => { if (e.target.value === "") return onCut(null); const axis = +e.target.value as 0 | 1 | 2; if (room) stage.current?.view(axis === 1 ? "top" : "iso", true); const w = stage.current?.where(); onCut({ axis, at: axis === 1 ? 0.45 : 0.5, flip: !!w && w.at[axis] < w.to[axis] }); /* the near half goes, so the inside shows */ }}>{([["", { en: "No", ar: "لا" }], ["0", { en: "From the side", ar: "من الجانب" }], ["1", { en: "From above", ar: "من أعلى" }], ["2", { en: "From the front", ar: "من الأمام" }]] as [string, L][]).map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</select></label>
+        {view.cut && <><input type="range" aria-label={t({ en: "Where to cut", ar: "مكان القص" })} min={0.01} max={0.99} step={0.01} value={view.cut.at} onChange={(e) => onCut({ ...view.cut!, at: +e.target.value })} className="w-full accent-(--go)" /><button type="button" className="pro-b pro-line" onClick={() => onCut({ ...view.cut!, flip: !view.cut!.flip })}>{t({ en: "Show the other half", ar: "اعرض النصف الآخر" })}</button></>}</div>
       <label className="flex items-center justify-between gap-3 px-3 py-1">{t({ en: "Picture quality", ar: "جودة الصورة" })}<select className="pro-in !w-auto" value={quality} onChange={(e) => onQuality(e.target.value as Quality)}>{Q.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</select></label>
-      {pace && pace.fps > 0 && <p className="px-3 py-1 text-[12px] text-(--dim)">{t({ en: `${pace.fps} frames a second, ${pace.mode} quality`, ar: `${pace.fps} إطار في الثانية` })}</p>}
+      {pace && pace.fps > 0 && <p className="px-3 py-1 text-[12px] text-(--dim)">{t({ en: `${pace.fps} frames a second${named ? `, ${named.en.toLowerCase()} quality` : ""}`, ar: `${pace.fps} إطار في الثانية` })}</p>}
     </>}</Menu>
   );
 }

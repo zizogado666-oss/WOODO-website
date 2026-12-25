@@ -44,7 +44,7 @@ export const doorZone = (r: Room, o: Opening): Foot => { const leaf = o.kind ===
 export function reachOf(it: Item): number {
   const parts = make(it).parts; let n = 0;
   if (gen(it) === "unit" && make(it).p?.kind === ("dish" as unknown as number)) return 600; // its door folds down
-  for (const p of parts) if (p.swing && p.role === "front") n = Math.max(n, Math.min(p.size[0], 650)); else if (p.slide && p.slide[2]) n = Math.max(n, Math.min(p.slide[2] + 150, 600)); else if (p.slide) n = Math.max(n, 450);
+  for (const p of parts) if (p.swing && p.role === "front") n = Math.max(n, Math.min(p.size[p.swing.up ? 1 : 0], 650)); else if (p.slide && p.slide[2]) n = Math.max(n, Math.min(p.slide[2] + 150, 600)); else if (p.slide) n = Math.max(n, 450);
   return n;
 }
 export function frontZone(it: Item, deep: number): Foot { const m = make(it), b = m.box, p = m.p;

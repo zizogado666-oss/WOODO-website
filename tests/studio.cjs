@@ -94,7 +94,7 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
       await b(/^Next/, false).tap(); await inside("doors and windows"); await pic("p3"); await b(/^Next/, false).tap(); await inside("style"); await b("Design it for me").tap();
       await p.locator("[data-idea]").first().getByRole("button", { name: "Try it in 3D" }).tap(); await p.waitForTimeout(800); await pic("p4"); await p.locator("[data-trial]").getByRole("button", { name: "Keep it" }).tap();
       const n = (await saved(p)).items.length; ok("phone: a furnished room", n > 3, n);
-      await b("Add").tap(); await p.waitForTimeout(300); await pic("p5"); await p.locator('[data-tpl="stool"]').first().tap(); await p.waitForTimeout(500); ok("phone: a tap adds a piece", (await saved(p)).items.length === n + 1);
+      await b("Add").tap(); await p.waitForTimeout(300); await pic("p5"); await p.getByRole("searchbox").fill("stool"); await p.locator('[data-tpl="stool"]').first().tap(); await p.waitForTimeout(500); ok("phone: a tap adds a piece", (await saved(p)).items.length === n + 1);
       await b("Edit").tap(); await p.waitForTimeout(300); await pic("p6"); await reads(p, "phone studio"); await inside("studio");
       ok("phone: no errors", !errors.length, errors.join(" | "));
     },

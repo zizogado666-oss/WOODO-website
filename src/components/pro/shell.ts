@@ -97,7 +97,7 @@ export function createShell() {
     swing(ajar); root.updateMatrixWorld(true);
   }
   function swing(ids: string[]) { ajar = ids; for (const d of doors) d.hinge.rotation.y = ids.includes(d.id) ? d.a : 0; root.updateMatrixWorld(true); }
-  let last = "";
+  let last = "", empty = false, wear: ((m: Mesh, own: Material, seen: boolean) => Material) | null = null;
   return {
     root,
     /** Rebuilds only when something it draws has changed. */
@@ -113,11 +113,13 @@ export function createShell() {
       if (!room) return null;
       const p = cam.position, within = inside(room.pts, [p.x, p.z]) && p.y < room.h && p.y > 0, away = within ? [] : walls.filter((w) => (p.x - w.a[0]) * w.in[0] + (p.z - w.a[1]) * w.in[1] < 0).map((w) => w.i), key = `${within}${away}${plan}`;
       if (key === last) return null; last = key;
-      dome.visible = within;
-      for (const b of bits) b.mesh.material = (b.wall === -2 && !within) || away.includes(b.wall) ? ghost : b.real;
+      dome.visible = within && !empty;
+      for (const b of bits) { const gone = (b.wall === -2 && !within) || away.includes(b.wall), m = wear?.(b.mesh, b.real, !gone) ?? b.real; b.mesh.material = gone ? ghost : m; }
       for (const c of cards) c.visible = !within && !away.includes(c.userData.wall);
       return away;
     },
+    /** Draws the room in another way: gives each surface what the function returns. */
+    dress(f: typeof wear, bare = false) { wear = f; empty = bare; last = ""; },
     /** Everything solid, for clicking on doors and windows. */
     targets: () => bits.filter((b) => b.mesh.material !== ghost).map((b) => b.mesh),
     dispose() { clear(); skyTex?.dispose(); dome.geometry.dispose(); (dome.material as Material).dispose(); },

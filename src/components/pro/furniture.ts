@@ -2,9 +2,13 @@ import type { L } from "@/lib/i18n";
 import { material, type Look } from "./materials.ts";
 import { int, Kit, len, lookOf, mm, mmAr, more, pick, yes, type Build, type Def, type Gen, type Looks, type P, type Part, type Raw, type V3 } from "./kit.ts";
 import { appliances } from "./appliances.ts";
-import { drawer, FACE, faced, FLUTED, handle, hingesFor, RUNNERS } from "./joinery.ts";
+import { fillBay, INSIDE } from "./bays.ts";
+import { drawer, FACES, faced, FLUTED, GRIP, handle, hingesFor, travel } from "./joinery.ts";
 import { kitchenGens } from "./cabinetry.ts";
 import { madeGens, propGens } from "./props.ts";
+import { familyGens } from "./families.ts";
+import { goodsGens, POWER } from "./goods.ts";
+import { rows } from "./more.ts";
 import { fitLights, lightDefs, lightGens, PLACES, strip } from "./lights.ts";
 import { evaluate } from "./units.ts";
 export * from "./kit.ts";
@@ -18,40 +22,49 @@ function checkSag(k: Kit, span: number, depth: number, t: number, look: Look) {
 }
 
 /* ---------- Cabinets, bookcases, wardrobes ---------- */
+const BAYS = [1, 2, 3, 4, 5, 6, 7, 8];
+/** The clear width of every bay. Bays given a width keep it as long as there is room; the others share the rest. */
+export function share(p: P, room: number): number[] {
+  const want = BAYS.slice(0, p.cols).map((n) => (p.cols > 1 ? p[`s${n}`] : 0) || 0), free = want.filter((v) => !v).length, set = want.reduce((a, b) => a + b, 0), left = free ? (room - set) / free : 0;
+  if (free && left >= 80) return want.map((v) => v || left);
+  return set ? want.map((v) => ((v || (free ? set / (want.length - free) : 0)) * room) / (set + (free ? (free * set) / (want.length - free) : 0))) : want.map(() => room / want.length);
+}
 const slides = (p: P) => !!p.sliding && p.doors > 0 && p.drawers === 0 && p.cols > 1;
 const cabinet: Gen = {
   defs: [
     len("w", "Width", "العرض", 250, 4000, 1200), len("h", "Height", "الارتفاع", 200, 2800, 750), len("d", "Depth", "العمق", 150, 900, 400),
     int("cols", "Bays", "الأقسام", 1, 8, 4), int("shelves", "Shelves per bay", "أرفف في كل قسم", 0, 10, 1),
     int("doors", "Doors per bay", "أبواب لكل قسم", 0, 2, 1), int("drawers", "Drawers per bay", "أدراج لكل قسم", 0, 8, 0),
-    pick("where", "Drawers in", "مكان الأدراج", "all", [["all", "Every bay", "كل الأقسام"], ["outer", "Outer bays", "الأطراف"], ["middle", "Middle bays", "الوسط"]], { when: (p) => p.drawers > 0 && p.cols > 1 }),
+    pick("where", "Drawers in", "مكان الأدراج", "all", [["all", "Every bay", "كل الأقسام"], ["outer", "Outer bays", "الأطراف"], ["middle", "Middle bays", "الوسط"]], { when: (p) => p.drawers > 0 && p.cols > 1 }), yes("dlow", "Drawers at the bottom", "الأدراج في الأسفل", false, { when: (p) => p.drawers > 0 && (p.doors > 0 || p.shelves > 0) }),
     len("dh", "Drawer height", "ارتفاع الدرج", 90, 450, 180, { when: (p) => p.drawers > 0 && (p.doors > 0 || p.shelves > 0) }),
     int("rails", "Bays with a hanging rail", "أقسام بماسورة تعليق", 0, 8, 0, { when: (p) => p.h >= 1200 }),
     yes("sliding", "Sliding doors", "أبواب جرارة", false, { when: (p) => p.doors > 0 && p.drawers === 0 && p.cols > 1 }),
-    pick("handle", "Handles", "المقابض", "none", [["none", "Push to open", "فتح بالضغط"], ["knob", "Knob", "دائري"], ["bar", "Bar", "طولي"]], { when: (p) => p.doors + p.drawers > 0 && !slides(p) }),
+    GRIP((p) => p.doors + p.drawers > 0 && !slides(p)),
     yes("flute", "Fluted fronts", "واجهات مضلعة", false, { when: (p) => p.doors + p.drawers > 0 }),
-    FACE((p) => p.doors + p.drawers > 0 && !p.flute),
+    ...FACES((p) => p.doors + p.drawers > 0 && !p.flute),
     pick("base", "Stands on", "القاعدة", "legs", [["legs", "Legs", "أرجل"], ["plinth", "Plinth", "وزرة"], ["floor", "Floor", "الأرض"], ["wall", "Wall-hung", "معلقة"]]),
     len("bh", "Base height", "ارتفاع القاعدة", 40, 300, 150, { when: (p) => p.base === "legs" || p.base === "plinth" }),
     len("t", "Board thickness", "سُمك اللوح", 12, 50, 18, more), yes("over", "Top covers the sides", "السطح يغطي الجوانب", true, more), yes("pad", "Seat cushion on top", "وسادة جلوس فوق السطح", false, { ...more, when: (p) => p.h <= 600 }),
     len("leg", "Leg thickness", "سُمك الرجل", 20, 100, 40, { ...more, when: (p) => p.base === "legs" }), yes("round", "Round legs", "أرجل دائرية", false, { ...more, when: (p) => p.base === "legs" }),
     len("gap", "Gap between fronts", "الفراغ بين الواجهات", 1, 8, 3, { ...more, when: (p) => p.doors + p.drawers > 0 }),
     yes("back", "Back panel", "ظهر مغلق", true, more), len("bt", "Back thickness", "سُمك الظهر", 3, 25, 6, { ...more, when: (p) => p.back }),
+    len("loft", "Separate cupboards on top", "دواليب علوية منفصلة", 0, 900, 0, { when: (p) => p.h >= 1600 && p.doors > 0 && !slides(p) }),
+    ...BAYS.map((n) => pick(`b${n}`, `Bay ${n}`, `القسم ${n}`, "auto", INSIDE, { part: "bays", when: (p) => p.cols >= n })), ...BAYS.map((n) => len(`s${n}`, `Bay ${n}, width`, `عرض القسم ${n}`, 0, 2000, 0, { part: "bays", when: (p) => p.cols > 1 && p.cols >= n })),
     ...lightDefs(PLACES),
   ],
   build(p, looks) {
     const k = new Kit(), { w, h, d, t, cols, gap } = p, fronts = p.doors + p.drawers > 0, sliding = slides(p);
     const ft = sliding ? 2 * t + 8 : fronts ? t + 2 : 0, bt = p.back ? p.bt : 0, cd = d - ft - bt, cz = (bt - ft) / 2, zf = d / 2 - ft; // zf: the plane doors sit on
     const y0 = p.base === "legs" || p.base === "plinth" ? p.bh : 0, sideTop = p.over ? h - t : h, sideBot = p.base === "plinth" ? 0 : y0;
-    const inner = w - 2 * t, bay = (inner - (cols - 1) * t) / cols, yb = y0 + t, yt = h - t, bodyLook = lookOf(looks, "body");
+    const inner = w - 2 * t, bays = share(p, inner - (cols - 1) * t), at = bays.map((_, i) => -inner / 2 + bays.slice(0, i).reduce((n, b) => n + b + t, 0)), yb = y0 + t, yt = h - t, bodyLook = lookOf(looks, "body");
 
     for (const [s, a] of [["l", -1], ["r", 1]] as const) k.add(`side-${s}`, "Side", "جنب", "body", [t, sideTop - sideBot, cd], [a * (w / 2 - t / 2), (sideTop + sideBot) / 2, cz], 1, ["z+"]);
     if (p.over) k.add("top", "Top", "سطح", "top", [w, t, d], [0, h - t / 2, 0], 0, ["z+", "x-", "x+"]);
     else k.add("top", "Top", "سطح", "top", [inner, t, cd], [0, h - t / 2, cz], 0, ["z+"]);
     k.add("bottom", "Bottom", "قاع", "body", [inner, t, cd], [0, y0 + t / 2, cz], 0, ["z+"]);
-    for (let i = 1; i < cols; i++) k.add(`upright-${i}`, "Upright", "قائم", "body", [t, yt - yb, cd], [-inner / 2 + i * (bay + t) - t / 2, (yb + yt) / 2, cz], 1, ["z+"]);
+    for (let i = 1; i < cols; i++) k.add(`upright-${i}`, "Upright", "قائم", "body", [t, yt - yb, cd], [at[i] - t / 2, (yb + yt) / 2, cz], 1, ["z+"]);
     if (p.back) { // wide backs come in several sheets that meet on the middle of an upright
-      const seam = (i: number) => (i === 0 ? -w / 2 : i === cols ? w / 2 : -inner / 2 + i * (bay + t) - t / 2);
+      const seam = (i: number) => (i === 0 ? -w / 2 : i === cols ? w / 2 : at[i] - t / 2);
       for (let from = 0, n = 1; from < cols; n++) {
         let to = from + 1;
         while (to < cols && seam(to + 1) - seam(from) <= 1200) to++;
@@ -68,22 +81,29 @@ const cabinet: Gen = {
     if (p.base === "wall") k.need("hanger", "Cabinet wall hanger (pair)", "علّاقة حائط (زوج)", Math.max(1, Math.ceil(w / 1000)));
     else if (h > 1000 && h > 3 * d) { k.need("tip", "Anti-tip wall bracket", "زاوية تثبيت بالحائط", 2); k.warn("Tall and shallow: fix it to the wall so it cannot tip over.", "القطعة طويلة وقليلة العمق: ثبّتها في الحائط حتى لا تنقلب."); }
 
-    const f0 = y0, f1 = p.over ? h - t : h, only = p.drawers > 0 && p.doors === 0 && p.shelves === 0; // drawers alone share the whole height
+    const F0 = y0, f1 = p.over ? h - t : h, only = p.drawers > 0 && p.doors === 0 && p.shelves === 0; // drawers alone share the whole height
+    if (bays.some((b) => b < 80)) k.stop("A bay is too narrow. Give the bays less width, or widen the cabinet.", "أحد الأقسام ضيق جدًا. قلّل عرض الأقسام أو زد عرض الوحدة.");
     for (let i = 0; i < cols; i++) {
-      const x0 = -inner / 2 + i * (bay + t), x1 = x0 + bay, cx = (x0 + x1) / 2;
+      const bay = bays[i], x0 = at[i], x1 = x0 + bay, cx = (x0 + x1) / 2, own = p[`b${i + 1}`] as unknown as string, loft = p.doors && !sliding && h >= 1600 && p.loft >= 150 ? p.loft : 0;
       const e0 = i === 0 ? -w / 2 : x0 - t / 2, e1 = i === cols - 1 ? w / 2 : x1 + t / 2; // fronts meet over the middle of an upright
       const edge = i === 0 || i === cols - 1, has = p.drawers > 0 && (cols === 1 || p.where === "all" || (p.where === "outer" ? edge : !edge));
-      const n = has ? p.drawers : 0, tile = only ? (f1 - f0) / Math.max(1, n) : p.dh, low = n ? f1 - n * tile : f1; // low: where the drawers end
+      const n = has ? p.drawers : 0, tile = only ? (f1 - F0) / Math.max(1, n) : p.dh, under = !!p.dlow && n > 0 && !only, f0 = under ? F0 + n * tile : F0, yb = under ? f0 + t / 2 : y0 + t, low = n && !under ? f1 - n * tile : loft ? f1 - loft : f1; // low: where the drawers above end; f0: where the ones below do
       const hung = i < p.rails && h >= 1200;
+      if (under && low - f0 < 120) { k.stop("The drawers take all the height. Use fewer or lower drawers.", "الأدراج تأخذ الارتفاع كله. استخدم أدراجًا أقل أو أقصر."); break; }
       for (let j = 0; j < n; j++) {
-        const top = f1 - j * tile, bot = top - tile;
-        drawer(k, `b${i}-dr${j}`, { x: (e0 + e1) / 2, y: (top + bot) / 2, w: e1 - e0 - gap, h: tile - gap, t }, x0, x1, Math.max(bot + 12, yb + 5), Math.min(top - 25, yt - 10), zf, cd, faced(p));
-        handle(k, `b${i}-dr${j}-h`, p.handle, (e0 + e1) / 2, (top + bot) / 2, d / 2, false, { slide: [0, 0, (RUNNERS.find((r) => r <= cd - 10) ?? 250) * 0.75] });
+        const top = (under ? f0 : f1) - j * tile, bot = top - tile;
+        drawer(k, `b${i}-dr${j}`, { x: (e0 + e1) / 2, y: (top + bot) / 2, w: e1 - e0 - gap, h: tile - gap, t }, x0, x1, Math.max(bot + 12, y0 + t + 5), Math.min(top - 25, yt - 10), zf, cd, faced(p));
+        handle(k, `b${i}-dr${j}-h`, p.handle, (e0 + e1) / 2, (top + bot) / 2, d / 2, false, { slide: [0, 0, travel(cd)] });
       }
-      const roof = n && !only ? low - t / 2 : yt;
-      if (n && !only) k.add(`b${i}-deck`, "Fixed shelf under drawers", "رف ثابت تحت الأدراج", "body", [bay, t, cd], [cx, low, cz], 0, ["z+"]);
+      const roof = (n && !only && !under) || (loft && (!n || under)) ? low - t / 2 : yt;
+      if (n && !only) k.add(`b${i}-deck`, under ? "Fixed shelf over drawers" : "Fixed shelf under drawers", under ? "رف ثابت فوق الأدراج" : "رف ثابت تحت الأدراج", "body", [bay, t, cd], [cx, under ? f0 : low, cz], 0, ["z+"]);
+      if (loft && (!n || under)) { // short cupboards with doors of their own, up to the ceiling
+        k.add(`b${i}-loft`, "Fixed shelf", "رف ثابت", "body", [bay, t, cd], [cx, low, cz], 0, ["z+"]); const two = e1 - e0 > 600 ? 2 : 1, dw = (e1 - e0) / two - gap;
+        for (let q = 0; q < two; q++) { const x = e0 + (q + 0.5) * ((e1 - e0) / two), right = two === 2 ? q === 0 : i % 2 === 0, moves = { swing: { x: x - (right ? 1 : -1) * (dw / 2), z: zf + 2, a: right ? -105 : 105 } }; k.add(`b${i}-up${q}`, "Upper door", "باب علوي", "front", [dw, loft - gap, t], [x, f1 - loft / 2, zf + 2 + t / 2], 1, ["x-", "x+", "y-", "y+"], { ...faced(p), ...moves }); k.need("hinge", "Soft-close hinge", "مفصلة هادئة", hingesFor(loft)); handle(k, `b${i}-up${q}-h`, p.handle, x + (right ? 1 : -1) * (dw / 2 - 35), low + Math.min(130, loft / 2 - 1), d / 2, true, moves); }
+      }
       const room = roof - yb;
-      if (hung) {
+      if (own !== "auto" && !only) fillBay(k, `b${i}-in`, own, { x0, x1, y0: yb, y1: roof, z0: -d / 2 + bt, z1: zf, doors: p.doors > 0 && !sliding, t }, p);
+      else if (hung) {
         const y = roof - 300;
         k.add(`b${i}-hat`, "Shelf", "رف", "body", [bay - 2, t, cd - 20], [cx, y, cz - 10], 0, ["z+"]); k.need("pin", "Shelf pin", "حامل رف", 4);
         k.add(`b${i}-rail`, "Hanging rail", "ماسورة تعليق", "metal", [bay - 4, 25, 25], [cx, y - 60, cz], 0, undefined, { shape: "cyl", axis: 0 }); k.need("rail", "Hanging rail with ends", "ماسورة تعليق بأطرافها", 1);
@@ -129,14 +149,14 @@ const table: Gen = {
     len("leg", "Leg thickness", "سُمك الرجل", 20, 140, 70), len("inset", "Legs set in by", "دخول الأرجل", 0, 500, 50, { when: (p) => p.legs !== "post" }),
     len("ah", "Apron height", "ارتفاع الشاسيه", 0, 250, 100, { when: (p) => legged(p) }),
     int("drawers", "Drawers", "الأدراج", 0, 4, 0, { when: (p) => legged(p) && p.ah >= 90 }),
-    pick("handle", "Handles", "المقابض", "none", [["none", "Push to open", "فتح بالضغط"], ["knob", "Knob", "دائري"], ["bar", "Bar", "طولي"]], { when: (p) => p.drawers > 0 && legged(p) && p.ah >= 90 }),
+    GRIP((p) => p.drawers > 0 && legged(p) && p.ah >= 90),
     yes("shelf", "Lower shelf", "رف سفلي", false, { when: (p) => legged(p) }), len("sh", "Shelf height", "ارتفاع الرف", 40, 700, 150, { when: (p) => p.shelf && legged(p) }),
     len("at", "Apron thickness", "سُمك الشاسيه", 12, 50, 20, { ...more, when: (p) => legged(p) }), len("sg", "Gap between slats", "الفراغ بين الشرائح", 3, 40, 12, { ...more, when: (p) => p.slats > 0 }),
     ...lightDefs([["ldesk", "Under the top, at the back", "تحت السطح من الخلف", (p) => p.shape === "rect" && !p.slats]]),
   ],
   build(p, looks) {
     const k = new Kit(), round = p.shape !== "rect", { w, h, tt, leg } = p, d = p.shape === "round" ? w : p.d, H = h - tt;
-    if (round) k.add("top", p.shape === "oval" ? "Oval top" : "Round top", p.shape === "oval" ? "سطح بيضاوي" : "سطح دائري", "top", [w, tt, d], [0, h - tt / 2, 0], 0, undefined, { shape: "cyl", axis: 1 });
+    if (round) k.add("top", p.shape === "oval" ? "Oval top" : "Round top", p.shape === "oval" ? "سطح بيضاوي" : "سطح دائري", "top", [w, tt, d], [0, h - tt / 2, 0], 0, ["x-", "x+", "z-", "z+"], { shape: "cyl", axis: 1 });
     else if (p.slats) {
       const sw = (d - (p.slats - 1) * p.sg) / p.slats;
       for (let i = 0; i < p.slats; i++) k.add(`slat-${i}`, "Slat", "شريحة", "top", [w, tt, sw], [0, h - tt / 2, -d / 2 + sw / 2 + i * (sw + p.sg)], 0);
@@ -184,7 +204,7 @@ const table: Gen = {
         for (let i = 0; i < drawers; i++) {
           const e0 = -long / 2 + i * tile, x0 = i === 0 ? e0 + 18 : e0 + 9, x1 = e0 + tile - (i === drawers - 1 ? 18 : 9);
           drawer(k, `dr${i}`, { x: e0 + tile / 2, y: ay, w: tile - 3, h: ah - 3, t: p.at }, x0, x1, H - ah + 8, H - 8, plane, deep, {});
-          handle(k, `dr${i}-h`, p.handle, e0 + tile / 2, ay, plane + 2 + p.at, false, { slide: [0, 0, (RUNNERS.find((r) => r <= deep - 10) ?? 250) * 0.75] });
+          handle(k, `dr${i}-h`, p.handle, e0 + tile / 2, ay, plane + 2 + p.at, false, { slide: [0, 0, travel(deep)] });
         }
       }
       if (h >= 700 && H - ah < 600) k.warn(`${mm(H - ah)} of knee room. Most people need about 620 mm.`, `المساحة للركبة ${mmAr(H - ah)}. معظم الناس يحتاجون حوالي ٦٢٠ مم.`);
@@ -237,6 +257,7 @@ const bed: Gen = {
     len("w", "Mattress width", "عرض المرتبة", 800, 2200, 1600), len("d", "Mattress length", "طول المرتبة", 1600, 2200, 2000), len("h", "Headboard height", "ارتفاع ظهر السرير", 400, 1800, 1050),
     len("rh", "Side rail height", "ارتفاع الجنب", 100, 400, 200), len("clear", "Space under the bed", "المسافة تحت السرير", 50, 400, 180), int("slats", "Slats", "الشرائح", 8, 24, 14),
     pick("head", "Headboard", "ظهر السرير", "wood", [["wood", "Wood", "خشب"], ["pad", "Padded", "منجد"], ["fluted", "Fluted", "مضلع"]]), yes("dress", "Show mattress and bedding", "إظهار المرتبة والمفروشات", true),
+    pick("under", "Storage", "التخزين", "none", [["none", "None", "بدون"], ["drawers", "Drawers at the foot", "أدراج عند القدم"], ["lift", "Lift-up mattress base", "قاعدة مرتبة ترتفع"]]), yes("canopy", "Four posts and a top frame", "أربعة أعمدة وإطار علوي", false), GRIP((p) => p.under === "drawers"),
     len("t", "Board thickness", "سُمك اللوح", 18, 60, 30, more), len("leg", "Leg thickness", "سُمك الرجل", 30, 140, 70, more),
     ...lightDefs([["lbed", "Glow under the bed", "توهج تحت السرير"], ["lhead", "Behind the headboard", "خلف ظهر السرير"]]),
   ],
@@ -267,6 +288,14 @@ const bed: Gen = {
     }
     if (pitch - 80 > 75) k.warn(`${mm(pitch - 80)} between slats. Most mattress makers ask for less than 75 mm.`, `المسافة بين الشرائح ${mmAr(pitch - 80)}. معظم شركات المراتب تطلب أقل من ٧٥ مم.`);
     k.need("bedbolt", "Bed corner bracket", "زاوية ربط سرير", 4);
+    const store = p.under as unknown as string; if (store !== "none") { // the legs give way to a closed box
+      if (clear < 180) k.stop("Storage needs at least 180 mm under the side rails.", "التخزين يحتاج ١٨٠ مم على الأقل تحت الجنب."); k.parts = k.parts.filter((q) => !/^(leg-|prop-)/.test(q.key)); const lid = clear - 2, foot = len0 / 2 + t / 2;
+      for (const [s, a] of [["l", -1], ["r", 1]] as const) k.add(`box-${s}`, "Storage side", "جنب الصندوق", "body", [t, lid - 30, len0], [a * (W / 2 - t / 2), 30 + (lid - 30) / 2, 0], 2); k.add("box-head", "Storage end", "طرف الصندوق", "inner", [W - 2 * t, lid - 30, 18], [0, 30 + (lid - 30) / 2, -len0 / 2 + 9], 0); k.add("box-floor", "Storage floor", "أرضية الصندوق", "inner", [W - 2 * t, 15, len0 - 18 - (store === "lift" ? t : 0)], [0, 37.5, store === "lift" ? 9 - t / 2 : 9], 2);
+      for (const [e, z] of [["b", -len0 * 0.35], ["f", len0 * 0.35]] as const) for (const a of [-1, 1]) k.add(`pad-${e}${a}`, "Floor block", "قاعدة ارتكاز", "inner", [80, 28, 80], [a * w * 0.36, 14, z], 0);
+      if (store === "drawers") { const n = w > 1100 ? 2 : 1, one = (W - 2 * t - (n - 1) * 18) / n; for (let i = 1; i < n; i++) k.add(`box-mid${i}`, "Storage divider", "فاصل الصندوق", "inner", [18, lid - 46, 700], [0, 46 + (lid - 46) / 2, len0 / 2 - 350], 2); for (let i = 0; i < n; i++) { const a0 = -W / 2 + t + i * (one + 18), x = (n === 1 ? 0 : i ? 1 : -1) * (n === 1 ? 0 : W / 4); drawer(k, `chest${i}`, { x, y: 30 + (lid - 30) / 2, w: W / n - 3, h: lid - 33, t: t - 2 }, a0, a0 + one, 50, lid - 12, foot - t / 2, 660, {}); handle(k, `chest${i}-h`, p.handle as unknown as string, x, lid - 60, foot + t / 2, false, { slide: [0, 0, travel(660)] }); } }
+      else { k.add("box-foot", "Storage end", "طرف الصندوق", "body", [W - 2 * t, lid - 30, t], [0, 30 + (lid - 30) / 2, len0 / 2 - t / 2], 0); const turn = { swing: { x: sy, z: -len0 / 2 + 40, a: -34, up: true } }; for (const q of k.parts) if (/^(mattress|duvet|fold|throw|pillow|slat-|beam)/.test(q.key)) Object.assign(q, turn); k.need("bed-lift", "Gas lift for a bed base (pair)", "رافعة غاز لقاعدة سرير (زوج)", 1); if (w > 1400) k.warn("A wide lift-up base is heavy. Choose the gas lifts by the weight of the mattress and the frame.", "القاعدة العريضة ثقيلة. اختر الرافعات حسب وزن المرتبة والإطار."); }
+    }
+    if (p.canopy) { const c = 55, H = Math.max(2050, p.h + 200), px = W / 2 + c / 2, zs = [-len0 / 2 - t + c / 2, len0 / 2 + t - c / 2]; for (const a of [-1, 1]) for (const [i, z] of zs.entries()) k.add(`post-${a}${i}`, "Bed post", "عمود السرير", "leg", [c, H, c], [a * px, H / 2, z], 1); for (const a of [-1, 1]) k.add(`crown-s${a}`, "Top frame", "إطار علوي", "leg", [c, c, zs[1] - zs[0] - c], [a * px, H - c / 2, 0], 2); for (const [i, z] of zs.entries()) k.add(`crown-e${i}`, "Top frame", "إطار علوي", "leg", [W, c, c], [0, H - c / 2, z], 0); }
     if (p.lbed) { const y = clear, on = { ...p, chan: "surface" as unknown as number }; for (const a of [-1, 1]) strip(k, on, `under${a}`, "Under the bed", "تحت السرير", [a * (W / 2 - t / 2), y, 0], 2, len0 - 160, [a * 0.3, -1, 0]); strip(k, on, "underf", "Under the bed", "تحت السرير", [0, y, len0 / 2 + t / 2], 0, W - 160, [0, -1, 0.3]); }
     if (p.lhead) { const z = -len0 / 2 - t, on = { ...p, chan: "slim" as unknown as number }; strip(k, on, "behind", "Behind the headboard", "خلف ظهر السرير", [0, p.h - 30, z], 0, W - 60, [0, 1, -0.4]); for (const a of [-1, 1]) strip(k, on, `behind${a}`, "Behind the headboard", "خلف ظهر السرير", [a * (W / 2 - 30), (p.h + clear) / 2, z], 1, p.h - clear - 90, [a, 0, -0.4]); }
     return k;
@@ -294,14 +323,15 @@ const frame: Gen = {
   },
 };
 
-const gens = { cabinet, table, wallShelf, slatted, bed, frame, ...kitchenGens, ...madeGens, ...lightGens, ...propGens };
+const gens = { cabinet, table, wallShelf, slatted, bed, frame, ...kitchenGens, ...madeGens, ...lightGens, ...propGens, ...familyGens, ...goodsGens };
 export type GenId = keyof typeof gens;
 
-export type Group = "living" | "bedroom" | "dining" | "office" | "kitchen" | "appliance" | "wall" | "seat" | "light" | "decor" | "build" | "people";
+export type Group = "living" | "bedroom" | "dining" | "office" | "kitchen" | "appliance" | "wall" | "seat" | "light" | "decor" | "build" | "people" | "hall" | "kids" | "bath" | "shop" | "free" | "power";
 export const groups: Record<Group, L> = {
   living: { en: "Living room", ar: "غرفة المعيشة" }, bedroom: { en: "Bedroom", ar: "غرفة النوم" }, dining: { en: "Dining room", ar: "غرفة الطعام" },
-  office: { en: "Office", ar: "المكتب" }, kitchen: { en: "Kitchen and bathroom", ar: "المطبخ والحمام" }, appliance: { en: "Built-in appliances", ar: "أجهزة مدمجة" }, wall: { en: "Walls and frames", ar: "الحوائط والإطارات" },
-  seat: { en: "Sofas and armchairs", ar: "كنب وكراسي" }, light: { en: "Lamps", ar: "الإضاءة" }, decor: { en: "Rugs, plants, objects", ar: "سجاد ونباتات وأشياء" }, build: { en: "Building and appliances", ar: "عناصر البناء والأجهزة" }, people: { en: "People", ar: "أشخاص" },
+  office: { en: "Office", ar: "المكتب" }, kitchen: { en: "Kitchen", ar: "المطبخ" }, appliance: { en: "Built-in appliances", ar: "أجهزة مدمجة" }, wall: { en: "Walls and frames", ar: "الحوائط والإطارات" },
+  seat: { en: "Sofas and armchairs", ar: "كنب وكراسي" }, light: { en: "Lamps", ar: "الإضاءة" }, decor: { en: "Rugs, plants, objects", ar: "سجاد ونباتات وأشياء" }, build: { en: "Building parts", ar: "عناصر البناء" }, people: { en: "People", ar: "أشخاص" },
+  hall: { en: "Entrance", ar: "المدخل" }, kids: { en: "Children", ar: "الأطفال" }, bath: { en: "Bathroom", ar: "الحمام" }, shop: { en: "Shops, restaurants, hotels", ar: "محلات ومطاعم وفنادق" }, free: { en: "Freestanding appliances", ar: "أجهزة مستقلة" }, power: { en: "Sockets and switches", ar: "مقابس ومفاتيح" },
 };
 export type Template = { id: string; label: L; group: Group; gen: GenId; set: Record<string, number | boolean | string>; looks: Looks;
   prop?: boolean; // dresses the scene; WOODO does not sell it
@@ -331,7 +361,7 @@ export const templates: Template[] = [
   T("nightstand", "Nightstand", "كومودينو", "bedroom", "cabinet", { w: 480, h: 550, d: 400, cols: 1, doors: 0, shelves: 0, drawers: 2, bh: 150, leg: 32, handle: "knob" }),
   T("dresser", "Dresser", "تسريحة أدراج", "bedroom", "cabinet", { w: 1300, h: 850, d: 480, cols: 2, doors: 0, shelves: 0, drawers: 3, bh: 150, handle: "bar" }, walnutVeneer),
   T("wardrobe", "Wardrobe", "دولاب ملابس", "bedroom", "cabinet", { w: 2400, h: 2400, d: 620, cols: 3, doors: 2, shelves: 5, rails: 2, base: "plinth", bh: 80, over: false, handle: "bar" }),
-  T("shoes", "Shoe cabinet", "جزامة", "bedroom", "cabinet", { w: 900, h: 1100, d: 380, cols: 1, doors: 2, shelves: 5, bh: 120, handle: "knob" }),
+  T("shoes", "Shoe cabinet", "جزامة", "hall", "cabinet", { w: 900, h: 1100, d: 380, cols: 1, doors: 2, shelves: 5, bh: 120, handle: "knob" }),
   T("dining", "Dining table", "طاولة طعام", "dining", "table", { w: 1800, h: 750, d: 900, tt: 30, leg: 70, ah: 100, inset: 50 }, oakSolid),
   T("round", "Round dining table", "طاولة طعام دائرية", "dining", "table", { w: 1200, h: 750, shape: "round", tt: 30, legs: "round", leg: 70, ah: 80, inset: 120 }, walnutSolid),
   T("bench", "Bench", "دكة", "dining", "table", { w: 1500, h: 450, d: 380, tt: 28, slats: 5, leg: 55, ah: 60, inset: 60 }, oakSolid),
@@ -343,7 +373,7 @@ export const templates: Template[] = [
   { ...T("base", "Kitchen base unit", "وحدة مطبخ سفلية", "kitchen", "cabinet", { w: 900, h: 870, d: 580, cols: 1, doors: 2, shelves: 1, base: "plinth", bh: 120, over: false, handle: "bar" }, { ...whiteBox, front: { m: "mdf", f: "paint", c: "#8b9384" } }), old: true },
   { ...T("upper", "Kitchen wall unit", "وحدة مطبخ علوية", "kitchen", "cabinet", { w: 800, h: 720, d: 350, cols: 1, doors: 2, shelves: 2, base: "wall", over: false, handle: "bar" }, { ...whiteBox, front: { m: "mdf", f: "paint", c: "#8b9384" } }), old: true },
   { ...T("pantry", "Pantry unit", "خزانة مؤن", "kitchen", "cabinet", { w: 600, h: 2200, d: 580, cols: 1, doors: 1, shelves: 5, base: "plinth", bh: 120, over: false, handle: "bar" }, { ...whiteBox, front: { m: "oak-mdf", f: "matt" } }), old: true },
-  T("vanity", "Bathroom vanity", "وحدة حوض", "kitchen", "cabinet", { w: 1000, h: 500, d: 480, cols: 1, doors: 0, shelves: 0, drawers: 2, base: "wall", handle: "none", flute: true }, walnutVeneer),
+  T("vanity", "Bathroom vanity", "وحدة حوض", "bath", "cabinet", { w: 1000, h: 500, d: 480, cols: 1, doors: 0, shelves: 0, drawers: 2, base: "wall", handle: "none", flute: true }, walnutVeneer),
   { ...T("float", "Floating shelves", "أرفف معلقة", "wall", "wallShelf", {}, oakSolid), on: "wall", up: 1200 },
   T("slat", "Slatted wall", "حائط شرائح", "wall", "slatted", { w: 1200, h: 2400 }, { body: { m: "oak-mdf", f: "matt" }, back: { m: "mdf", f: "paint", c: "#26221f" } }),
   T("partition", "Slatted partition", "قاطوع شرائح", "wall", "slatted", { w: 1200, h: 2400, sw: 40, sd: 80, gap: 60, back: false, rail: true }, walnutSolid),
@@ -437,6 +467,9 @@ export const templates: Template[] = [
     ["shower", "Shower screen", "زجاج دش", "build", "fixture", { w: 1000, h: 2000, d: 30, kind: "shower" }, { glass: { m: "glass", f: "raw" }, metal: { m: "steel", f: "raw" } }],
     ["person", "Person", "شخص", "people", "person", {}, { body: { m: "ceramic", f: "raw", c: "#b8ab9a" } }],
   ] as [string, string, string, Group, GenId, Template["set"], Looks, Template["on"]?, number?][]).map(([id, en, ar, g, gen, set, looks, on, up]): Template => ({ ...T(id, en, ar, g, gen, set, looks), prop: true, on, up, old: ["hob", "oven"].includes(id) })),
+  ...rows.map(([id, en, ar, g, gen, set, look, x]): Template => ({ ...T(id, en, ar, g as Group, gen as GenId, set, look), ...x })),
+  ...POWER.map(([kind, en, ar, up]): Template => ({ ...T(`e-${kind}`, en, ar, "power", "power", { kind }), prop: true, ...(up ? { on: "wall" as const, up } : ["tower", "pad", "gromm"].includes(kind) ? { on: "top" as const } : {}) })),
+  { ...T("model", "My 3D model", "نموذجي ثلاثي الأبعاد", "decor", "model", {}), prop: true, old: true },
   ...appliances.map((a): Template => ({ ...T(`app-${a.id}`, a.label.en, a.label.ar, "appliance", "loose", { app: a.id }), prop: true, ...(a.slot === "hob" || a.slot === "sink" ? { on: "top" as const } : a.slot === "hood" ? { on: "wall" as const, up: 1500 } : {}) })),
 ];
 const byId = new Map(templates.map((t) => [t.id, t]));

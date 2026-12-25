@@ -9,15 +9,17 @@ export type Side = "x-" | "x+" | "y-" | "y+" | "z-" | "z+";
 export type Role = "body" | "top" | "front" | "back" | "leg" | "inner" | "metal" | "glass" | "soft" | "accent";
 export type Part = {
   key: string; name: L; role: Role;
-  shape: "box" | "cyl" | "flute" | "taper" | "bend" | "soft" | "ball" | "drape" | "leaf" | "figure" | "shaker" | "slab"; axis?: 0 | 1 | 2; // axis: the direction a cylinder runs in
-  k?: number; // taper: size at the foot against the top. bend: how far the middle sits back, mm. soft: corner radius, mm. leaf: number of leaves
+  shape: "box" | "cyl" | "flute" | "taper" | "bend" | "soft" | "ball" | "drape" | "leaf" | "figure" | "shaker" | "slab" | "frame" | "raised" | "vee" | "reed" | "louvre"; axis?: 0 | 1 | 2; // axis: the direction a cylinder runs in
+  k?: number; // taper: size at the foot against the top. bend: how far the middle sits back, mm. soft: corner radius, mm. leaf: number of leaves. shaker, frame, raised, louvre: width of the rails, mm. vee, reed: distance between the lines, mm
   tilt?: V3; // degrees, about the part's own centre
-  swing?: { x: number; z: number; a: number }; slide?: V3; // how a door turns (about an upright line) or a drawer travels
+  swing?: { x: number; z: number; a: number; /** A flap: it turns about a level line, and x is the height of that line. */ up?: boolean }; slide?: V3; // how a door turns (about an upright line) or a drawer travels
+  /** What fills an open frame. The kit turns it into a part of its own that moves with the frame. */ pane?: { look: Look; name: L; t: number };
   decor?: boolean; // shown for the picture, never cut or priced
   glow?: number; // light it gives when the lamps are on
   /** A light that shines somewhere: which way, how strong (lumens for the whole part), and its colour in kelvin or as #rrggbb. `half` makes it a strip: half its length, as a direction. `wide` is the beam of a spot, in degrees. */
   lamp?: { dir: V3; lm: number; k: number | string; half?: V3; wide?: number; /** What to buy and how it is wired. */ fit?: { tape: string; chan: string; cover: string; ctrl: string; ring: number; w: number; full: number; mm: number; volts?: number } };
   pose?: string;
+  mesh?: number; // a 3D file the person brought in is drawn in place of this box
   holes?: [number, number, number, number][]; // slab: openings cut through it, each x, z, width and depth from its middle
   through?: boolean; // hangs through an opening in what lies on top, so meeting it is no clash
   fixed?: Look; // a bought part keeps its own material
@@ -32,7 +34,7 @@ export type Formula = { f: string; u: Unit };
 export type Value = number | boolean | string | Formula;
 export type Raw = Record<string, Value>;
 export type P = Record<string, number> & { [k: string]: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
-export type Def = { key: string; label: L; part?: "more" | "light"; when?: (p: P) => boolean } & (
+export type Def = { key: string; label: L; part?: "more" | "light" | "bays"; when?: (p: P) => boolean } & (
   | { type: "len"; min: number; max: number; def: number }
   | { type: "int"; min: number; max: number; def: number }
   | { type: "bool"; def: boolean }
@@ -52,6 +54,8 @@ const base: Record<Role, Look> = {
 };
 export const lookOf = (looks: Looks, r: Role): Look => looks[r] ?? (fallback[r] && looks[fallback[r]!]) ?? base[r];
 
+/** How much of its box a part really fills: an open frame is mostly air. */
+export const bulk = (p: Pick<Part, "shape" | "size" | "k">) => { const [w, h] = p.size, f = Math.min(p.k ?? 0, w / 3, h / 3); return p.shape === "cyl" ? Math.PI / 4 : p.shape === "frame" ? 1 - ((w - 2 * f) * (h - 2 * f)) / (w * h) : p.shape === "louvre" ? 0.8 : 1; };
 export const mm = (v: number) => `${Math.round(v)} mm`;
 export const mmAr = (v: number) => `${Math.round(v)} مم`;
 
@@ -62,12 +66,16 @@ export class Kit implements Build {
       if (!this.issues.some((i) => i.level === "stop")) this.stop(`There is no room left for “${en}”. Make the piece larger or reduce what is inside it.`, `لا توجد مساحة لـ«${ar}». كبّر القطعة أو قلّل مكوناتها.`);
       return;
     }
-    this.parts.push({ key, name: { en, ar }, role, shape: "box", size, pos, grain, band, ...extra });
+    const { pane, ...x } = extra;
+    this.parts.push({ key, name: { en, ar }, role, shape: "box", size, pos, grain, band, ...x });
+    if (!pane) return;
+    const [w, h, d] = size, hole = Math.max(4, 2 * Math.min(x.k ?? 0, w / 3, h / 3) - 16); // it sits 8 mm into the rebate on every side
+    this.parts.push({ key: `${key}-pane`, name: pane.name, role: "glass", shape: "box", size: [Math.max(1, w - hole), Math.max(1, h - hole), pane.t], pos: [pos[0], pos[1], pos[2] - d / 2 + 6 + pane.t / 2], grain: 1, fixed: pane.look, swing: x.swing, slide: x.slide, tilt: x.tilt, note: { en: "Sits in an 8 mm rebate", ar: "يستقر في مجرى ٨ مم" } });
   }
-  need(key: string, en: string, ar: string, qty: number) {
+  need(key: string, en: string, ar: string, qty: number, per?: "m") {
     if (qty <= 0) return;
     const w = this.ware.find((x) => x.key === key);
-    if (w) w.qty += qty; else this.ware.push({ key, name: { en, ar }, qty });
+    if (w) w.qty += qty; else this.ware.push({ key, name: { en, ar }, qty, ...(per ? { per } : {}) });
   }
   stop(en: string, ar: string) { this.issues.push({ level: "stop", text: { en, ar } }); }
   warn(en: string, ar: string) { if (!this.issues.some((i) => i.text.en === en)) this.issues.push({ level: "warn", text: { en, ar } }); }

@@ -3,7 +3,7 @@ import { newPiece, type Item } from "./project.ts";
 import { templates, type Raw } from "./furniture.ts";
 import { appliances } from "./appliances.ts";
 import { lightLines } from "./lights.ts";
-import { finish, materials, type Look } from "./materials.ts";
+import { allMaterials, customs, finish, type Look } from "./materials.ts";
 import { costs, csv, hardware, sheetDefaults, type Prices } from "./workshop.ts";
 
 /* The owner's price list: a line for everything the studio can use. Every price starts empty and is typed or brought in by the owner. */
@@ -12,9 +12,9 @@ export const kinds: [Kind, L][] = [["sheet", { en: "Sheets", ar: "الألواح
 export type Item_ = { key: string; kind: Kind; name: L; per: L; /** Used by the open project. */ used: boolean };
 const THICK = [3, 6, 9, 12, 16, 18, 20, 25], PER = { sheet: { en: "sheet", ar: "لوح" }, m3: { en: "m³", ar: "م³" }, m: { en: "m", ar: "م" }, m2: { en: "m²", ar: "م²" }, each: { en: "each", ar: "قطعة" }, hour: { en: "hour", ar: "ساعة" }, order: { en: "order", ar: "طلب" } };
 const kindOf = (key: string): Kind => { const k = key.split(":")[0]; return k === "ware" ? (key.startsWith("ware:app:") ? "app" : /^ware:(led-|light:)/.test(key) ? "light" : "ware") : ({ sheet: "sheet", solid: "wood", band: "edge", finish: "finish", labour: "work", pack: "work", delivery: "work" } as Record<string, Kind>)[k] ?? "stone"; };
-let known: Omit<Item_, "used">[] | null = null;
+let known: Omit<Item_, "used">[] | null = null, knew = "";
 function all() {
-  if (known) return known; const out: Omit<Item_, "used">[] = [], add = (key: string, name: L, per: L) => out.push({ key, kind: kindOf(key), name, per });
+  const mine = customs.map((c) => c.id + c.name + c.kind).join(); if (known && knew === mine) return known; knew = mine; const materials = allMaterials(), out: Omit<Item_, "used">[] = [], add = (key: string, name: L, per: L) => out.push({ key, kind: kindOf(key), name, per });
   for (const m of materials) if (m.kind === "sheet") for (const t of THICK) add(`sheet:${m.id}:${t}`, { en: `${m.label.en}, ${t} mm`, ar: `${m.label.ar}، ${t} مم` }, PER.sheet);
   for (const m of materials) if (m.kind === "solid") add(`solid:${m.id}`, m.label, PER.m3);
   for (const m of materials) if (m.kind === "sheet") add(`band:${m.id}`, { en: `Edge banding, ${m.label.en}`, ar: `شريط حافة، ${m.label.ar}` }, PER.m);

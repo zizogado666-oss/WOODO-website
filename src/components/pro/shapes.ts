@@ -51,6 +51,12 @@ function taper([w, h, d]: V3, k: number): BufferGeometry {
   }
   return flat(scaleZ(new CylinderGeometry(top, foot, h, n, 1), d / w));
 }
+/** A centre panel that rises from a thin edge to a flat field. */
+function pillow(w: number, h: number, back: number, edge: number, field: number, slope: number): BufferGeometry {
+  const at = (x: number, y: number, z: number): V3 => [x, y, z], ring = (a: number, b: number, z: number) => [at(-a, -b, z), at(a, -b, z), at(a, b, z), at(-a, b, z)], o = ring(w / 2, h / 2, edge), i = ring(w / 2 - slope, h / 2 - slope, field), r = ring(w / 2, h / 2, back), pos: number[] = [];
+  const quad = (a: V3, b: V3, c: V3, d: V3) => pos.push(...a, ...b, ...c, ...a, ...c, ...d); quad(i[0], i[1], i[2], i[3]); quad(r[1], r[0], r[3], r[2]); for (let q = 0; q < 4; q++) { const n = (q + 1) % 4; quad(o[q], o[n], i[n], i[q]); quad(r[q], r[n], o[n], o[q]); }
+  const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
 function bend([w, h, d]: V3, k: number): BufferGeometry {
   const g = new RoundedBoxGeometry(w, h, d, 1, 1), b = new BoxGeometry(w, h, d, 28, 1, 1), p = b.getAttribute("position"); g.dispose();
   for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - k * (1 - (2 * p.getX(i) / w) ** 2));
@@ -153,6 +159,19 @@ export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "h
     case "shaker": { // four rails round a sunken middle, in one piece
       const f = Math.min(k, w / 3, h / 3), box = (a: number, b: number, c: number, x: number, y: number, z: number) => new RoundedBoxGeometry(a, b, c, 1, 0.8).translate(x, y, z);
       g = mergeGeometries([box(f, h, d, -w / 2 + f / 2, 0, 0), box(f, h, d, w / 2 - f / 2, 0, 0), box(w - 2 * f, f, d, 0, h / 2 - f / 2, 0), box(w - 2 * f, f, d, 0, -h / 2 + f / 2, 0), box(w - 2 * f, h - 2 * f, d - 6, 0, 0, -3)]); break;
+    }
+    case "frame": case "raised": case "louvre": {
+      const f = Math.min(k, w / 3, h / 3), iw = w - 2 * f, ih = h - 2 * f, box = (a: number, b: number, x: number, y: number) => flat(new RoundedBoxGeometry(a, b, d, 1, 0.8)).translate(x, y, 0), all = [box(f, h, -w / 2 + f / 2, 0), box(f, h, w / 2 - f / 2, 0), box(iw, f, 0, h / 2 - f / 2), box(iw, f, 0, -h / 2 + f / 2)];
+      if (p.shape === "raised") all.push(pillow(iw, ih, -d / 2, d / 2 - 9, d / 2 - 2, Math.min(38, iw / 4, ih / 4)));
+      if (p.shape === "louvre") { const n = Math.max(1, Math.round(ih / 34)), step = ih / n; for (let i = 0; i < n; i++) all.push(flat(new BoxGeometry(iw, step * 1.18, 6)).rotateX(-0.62).translate(0, -ih / 2 + (i + 0.5) * step, 0)); }
+      for (const a of all) for (const x of Object.keys(a.attributes)) if (x !== "position" && x !== "normal") a.deleteAttribute(x);
+      g = mergeGeometries(all)!; break;
+    }
+    case "vee": case "reed": { // lines cut down the face. reed: round ribs, or hollows when k is below zero
+      const pitch = Math.abs(k), n = Math.max(1, Math.round(w / pitch)), step = w / n, deep = Math.min(p.shape === "vee" ? 3 : pitch * 0.3, d / 3), out = -d / 2, s = new Shape(); s.moveTo(-w / 2, d / 2);
+      if (p.shape === "vee") { s.lineTo(-w / 2, out); for (let i = 1; i < n; i++) { const x = -w / 2 + i * step; s.lineTo(x - deep, out); s.lineTo(x, out + deep); s.lineTo(x + deep, out); } s.lineTo(w / 2, out); }
+      else { s.lineTo(-w / 2, k < 0 ? out : out + deep); for (let i = 0; i < n; i++) for (let j = 1; j <= 6; j++) { const a = Math.sin((j / 6) * Math.PI) * deep; s.lineTo(-w / 2 + (i + j / 6) * step, k < 0 ? out + a : out + deep - a); } }
+      s.lineTo(w / 2, d / 2); s.closePath(); const e = new ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); e.rotateX(-Math.PI / 2); e.translate(0, -h / 2, 0); g = toCreasedNormals(e, 0.7); break;
     }
     case "slab": {
       const s = new Shape([new Vector2(-w / 2, -d / 2), new Vector2(w / 2, -d / 2), new Vector2(w / 2, d / 2), new Vector2(-w / 2, d / 2)]);

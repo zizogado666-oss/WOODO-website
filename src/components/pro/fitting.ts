@@ -1,5 +1,5 @@
 import type { L } from "@/lib/i18n";
-import { appliance, HOOD, ofSlot, type Appliance, type Slot } from "./appliances.ts";
+import { appliance, HOOD, ofSlot, standing, type Appliance, type Slot } from "./appliances.ts";
 import { faults, footOf, gaps, intoCorner, meet, nearestWall, overlap, squareCorners } from "./fit.ts";
 import { template, type Raw, type V3 } from "./furniture.ts";
 import { make, newPiece, sizeOf, turn, uid, type Item, type Piece } from "./project.ts";
@@ -12,7 +12,7 @@ type Names = (l: L) => string;
 const no = (en: string, ar: string, host?: string): Verdict => ({ level: "no", text: { en, ar }, host });
 export const cm = (v: number) => `${Math.round(v) / 10} cm`, cmA = (v: number) => `${Math.round(v) / 10} سم`;
 const TPL: Record<Zone, string> = { base: "kbase", wall: "kwall", tall: "ktall" };
-const CARRY = ["h", "d", "bh", "t", "gap", "bt", "handle", "flute", "frame", "wt", "shelves"];
+const CARRY = ["h", "d", "bh", "t", "gap", "bt", "handle", "flute", "frame", "fill", "wt", "shelves"];
 /** The same cabinet with another inside. Its name, place, sizes and materials stay. */
 export function remake(it: Piece, raw: Raw, tpl = TPL[zoneOf(it)!]): Piece {
   const p = paramsOf(it) as unknown as Raw, keep: Raw = {}; for (const k of CARRY) if (p[k] !== undefined) keep[k] = p[k];
@@ -20,15 +20,15 @@ export function remake(it: Piece, raw: Raw, tpl = TPL[zoneOf(it)!]): Piece {
 }
 /** The appliance a loose object stands for. */
 export const looseApp = (it: Item): Appliance | undefined => (it.kind !== "piece" ? undefined : genOf(it) === "loose" ? appliance(paramsOf(it).app as unknown as string) : it.tpl === "oven" ? appliance("oven60") : it.tpl === "hob" ? appliance("hob60") : undefined);
-export const appIn = (it: Item): Appliance[] => { if (genOf(it) !== "unit") return []; const p = paramsOf(it) as unknown as Record<string, string>, k = kindOf(it); return [["oven", "tower", "duo", "dish", "fridge", "hood", "micro"].includes(k) ? appliance(p.app) : undefined, k === "duo" ? appliance(p.app2) : undefined, appliance(p.on)].filter((a): a is Appliance => !!a); };
+export const appIn = (it: Item): Appliance[] => { if (genOf(it) !== "unit") return []; const p = paramsOf(it) as unknown as Record<string, string>, k = kindOf(it); return [["oven", "tower", "duo", "dish", "fridge", "hood", "micro"].includes(k) ? appliance(p.app) : k === "wine" ? appliance("wine60") : undefined, k === "duo" ? appliance(p.app2) : undefined, appliance(p.on)].filter((a): a is Appliance => !!a); };
 
 /** The width a cabinet needs outside for an appliance; for a hob or a sink, the least. */
 export function widthFor(a: Appliance, t = 18): number {
-  if (a.slot === "dish") return a.w[0];
+  if (standing(a.slot)) return a.w[0];
   const lo = a.w[0] + 2 * t, hi = a.w[1] + 2 * t, round = Math.ceil(lo / 50) * 50;
   return a.slot === "hob" || a.slot === "sink" || round <= hi ? round : Math.ceil(lo);
 }
-const GOES: Record<Slot, Zone[]> = { oven: ["base", "tall"], micro: ["wall", "tall"], hob: ["base"], sink: ["base"], dish: ["base"], fridge: ["tall"], hood: ["wall"] };
+const GOES: Record<Slot, Zone[]> = { oven: ["base", "tall"], micro: ["wall", "tall"], hob: ["base"], sink: ["base"], dish: ["base"], fridge: ["tall"], hood: ["wall"], warm: ["tall"], wash: ["base"], wine: ["base"] };
 /** Clear of everything, inside the room and out of the doorways. Worktops are laid afterwards, so they do not count. */
 const clear = (its: Item[], rest: Item[], r: Room | null) => { const others = rest.filter((x) => !isTop(x)); return its.every((x, i) => (r ? !faults(x, [], r).some((f) => ["out", "door", "tall", "window"].includes(f.kind)) : true) && !others.some((y) => overlap(x, y)) && !its.some((y, j) => j > i && overlap(x, y))); };
 /** What fills the space left beside an appliance. */
@@ -43,44 +43,45 @@ export function fitInto(a: Appliance, host: Item, items: Item[], r: Room | null,
   if (kind === "corner" || kind === "blind") return no("A corner unit cannot hold an appliance. Use a straight unit beside it.", "وحدة الركن لا تحمل جهازًا. استخدم وحدة مستقيمة بجوارها.", id);
   if (kind === "panel" || kind === "filler") return no("This is only a strip between cabinets.", "هذه مجرد حشوة بين الوحدات.", id);
   if (!GOES[a.slot].includes(zone)) {
-    const to: Record<Slot, L> = { oven: { en: "a base unit or a tall unit", ar: "وحدة سفلية أو عمود طويل" }, micro: { en: "a wall unit or a tall oven unit", ar: "وحدة علوية أو عمود فرن" }, hob: { en: "the worktop over a base unit", ar: "السطح فوق وحدة سفلية" }, sink: { en: "the worktop over a base unit", ar: "السطح فوق وحدة سفلية" }, dish: { en: "the space of a base unit", ar: "مكان وحدة سفلية" }, fridge: { en: "a tall unit", ar: "وحدة طويلة" }, hood: { en: "a wall unit over the hob", ar: "وحدة علوية فوق البوتاجاز" } };
+    const to: Record<Slot, L> = { oven: { en: "a base unit or a tall unit", ar: "وحدة سفلية أو عمود طويل" }, micro: { en: "a wall unit or a tall oven unit", ar: "وحدة علوية أو عمود فرن" }, hob: { en: "the worktop over a base unit", ar: "السطح فوق وحدة سفلية" }, sink: { en: "the worktop over a base unit", ar: "السطح فوق وحدة سفلية" }, dish: { en: "the space of a base unit", ar: "مكان وحدة سفلية" }, fridge: { en: "a tall unit", ar: "وحدة طويلة" }, hood: { en: "a wall unit over the hob", ar: "وحدة علوية فوق البوتاجاز" }, warm: { en: "a tall unit, under an oven", ar: "عمود طويل تحت الفرن" }, wash: { en: "the space of a base unit", ar: "مكان وحدة سفلية" }, wine: { en: "the space of a base unit", ar: "مكان وحدة سفلية" } };
     return no(`${A.en} goes into ${to[a.slot].en}, not here.`, `${A.ar} مكانه ${to[a.slot].ar} وليس هنا.`, id);
   }
   // Depth and height: a cabinet is never made deeper or taller behind the person's back
-  const ft = t + 2, deep = a.slot === "dish" ? p.d - 4 : a.slot === "hob" || a.slot === "sink" ? p.d + 20 - 80 : p.d - ft, needD = a.slot === "hob" || a.slot === "sink" ? a.z! : a.d;
+  const ft = t + 2, deep = standing(a.slot) ? p.d - 4 : a.slot === "hob" || a.slot === "sink" ? p.d + 20 - 80 : p.d - ft, needD = a.slot === "hob" || a.slot === "sink" ? a.z! : a.d;
   if (deep < needD - 0.5) return no(`${A.en} needs ${cm(needD)} of depth and ${name} has ${cm(deep)}. Make the cabinet ${cm(p.d + needD - deep)} deep.`, `${A.ar} يحتاج عمق ${cmA(needD)} و${name} فيها ${cmA(deep)}. اجعل عمق الوحدة ${cmA(p.d + needD - deep)}.`, id);
-  if (a.slot === "dish" && (p.h < a.h[0] || p.h > a.h[1])) return no(`${A.en} fits under a worktop ${cm(a.h[0])} to ${cm(a.h[1])} high. ${name} is ${cm(p.h)}.`, `${A.ar} توضع تحت سطح ارتفاعه ${cmA(a.h[0])} إلى ${cmA(a.h[1])}. ${name} ارتفاعها ${cmA(p.h)}.`, id);
+  if (standing(a.slot) && (p.h < a.h[0] || p.h > a.h[1])) return no(`${A.en} fits under a worktop ${cm(a.h[0])} to ${cm(a.h[1])} high. ${name} is ${cm(p.h)}.`, `${A.ar} توضع تحت سطح ارتفاعه ${cmA(a.h[0])} إلى ${cmA(a.h[1])}. ${name} ارتفاعها ${cmA(p.h)}.`, id);
   const tallNeed = a.slot === "fridge" ? a.h[0] + p.bh + 2 * t + 5 : a.slot === "oven" && zone === "base" ? a.h[0] + p.bh + 3 * t : a.slot === "hood" ? a.h[0] + 2 * t : a.slot === "micro" && zone === "wall" ? a.h[0] + 2 * t + 15 : a.slot === "oven" ? p.oy ?? 1500 : 0;
   if (p.h < tallNeed) return no(`${A.en} needs a cabinet at least ${cm(tallNeed)} high. ${name} is ${cm(p.h)}.`, `${A.ar} يحتاج وحدة ارتفاعها ${cmA(tallNeed)} على الأقل. ${name} ارتفاعها ${cmA(p.h)}.`, id);
-  if (a.slot === "micro" && zone === "tall" && !["tower", "duo"].includes(kind)) return no("In a tall unit the microwave goes above an oven. Put the oven in first.", "في العمود الطويل يوضع الميكروويف فوق الفرن. ضع الفرن أولًا.", id);
+  if ((a.slot === "micro" || a.slot === "warm") && zone === "tall" && !["tower", "duo"].includes(kind)) return a.slot === "warm" ? no("A warming drawer goes under an oven. Put the oven in first.", "درج التسخين مكانه تحت الفرن. ضع الفرن أولًا.", id) : no("In a tall unit the microwave goes above an oven. Put the oven in first.", "في العمود الطويل يوضع الميكروويف فوق الفرن. ضع الفرن أولًا.", id);
+  const second = kind === "duo" ? appliance(p.app2 as unknown as string) : undefined; if (second && second.slot !== a.slot && (a.slot === "micro" || a.slot === "warm")) return no(`This unit already holds ${second.label.en.toLowerCase()} with its oven. Take that out first.`, `هذه الوحدة فيها ${second.label.ar} مع الفرن. أخرجه أولًا.`, id);
   if (a.slot === "oven" && zone === "tall" && a.w[0] > 700) return no("Tall units hold 60 cm ovens. Put this one into a base unit.", "الأعمدة الطويلة تحمل أفران ٦٠ سم. ضع هذا في وحدة سفلية.", id);
 
   const w = p.w, want = widthFor(a, t), free = a.slot === "hob" || a.slot === "sink", sinkHere = over?.slot === "sink", others = items.filter((i) => i.id !== id && i.id !== drop);
-  if (a.slot === "sink" && kind === "dish") return no("The dishwasher needs all of this space. Put the sink in the unit beside it.", "غسالة الأطباق تحتاج هذا المكان كله. ضع الحوض في الوحدة المجاورة.", id);
+  if (a.slot === "sink" && (kind === "dish" || kind === "wine")) return no("The machine here needs all of this space. Put the sink in the unit beside it.", "الجهاز هنا يحتاج هذا المكان كله. ضع الحوض في الوحدة المجاورة.", id);
   if (a.slot === "sink" && kind === "oven") return no("Water and wiring do not go over an oven. Put the sink in another unit.", "لا يوضع حوض ماء فوق فرن. ضع الحوض في وحدة أخرى.", id);
-  if (a.slot === "hob" && kind === "dish") return no("A hob may not sit over a dishwasher. Choose the unit beside it.", "لا يوضع بوتاجاز فوق غسالة أطباق. اختر الوحدة المجاورة.", id);
+  if (a.slot === "hob" && (kind === "dish" || kind === "wine")) return no("A hob may not sit over this machine. Choose the unit beside it.", "لا يوضع بوتاجاز فوق هذا الجهاز. اختر الوحدة المجاورة.", id);
   if (a.slot === "hob" && kind === "oven" && a.w[0] > w - 2 * t) return no(`${A.en} needs ${cm(a.w[0])} between the sides, and this oven unit has ${cm(w - 2 * t)}. Use a 60 cm hob.`, `${A.ar} يحتاج ${cmA(a.w[0])} بين الجنبين وهذه الوحدة فيها ${cmA(w - 2 * t)}. استخدم بوتاجاز ٦٠ سم.`, id);
 
   /** What the cabinet becomes at a given width. */
   const main = (width: number, keep: string): Raw => {
     if (a.slot === "hob") return { w: width, on: a.id, n: width > 600 ? 2 : 1, ...(["bottle", "waste"].includes(kind) ? { kind: "drawers" } : {}) };
     if (a.slot === "sink") return { w: width, on: a.id, n: width > 600 ? 2 : 1, kind: kind === "waste" ? "waste" : "doors" };
-    if (a.slot === "micro" && zone === "tall") return { w: width, kind: "duo", app2: a.id };
+    if ((a.slot === "micro" || a.slot === "warm") && zone === "tall") return { w: width, kind: "duo", app2: a.id };
     if (a.slot === "oven" && zone === "tall") return { w: width, kind: kind === "duo" ? "duo" : "tower", app: a.id, on: "none", n: 1, shelves: 2 };
-    return { w: width, kind: a.slot, app: a.id, on: a.slot === "oven" ? keep : "none", n: a.slot === "hood" ? 1 : 2, shelves: 1 };
+    return { w: width, kind: a.slot === "wash" ? "dish" : a.slot, app: a.id, on: a.slot === "oven" ? keep : "none", n: a.slot === "hood" ? 1 : 2, shelves: 1 };
   };
   const swap = appIn(host).find((x) => x.slot === a.slot && x.id !== a.id), wasSink = a.slot === "sink" && kind === "drawers", done = (its: Piece[], level: "ok" | "change", en: string, ar: string, more = others): Verdict => {
     const next = [...more, ...its], at = items.findIndex((i) => i.id === id), order = [...items.slice(0, at).filter((i) => next.includes(i)), ...its, ...next.filter((i) => !its.includes(i as Piece) && items.findIndex((x) => x.id === i.id) > at)];
     return { level, text: { en: en + (a.from ? "" : " This is a common size, not confirmed by a maker."), ar: ar + (a.from ? "" : " مقاس شائع غير مؤكد من مصنع.") }, items: retop(items, order), id, host: id };
   };
   // Right width already
-  if (free ? w - 2 * t >= a.w[0] - 0.5 : a.slot === "dish" ? Math.abs(w - want) < 1 : w - 2 * t >= a.w[0] - 0.5 && w - 2 * t <= a.w[1] + 0.5) {
+  if (free ? w - 2 * t >= a.w[0] - 0.5 : standing(a.slot) ? Math.abs(w - want) < 1 : w - 2 * t >= a.w[0] - 0.5 && w - 2 * t <= a.w[1] + 0.5) {
     if (!free && sinkHere) return no(`The sink is over this cabinet. Put ${A.en.toLowerCase()} in the one beside it.`, `الحوض فوق هذه الوحدة. ضع ${A.ar} في الوحدة المجاورة.`, id);
     const keep = a.slot === "oven" && over?.slot === "hob" ? over.id : "none", it = remake(host, main(w, keep));
     if (swap) return done([it], "ok", `${A.en} replaces ${swap.label.en.toLowerCase()}. The rest of the kitchen stays as it is.`, `${A.ar} يحل محل ${swap.label.ar}. باقي المطبخ كما هو.`);
     if (wasSink) return done([it], "change", "The drawers become doors to make room for the bowl and the pipes.", "تتحول الأدراج إلى أبواب لتتسع للحوض والمواسير.");
     if (free) return done([it], "ok", `${A.en} fits. The worktop is cut ${cm(a.w[0])} by ${cm(a.z!)}.`, `${A.ar} مناسب. يُقص السطح ${cmA(a.w[0])} في ${cmA(a.z!)}.`);
-    return done([it], "ok", a.slot === "dish" ? `${A.en} fits. The cabinet makes way for it and its door gets a matching front.` : `${A.en} fits. The cabinet gets an opening ${cm(w - 2 * t)} wide.`, a.slot === "dish" ? `${A.ar} مناسبة. تُستبدل الوحدة بمكان لها وواجهة مطابقة.` : `${A.ar} مناسب. تُصنع في الوحدة فتحة عرضها ${cmA(w - 2 * t)}.`);
+    return done([it], "ok", a.slot === "wine" ? `${A.en} fits. The cabinet makes way for it.` : standing(a.slot) ? `${A.en} fits. The cabinet makes way for it and its door gets a matching front.` : `${A.en} fits. The cabinet gets an opening ${cm(w - 2 * t)} wide.`, a.slot === "wine" ? `${A.ar} مناسبة. تُستبدل الوحدة بمكان لها.` : standing(a.slot) ? `${A.ar} مناسبة. تُستبدل الوحدة بمكان لها وواجهة مطابقة.` : `${A.ar} مناسب. تُصنع في الوحدة فتحة عرضها ${cmA(w - 2 * t)}.`);
   }
   // Too wide: the appliance takes the width it needs and the rest stays a cabinet
   if (!free && w > want) {
@@ -118,7 +119,7 @@ export function autoFit(a: Appliance, items: Item[], r: Room | null, drop?: stri
 }
 /** Takes one appliance out again. Its cabinet goes back to plain doors. */
 export function takeOut(host: Piece, slot: Slot, items: Item[]): Item[] {
-  const on = slot === "hob" || slot === "sink", tall = zoneOf(host) === "tall", w = paramsOf(host).w, next = on ? remake(host, { on: "none" }) : slot === "micro" && tall ? remake(host, { kind: "tower" }) : remake(host, { kind: "doors", n: w > 600 ? 2 : 1, shelves: tall ? 5 : zoneOf(host) === "wall" ? 2 : 1 });
+  const on = slot === "hob" || slot === "sink", tall = zoneOf(host) === "tall", w = paramsOf(host).w, next = on ? remake(host, { on: "none" }) : (slot === "micro" || slot === "warm") && tall ? remake(host, { kind: "tower" }) : remake(host, { kind: "doors", n: w > 600 ? 2 : 1, shelves: tall ? 5 : zoneOf(host) === "wall" ? 2 : 1 });
   return retop(items, items.map((i) => (i.id === host.id ? next : i)));
 }
 

@@ -34,6 +34,8 @@ select.pro-in { padding-inline: 4px; }
 .pro-bar { z-index: 3; width: max-content; max-width: calc(100vw - 16px); background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 20px rgb(0 0 0 / .16); }
 .pro-bar .pro-menu { left: 50%; translate: -50% 0; }
 .pro-end .pro-menu { inset-inline-end: 0; min-width: 270px; }
+.pro-tile { position: absolute; top: 0; display: grid; place-items: center; width: 36px; height: 36px; cursor: pointer; color: #2a211a; opacity: .5; }
+.pro-tile:hover, .pro-tile:focus-visible, .pro-tile[aria-pressed="true"] { opacity: 1; }
 .pro-wide ul.grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 /* View cube: the stage turns it to match the camera */
 .pro-cube { width: 58px; height: 58px; transform-style: preserve-3d; }

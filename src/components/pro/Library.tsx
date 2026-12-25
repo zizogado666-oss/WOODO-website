@@ -1,42 +1,64 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { L } from "@/lib/i18n";
-import { Icon, useSay, useT } from "./bits";
-import { groups, template, templates, type Group } from "./furniture";
-import { make, newPiece, sizeOf, type Item } from "./project";
+import { Icon, Menu, MenuItem, useSay, useT } from "./bits";
+import { entries, madeBy, matches, OWN, sizeFor, sureText, type Catalogue, type Entry, type Made, type Sure } from "./catalogue";
+import { groups, template, type Group } from "./furniture";
+import Product from "./Product";
+import { make, type Item } from "./project";
 
 /** What is being dragged out of the library. Browsers hide the data of a drag until it is let go. */
 export const lifted = { tpl: "" };
 /** The rooms people shop by, and what each one needs. */
-const ROOMS: [string, L, Group[]][] = [["all", { en: "Everything", ar: "الكل" }, []], ["living", groups.living, ["living", "seat"]], ["bedroom", groups.bedroom, ["bedroom"]], ["dining", groups.dining, ["dining"]], ["office", groups.office, ["office"]], ["kitchen", groups.kitchen, ["kitchen", "appliance"]], ["wall", groups.wall, ["wall"]], ["props", { en: "Lamps, plants, rugs and people", ar: "إضاءة ونباتات وسجاد وأشخاص" }, ["light", "decor", "people"]], ["build", groups.build, ["build"]]];
-const width = new Map<string, number>(), wide = (id: string) => width.get(id) ?? width.set(id, sizeOf(newPiece([], id, id))[0]).get(id)!;
-export const Thumb = ({ id, className = "" }: { id: string; className?: string }) => <img src={`/images/studio/t-${id}.webp`} alt="" loading="lazy" draggable={false} width={240} height={180} className={`aspect-[4/3] w-full bg-[#e3ded3] object-cover ${className}`} />; // eslint-disable-line @next/next/no-img-element
+const ROOMS: [string, L, Group[]][] = [["all", { en: "Everything", ar: "الكل" }, []], ["living", groups.living, ["living", "seat"]], ["bedroom", groups.bedroom, ["bedroom"]], ["hall", groups.hall, ["hall"]], ["dining", groups.dining, ["dining"]], ["office", groups.office, ["office"]], ["kids", groups.kids, ["kids"]], ["kitchen", groups.kitchen, ["kitchen", "appliance", "free"]], ["bath", groups.bath, ["bath"]], ["shop", groups.shop, ["shop"]], ["wall", { en: "Doors, walls and trim", ar: "أبواب وحوائط وبراويز" }, ["wall"]], ["light", { en: "Lights and electrical", ar: "إضاءة وكهرباء" }, ["light", "power"]], ["props", { en: "Plants, rugs and people", ar: "نباتات وسجاد وأشخاص" }, ["decor", "people"]], ["build", groups.build, ["build"]]];
+export const Thumb = ({ id, src, className = "" }: { id: string; src?: string; className?: string }) => <img src={src ?? `/images/studio/t-${id}.webp`} alt="" loading="lazy" draggable={false} width={240} height={180} className={`aspect-[4/3] w-full bg-[#e3ded3] object-cover ${className}`} />; // eslint-disable-line @next/next/no-img-element
 
-type LibraryProps = { onAdd: (tpl: string) => void; onBoard?: (shape: "box" | "cyl") => void; liked: string[]; onLike: (id: string) => void; recent: string[]; /** Only pieces of this kind, to put in place of the chosen one. */ like?: string };
-export function Library({ onAdd, onBoard, liked, onLike, recent, like }: LibraryProps) {
-  const t = useT(), say = useSay(), [q, setQ] = useState(""), [room, setRoom] = useState("all"), [show, setShow] = useState<"all" | "made" | "liked">("all"), [max, setMax] = useState(0), words = q.trim().toLowerCase(), old = like ? template(like)! : null;
-  const found = useMemo(() => { const of = ROOMS.find(([v]) => v === room)![2]; return templates.filter((x) => !x.old && (!words || `${x.label.en} ${x.label.ar} ${groups[x.group].en} ${groups[x.group].ar}`.toLowerCase().includes(words)) && (!of.length || of.includes(x.group)) && (show === "all" || (show === "made" ? !x.prop : liked.includes(x.id))) && (!max || wide(x.id) <= max) && (!old || (x.id !== old.id && !!x.prop === !!old.prop && (x.group === old.group || x.gen === old.gen)))); }, [words, room, show, liked, max, old]);
-  const tile = (x: (typeof templates)[0]) => (
-    <li key={x.id} className="relative">
-      <button type="button" data-tpl={x.id} draggable onDragStart={(e) => { e.dataTransfer.setData("text/woodo", x.id); e.dataTransfer.effectAllowed = "copy"; lifted.tpl = x.id; }} onDragEnd={() => { lifted.tpl = ""; }} onClick={() => onAdd(x.id)} className="group block w-full cursor-pointer text-start leading-tight">
-        <span className="block overflow-hidden"><Thumb id={x.id} className="transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none" /></span><span className="mt-1.5 block">{t(x.label)}</span><span className="block text-[12px] text-(--dim)">{x.group === "appliance" ? t({ en: "Drag it onto a cabinet", ar: "اسحبه فوق وحدة" }) : x.prop ? t({ en: "For the scene", ar: "للمشهد فقط" }) : t({ en: `${say(wide(x.id))} wide`, ar: `عرض ${say(wide(x.id))}` })}</span>
+export type Shelf = { liked: string[]; onLike: (id: string) => void; recent: string[]; cat: Catalogue; onCat: (c: Catalogue) => void; onFiles: (files: FileList) => void; onSheet: () => void; onKeep?: () => void; onBackup?: () => void };
+type LibraryProps = Shelf & { onAdd: (id: string) => void; onBoard?: (shape: "box" | "cyl") => void; /** Only pieces of this kind, to put in place of the chosen one. */ like?: string; /** Room for many tiles beside each other. */ roomy?: boolean };
+export function Library({ onAdd, onBoard, liked, onLike, recent, like, cat, onCat, onFiles, onSheet, onKeep, onBackup, roomy }: LibraryProps) {
+  const t = useT(), say = useSay(), [q, setQ] = useState(""), [room, setRoom] = useState("all"), [show, setShow] = useState("all"), [max, setMax] = useState(0), [sure, setSure] = useState<"" | Sure>(""), [open, setOpen] = useState<Group[]>([]), [seen, setSeen] = useState(""), file = useRef<HTMLInputElement>(null);
+  const old = like ? template(like)! : null, few = roomy ? 12 : 4, words = q.trim(), all = useMemo(() => entries(cat), [cat]);
+  const found = useMemo(() => {
+    const of = ROOMS.find(([v]) => v === room)![2], set = show.startsWith("set:") ? cat.sets.find((s) => s.name === show.slice(4))?.ids ?? [] : null;
+    const kept = (e: Entry) => { const off = cat.off.includes(e.id); if (show === "off") return off; if (off) return false; return set ? set.includes(e.id) : show === "all" || (show === "liked" ? liked.includes(e.id) : show === "own" ? !!e.own : e.made === show); };
+    return all.filter((e) => kept(e) && (!words || matches(e, words)) && (!of.length || of.includes(e.group)) && (!sure || e.sure === sure) && (!max || sizeFor(e)[0] <= max) && (!old || (e.id !== old.id && (e.made === "made") === !old.prop && (e.group === old.group || template(e.tpl)!.gen === old.gen))));
+  }, [all, words, room, show, sure, liked, max, old, cat]);
+  const tile = (e: Entry) => (
+    <li key={e.id} className="relative">
+      <button type="button" data-tpl={e.id} draggable onDragStart={(ev) => { ev.dataTransfer.setData("text/woodo", e.id); ev.dataTransfer.effectAllowed = "copy"; lifted.tpl = e.id; }} onDragEnd={() => { lifted.tpl = ""; }} onClick={() => onAdd(e.id)} className="group block w-full cursor-pointer text-start leading-tight">
+        <span className="block overflow-hidden"><Thumb id={e.tpl} src={e.own?.thumb} className="transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none" /></span><span className="mt-1.5 block">{t(e.name)}</span><span className="block text-[12px] text-(--dim)">{e.group === "appliance" ? t({ en: "Drag it onto a cabinet", ar: "اسحبه فوق وحدة" }) : e.made === "bought" ? t({ en: "For the scene", ar: "للمشهد فقط" }) : t({ en: `${say(Math.round(sizeFor(e)[0]))} wide`, ar: `عرض ${say(Math.round(sizeFor(e)[0]))}` })}</span>
       </button>
-      <button type="button" aria-pressed={liked.includes(x.id)} aria-label={t({ en: `Favourite: ${x.label.en}`, ar: `مفضلة: ${x.label.ar}` })} onClick={() => onLike(x.id)} className="absolute end-0 top-0 grid h-9 w-9 cursor-pointer place-items-center text-[#2a211a] opacity-45 hover:opacity-100 focus-visible:opacity-100 aria-pressed:opacity-100"><Icon name="heart" className={liked.includes(x.id) ? "fill-current" : ""} /></button>
+      <button type="button" aria-pressed={liked.includes(e.id)} aria-label={t({ en: `Favourite: ${e.name.en}`, ar: `مفضلة: ${e.name.ar}` })} onClick={() => onLike(e.id)} className="pro-tile end-0"><Icon name="heart" className={liked.includes(e.id) ? "fill-current" : ""} /></button>
+      <button type="button" aria-label={t({ en: `About ${e.name.en}`, ar: `عن ${e.name.ar}` })} onClick={() => setSeen(e.id)} className="pro-tile start-0"><Icon name="about" /></button>
     </li>
   ), grid = "grid grid-cols-2 gap-x-2.5 gap-y-4 max-[999px]:min-[560px]:grid-cols-4";
-  const lately = !words && !old && room === "all" && show === "all" ? recent.map((id) => found.find((x) => x.id === id)).filter((x) => !!x).slice(0, 4) : [];
+  const lately = !words && !old && room === "all" && show === "all" ? recent.map((id) => found.find((x) => x.id === id)).filter((x) => !!x).slice(0, 4) : [], close = !words && room === "all" && show === "all" && !sure && !max && !old; // long groups start closed only while everything is listed
+  const about = seen ? all.find((e) => e.id === seen) : undefined; if (about) return <Product key={about.id} e={about} cat={cat} onCat={onCat} liked={liked.includes(about.id)} onLike={() => onLike(about.id)} onAdd={() => { setSeen(""); onAdd(about.id); }} onBack={() => setSeen("")} />;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <label className="flex items-center gap-2 border-b border-(--line) px-4 text-(--dim) focus-within:text-(--text)"><Icon name="find" /><span className="sr-only">{t({ en: "Search the library", ar: "ابحث في المكتبة" })}</span>
+      <div className="flex items-center border-b border-(--line)"><label className="flex min-w-0 flex-1 items-center gap-2 ps-4 text-(--dim) focus-within:text-(--text)"><Icon name="find" /><span className="sr-only">{t({ en: "Search the library", ar: "ابحث في المكتبة" })}</span>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t({ en: "Search pieces", ar: "ابحث عن قطعة" })} className="h-11 w-full bg-transparent text-(--text)" /></label>
+        {!old && <Menu icon="more" label={t({ en: "Your own products", ar: "منتجاتك" })} className="pro-end me-1.5">{(shut) => <>
+          <MenuItem icon="plus" disabled={!onKeep} onClick={() => { shut(); onKeep?.(); }}>{t({ en: "Save the chosen piece as a product", ar: "احفظ القطعة المختارة كمنتج" })}</MenuItem>
+          <MenuItem icon="box" onClick={() => { shut(); file.current?.click(); }}>{t({ en: "Bring in a 3D model or a product list", ar: "أضف نموذجًا أو قائمة منتجات" })}</MenuItem>
+          <MenuItem icon="table" onClick={() => { shut(); onSheet(); }}>{t({ en: "Save all products as a sheet", ar: "احفظ كل المنتجات كجدول" })}</MenuItem>
+          <MenuItem icon="out" disabled={!onBackup} onClick={() => { shut(); onBackup?.(); }}>{t({ en: "Save my products for another device", ar: "احفظ منتجاتي لجهاز آخر" })}</MenuItem></>}</Menu>}
+        <input ref={file} type="file" hidden multiple accept=".glb,.csv,.json" aria-hidden tabIndex={-1} onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} /></div>
       {!old && <div className="grid grid-cols-2 gap-1.5 border-b border-(--line) px-4 py-2.5">
         <select aria-label={t({ en: "Room", ar: "الغرفة" })} className="pro-in" value={room} onChange={(e) => setRoom(e.target.value)}>{ROOMS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</select>
-        <select aria-label={t({ en: "Which pieces", ar: "أي قطع" })} className="pro-in" value={show} onChange={(e) => setShow(e.target.value as typeof show)}><option value="all">{t({ en: "All pieces", ar: "كل القطع" })}</option><option value="made">{t({ en: "Made by WOODO", ar: "تصنعها وودو" })}</option><option value="liked">{t({ en: "My favourites", ar: "المفضلة" })}</option></select>
-        <select aria-label={t({ en: "Widest size", ar: "أقصى عرض" })} className="pro-in col-span-2" value={max} onChange={(e) => setMax(+e.target.value)}><option value={0}>{t({ en: "Any width", ar: "أي عرض" })}</option>{[600, 1000, 1500, 2000].map((n) => <option key={n} value={n}>{t({ en: `Up to ${say(n)} wide`, ar: `حتى ${say(n)} عرضًا` })}</option>)}</select>
+        <select aria-label={t({ en: "Which pieces", ar: "أي قطع" })} className="pro-in" value={show} onChange={(e) => setShow(e.target.value)}><option value="all">{t({ en: "All pieces", ar: "كل القطع" })}</option>{(Object.keys(madeBy) as Made[]).map((m) => <option key={m} value={m}>{t(madeBy[m])}</option>)}<option value="liked">{t({ en: "My favourites", ar: "المفضلة" })}</option><option value="own">{t({ en: "My products", ar: "منتجاتي" })}</option>{cat.sets.map((s) => <option key={s.name} value={`set:${s.name}`}>{t({ en: `List: ${s.name}`, ar: `قائمة: ${s.name}` })}</option>)}{cat.off.length > 0 && <option value="off">{t({ en: "Hidden ones", ar: "المخفية" })}</option>}</select>
+        <select aria-label={t({ en: "Widest size", ar: "أقصى عرض" })} className="pro-in" value={max} onChange={(e) => setMax(+e.target.value)}><option value={0}>{t({ en: "Any width", ar: "أي عرض" })}</option>{[600, 1000, 1500, 2000].map((n) => <option key={n} value={n}>{t({ en: `Up to ${say(n)} wide`, ar: `حتى ${say(n)} عرضًا` })}</option>)}</select>
+        <select aria-label={t({ en: "Where the sizes come from", ar: "مصدر المقاسات" })} className="pro-in" value={sure} onChange={(e) => setSure(e.target.value as "" | Sure)}><option value="">{t({ en: "Any size source", ar: "أي مصدر مقاسات" })}</option>{(Object.keys(sureText) as Sure[]).map((s) => <option key={s} value={s}>{t(sureText[s])}</option>)}</select>
+        <p role="status" className="col-span-2 text-[12px] text-(--dim)">{t({ en: `${found.length} ${found.length === 1 ? "product" : "products"}`, ar: `${found.length.toLocaleString("ar-EG")} منتج` })}</p>
       </div>}
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
         {lately.length > 0 && <section className="pt-4" aria-label={t({ en: "Used lately", ar: "استُخدمت مؤخرًا" })}><h3 className="mb-2 font-medium">{t({ en: "Used lately", ar: "استُخدمت مؤخرًا" })}</h3><ul className={grid}>{lately.map(tile)}</ul></section>}
-        {(Object.keys(groups) as Group[]).map((g) => { const own = found.filter((x) => x.group === g); return own.length > 0 && <section key={g} aria-label={t(groups[g])} className="pt-4"><h3 className="mb-2 font-medium">{t(groups[g])}</h3><ul className={grid}>{own.map(tile)}</ul></section>; })}
+        {close && cat.own.length > 0 && <section className="pt-4" aria-label={t({ en: "My products", ar: "منتجاتي" })}><h3 className="mb-2 font-medium">{t({ en: "My products", ar: "منتجاتي" })}</h3><ul className={grid}>{found.filter((e) => e.own).slice(0, few).map(tile)}</ul>{cat.own.length > few && <button type="button" className="pro-b pro-line mt-3 w-full" onClick={() => setShow("own")}>{t({ en: `Show all ${cat.own.length}`, ar: `عرض الكل (${cat.own.length.toLocaleString("ar-EG")})` })}</button>}</section>}
+        {(Object.keys(groups) as Group[]).map((g) => {
+          const own = found.filter((x) => x.group === g && !(close && x.own)), cut = close && own.length > few + 2 && !open.includes(g); if (!own.length) return null;
+          return <section key={g} aria-label={t(groups[g])} className="pt-4"><h3 className="mb-2 flex items-baseline justify-between font-medium">{t(groups[g])}<span className="text-[12px] font-normal text-(--dim)">{own.length.toLocaleString(t({ en: "en", ar: "ar-EG" }))}</span></h3><ul className={grid}>{(cut ? own.slice(0, few) : own).map(tile)}</ul>
+            {cut && <button type="button" className="pro-b pro-line mt-3 w-full" onClick={() => setOpen([...open, g])}>{t({ en: `Show all ${own.length}`, ar: `عرض الكل (${own.length.toLocaleString("ar-EG")})` })}<span className="sr-only">{t(groups[g])}</span></button>}</section>;
+        })}
         {onBoard && !words && room === "all" && (
           <section className="pt-4" aria-label={t({ en: "Loose parts", ar: "قطع مفردة" })}>
             <h3 className="mb-2 font-medium">{t({ en: "Loose parts", ar: "قطع مفردة" })}</h3>
@@ -46,7 +68,7 @@ export function Library({ onAdd, onBoard, liked, onLike, recent, like }: Library
             </div>
           </section>
         )}
-        {!found.length && <p className="pt-6 text-(--dim)">{show === "liked" && !liked.length ? t({ en: "Press the heart on a piece to keep it here.", ar: "اضغط القلب على أي قطعة لحفظها هنا." }) : t({ en: "No piece matches. Start from the closest one and change its sizes.", ar: "لا توجد قطعة مطابقة. ابدأ بأقرب قطعة وغيّر مقاساتها." })}</p>}
+        {!found.length && <p className="pt-6 text-(--dim)">{show === "liked" && !liked.length ? t({ en: "Press the heart on a piece to keep it here.", ar: "اضغط القلب على أي قطعة لحفظها هنا." }) : show === "own" && !cat.own.length ? t({ en: "Nothing here yet. Choose a piece in your design, then save it as a product from the menu above.", ar: "لا يوجد شيء بعد. اختر قطعة في التصميم ثم احفظها كمنتج من القائمة بالأعلى." }) : t({ en: "No piece matches. Start from the closest one and change its sizes.", ar: "لا توجد قطعة مطابقة. ابدأ بأقرب قطعة وغيّر مقاساتها." })}</p>}
       </div>
     </div>
   );

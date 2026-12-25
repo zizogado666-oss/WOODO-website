@@ -140,16 +140,16 @@ const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; const i
       ok("cut list file: a header, every row, in millimetres", cut.name.endsWith(".csv") && text.split("\r\n").length === list.length + 1 && /2000,950,/.test(text), text.slice(0, 200));
       const glb = await exported(p, /^3D model/), len = glb.data.readUInt32LE(12), json = JSON.parse(glb.data.subarray(20, 20 + len));
       const max = Math.max(...json.accessors.filter((a) => a.max?.length === 3).flatMap((a) => a.max));
-      ok("3D file is a valid GLB with every piece", glb.data.toString("ascii", 0, 4) === "glTF" && json.nodes.filter((n) => n.mesh !== undefined).length === count && JSON.stringify(json).includes("0.001") && max > 500, `${json.nodes.length} ${count} ${max}`);
-      await p.getByRole("button", { name: "More" }).first().click(); await p.getByRole("button", { name: "Save a picture" }).click(); await p.waitForTimeout(500);
+      ok("3D file is a valid GLB with every piece", glb.data.toString("ascii", 0, 4) === "glTF" && json.nodes.filter((n) => n.mesh !== undefined && !/^Handle post/.test(n.name)).length === count && JSON.stringify(json).includes("0.001") && max > 500, `${json.nodes.length} ${count} ${max}`);
+      await p.getByRole("button", { name: "More" }).first().click(); await p.getByRole("button", { name: "Save a picture" }).click(); await p.locator("dialog").getByLabel("Quality").selectOption("24");
       const png = await save(p, () => p.getByRole("button", { name: "Save picture" }).click());
       ok("picture is a 1600 × 1200 PNG", png.data.toString("ascii", 1, 4) === "PNG" && png.data.readUInt32BE(16) === 1600 && png.data.readUInt32BE(20) === 1200);
       await p.keyboard.press("Escape");
       const back = await exported(p, /^Project file/), proj = JSON.parse(back.data);
       ok("project file holds all seven pieces", proj.items.length === 7);
-      await p.keyboard.press("Control+o"); await p.locator('input[type="file"]').setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from('{"v":1}') });
+      await p.keyboard.press("Control+o"); await p.locator('dialog input[type="file"]').setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from('{"v":1}') });
       ok("a wrong file is refused with a reason", await p.getByText("not a WOODO studio project").waitFor({ timeout: 5000 }).then(() => true, () => false));
-      await p.locator('input[type="file"]').setInputFiles({ name: back.name, mimeType: "application/json", buffer: back.data }); await p.waitForTimeout(600); await tab(p, "Cut list");
+      await p.locator('dialog input[type="file"]').setInputFiles({ name: back.name, mimeType: "application/json", buffer: back.data }); await p.waitForTimeout(600); await tab(p, "Cut list");
       ok("the project file opens to the same cut list", JSON.stringify(await rows(p)) === JSON.stringify(list));
 
       // Drawings
@@ -228,7 +228,7 @@ const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; const i
 
       const m = await open({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
       ok("phone: nothing sticks out sideways", await m.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".pro header *, .pro nav *")].every((e) => { const r = e.getBoundingClientRect(); return r.width < 2 || (r.left >= -1 && r.right <= innerWidth + 1); })));
-      await m.p.getByRole("button", { name: "Add", exact: true }).tap(); await m.p.locator('[data-tpl="bench"]').tap(); await m.p.waitForTimeout(300); await m.p.getByRole("button", { name: "Edit", exact: true }).tap();
+      await m.p.getByRole("button", { name: "Add", exact: true }).tap(); await m.p.getByRole("searchbox").fill("bench"); await m.p.locator('[data-tpl="bench"]').tap(); await m.p.waitForTimeout(300); await m.p.getByRole("button", { name: "Edit", exact: true }).tap();
       const wf = m.p.locator("section").getByLabel("Width").first(); await wf.fill("140"); await wf.press("Enter"); await m.p.getByRole("button", { name: "Workshop", exact: true }).tap(); await m.p.waitForTimeout(200);
       ok("phone: add, resize and read the cut list", (await rows(m.p)).some((r) => r[3] === "140"));
       const small = await m.p.locator(".pro button:visible, .pro nav button:visible").evaluateAll((b) => b.filter((x) => { const r = x.getBoundingClientRect(); return r.height < 24 || r.width < 24; }).map((x) => x.getAttribute("aria-label") || x.innerText));

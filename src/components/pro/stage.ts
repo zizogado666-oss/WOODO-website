@@ -14,17 +14,24 @@ import { drop, faults, footOf, meet, nearestWall, riders } from "./fit.ts";
 import { createLens, drops } from "./lens.ts";
 import { ground, kelvin, LINES, ray as rays } from "./rays.ts";
 import { material, takesFinish } from "./materials.ts";
+import { fetchModel, modelNow } from "./models.ts";
+import { createSection, type Cut_ } from "./section.ts";
 import { isProp, make, resize, union, worldBox, type Box, type Item } from "./project.ts";
 import { along, bounds as extent, inside, skyOf, sunTurn, wallsOf, type P2, type Room } from "./room.ts";
 import { createShell } from "./shell.ts";
-import { geometry, lampsAt, mirrorsShow, surface, surfaces } from "./wood.ts";
+import { createModes, flatLit, lined, rigs, sweep, type Set_, type Show } from "./modes.ts";
+import { geometry, lampsAt, mirrorsShow, pictures, surface, surfaces } from "./wood.ts";
 
 export type Tool = "select" | "move" | "rotate" | "size" | "measure";
 export type ViewName = "iso" | "front" | "back" | "left" | "right" | "top" | "bottom";
-export type Quality = "auto" | "performance" | "studio" | "cinematic";
+export type Mode = "performance" | "balanced" | "studio" | "cinematic";
+export type Quality = "auto" | Mode;
+/** How many exposures a still picture gets. */
+const EXPOSURES: Record<Mode, number> = { performance: 0, balanced: 16, studio: 40, cinematic: 200 };
 export type StageState = {
   items: Item[]; ids: string[]; part: string | null; tool: Tool; local: boolean; snap: boolean; step: number; ortho: boolean; fov: number; apart: number; alone: boolean; grid: boolean; dims: boolean;
   room: Room | null; ajar: string[]; quality: Quality; walk: boolean; eye: number; /** Presentation: nothing but the picture. */ bare: boolean; /** Lens opening in mm; 0 keeps everything sharp. */ lens: number;
+  /** The way it is drawn. */ show: Show; /** Upright lines stay upright, as an architect's camera draws them. */ upright: boolean; /** Cut open to show the inside. */ cut: Cut_ | null; /** The photo studio round a single piece. */ set: Set_;
   ink: { line: string; grid: string; major: string; shadow: number };
   /** Covered by another screen: nothing is drawn until it is seen again. */ paused?: boolean;
 };
@@ -46,7 +53,7 @@ export type Hooks = {
   opening(id: string): void;
   twice(id: string): void;
   /** Frames a second while moving, and how many exposures the still picture has. */
-  pace(p: { fps: number; mode: "performance" | "studio" | "cinematic"; done: boolean }): void;
+  pace(p: { fps: number; mode: Mode; done: boolean }): void;
   bar: HTMLElement; spin: HTMLElement;
   cube: HTMLElement; dims: HTMLElement[]; tape: HTMLElement; dot: HTMLElement;
 };
@@ -62,7 +69,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const ratio = Math.min(devicePixelRatio, 2), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   renderer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = PCFShadowMap;
-  renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1;
+  renderer.localClippingEnabled = true; renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1;
   const el = renderer.domElement;
   el.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline:none";
   host.appendChild(el);
@@ -80,11 +87,11 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const hemi = new HemisphereLight(0xffffff, 0xcfc4b4, 0.5);
   over.add(extras); scene.add(root, pivot, sun, sun.target, fill, floor, hemi);
   // Inside a room the light comes through its windows, back off its surfaces, and from its lamps
-  const window_ = new SpotLight(0xffffff, 0, 0, 1.2, 0.4, 2), bounce = new SpotLight(0xffffff, 0, 0, 1.25, 1, 0), bulbs = Array.from({ length: 6 }, () => new PointLight(0xffdfc0, 0, 0, 2)), leds = Array.from({ length: 3 }, () => new SpotLight(0xffffff, 0, 0, 1.36, 0.6, 2)), shell = createShell(), lens = createLens(renderer);
+  const window_ = new SpotLight(0xffffff, 0, 0, 1.2, 0.4, 2), bounce = new SpotLight(0xffffff, 0, 0, 1.25, 1, 0), bulbs = Array.from({ length: 6 }, () => new PointLight(0xffdfc0, 0, 0, 2)), leds = Array.from({ length: 3 }, () => new SpotLight(0xffffff, 0, 0, 1.36, 0.6, 2)), shell = createShell(), lens = createLens(renderer), modes = createModes(), section = createSection(); let paper: ReturnType<typeof sweep> | null = null, papered = "";
   for (const l of [window_, bounce]) { l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -0.0008; l.shadow.normalBias = 1.5; l.shadow.radius = 5; l.shadow.camera.near = 40; l.shadow.camera.far = 24000; l.visible = false; scene.add(l, l.target); }
   for (const b of bulbs) { b.visible = false; scene.add(b); }
   for (const l of leds) { l.castShadow = true; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.0015; l.shadow.normalBias = 1; l.shadow.radius = 3; l.shadow.camera.near = 3; l.shadow.camera.far = 9000; l.visible = false; scene.add(l, l.target); }
-  scene.add(shell.root);
+  scene.add(shell.root, section.group);
 
   const under = new Group(); scene.add(under); // lines that furniture can hide
   const lineMat = (o: number, top = true) => new LineBasicMaterial({ transparent: true, opacity: o, depthTest: !top });
@@ -102,12 +109,12 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const gizmo = new TransformControls(persp, el), handles = gizmo.getHelper();
   gizmo.setSize(0.9); gizmo.setColors("#c4472f", "#4f8f3a", "#2f74c0", "#e0a33e"); extras.add(handles);
 
-  let st: StageState | null = null, raf = 0, left = 0, dead = false, stale = true, shots = 0, slow = 0, quick_ = 0, mode: "performance" | "studio" | "cinematic" = "studio", prevFrame = 0, away: number[] = [], room_: WebGLRenderTarget | null = null, glassy: WebGLRenderTarget | null = null, fly: ((now: number) => boolean) | null = null;
+  let st: StageState | null = null, raf = 0, left = 0, dead = false, stale = true, shots = 0, slow = 0, quick_ = 0, mode: Mode = "studio", prevFrame = 0, away: number[] = [], room_: WebGLRenderTarget | null = null, glassy: WebGLRenderTarget | null = null, fly: ((now: number) => boolean) | null = null;
   let dark = true, began = 0; // dark: the shadows no longer match the room and must be drawn again
   // The only place that books a frame: moving the camera inside the loop also asks for one, and two bookings would double at every frame
   const book = () => { if (!raf && !dead) raf = requestAnimationFrame(loop); };
-  const wake = (n = 2) => { left = Math.max(left, n); lens.reset(); book(); };
-  let building = 0, built = "";
+  const wake = (n = 2) => { left = Math.max(left, n); if (filming) return; lens.reset(); book(); };
+  let building = 0, built = "", filming = false, steady = false;
   /** Has the graphics card prepare new materials in the background, so the page does not freeze; the last picture stays until they are ready. */
   function prepare() {
     const key = `${surfaces()}|${!!st?.room}|${!!st?.room?.light.lamps}|${window_.visible}`; if (key === built) return; built = key;
@@ -117,9 +124,9 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   }
   let turn_ = 0;
   /** Every strip and spot must have had the same number of turns when the picture is done. */
-  const lap = () => Math.max(1, Math.ceil(beams.length / leds.length)), goal = () => (mode === "performance" ? 0 : Math.ceil((mode === "studio" ? 40 : 200) / lap()) * lap());
+  const lap = () => Math.max(1, Math.ceil(beams.length / leds.length)), goal = () => { const n = EXPOSURES[mode]; return !n ? 0 : lined(st!.show) ? 12 : Math.ceil((st!.bare && mode !== "balanced" ? EXPOSURES.cinematic : n) / lap()) * lap(); };
   function loop(now: number) {
-    raf = 0; if (st?.paused || building) return;
+    raf = 0; if (st?.paused || building || filming) return;
     if (fly && !fly(now)) fly = null;
     if (left > 0 || fly) {
       if (stride()) left = Math.max(left, 2);
@@ -161,20 +168,24 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   let seeds = 1;
   const shape = (i: Item) => (i.kind === "piece" ? [i.tpl, i.raw, i.looks, i.own] : [i.shape, i.axis, i.size, i.look, i.grain, i.band]);
   const same = (a: Item, b: Item) => a.kind === b.kind && shape(a).every((x, i) => x === shape(b)[i]);
-  const empty = (g: Group) => { for (const m of g.children as Mesh[]) m.geometry.dispose(); g.clear(); };
+  const empty = (g: Group) => { for (const m of g.children as Mesh[]) { modes.drop(m); m.geometry.dispose(); } g.clear(); };
   function put(n: Node, it: Item, force = false) {
     if (force || !same(n.item, it) || !n.group.children.length) {
       empty(n.group);
 const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.some((p) => p.slide || p.swing);
       const form = (p: (typeof parts)[number], i: number) => { const g = geometry(p, n.seed + i * 1.37); if (n.one) { if (p.tilt) g.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(...(p.tilt.map(MathUtils.degToRad) as V3)))); g.translate(...p.pos); } return g; };
       const add = (g: BufferGeometry, p: (typeof parts)[number], at: V3, size: V3) => {
-        const m = new Mesh(g, surface(p.look, p.glow ? "glow" : "")), clear = material(p.look.m).kind === "glass" && material(p.look.m).id !== "mirror";
-        m.castShadow = !clear && !p.glow && !p.lamp; m.receiveShadow = true; m.userData = { id: it.id, part: p.key, lamp: p.lamp, at: v3(at), size, gone: !!p.hidden, swing: p.swing, slide: p.slide, tilt: p.tilt, look: p.look, name: p.name.en };
+        const m = new Mesh(g, surface(p.look, p.glow ? "glow" : "")), clear = !!material(p.look.m).clear;
+        m.castShadow = !clear && !p.glow && !p.lamp; m.receiveShadow = true; m.userData = { id: it.id, part: p.key, lamp: p.lamp, at: v3(at), size, own: m.material, gone: !!p.hidden, swing: p.swing, slide: p.slide, tilt: p.tilt, look: p.look, name: p.name.en };
         n.group.add(m);
       };
       // Bought things are one body to the hand, so their many small parts are drawn together
-      if (n.one) { const kinds = new Map<string, number[]>(); parts.forEach((p, i) => { if (p.hidden) return; const k = `${p.look.m}|${p.look.f}|${p.look.c ?? ""}|${!!p.glow}`; kinds.set(k, [...(kinds.get(k) ?? []), i]); }); const b = make(it).box, size = b.max.map((v, i) => v - b.min[i]) as V3; for (const l of kinds.values()) { const gs = l.map((i) => form(parts[i], i)); add(gs.length > 1 ? mergeGeometries(gs)! : gs[0], parts[l[0]], [0, 0, 0], size); if (gs.length > 1) gs.forEach((g) => g.dispose()); } }
-      else parts.forEach((p, i) => add(form(p, i), p, p.pos, p.size));
+      if (n.one) { const kinds = new Map<string, number[]>(); parts.forEach((p, i) => { if (p.hidden) return; const k = `${p.look.m}|${p.look.f}|${p.look.c ?? ""}|${p.look.cut ?? ""}|${!!p.glow}`; kinds.set(k, [...(kinds.get(k) ?? []), i]); }); const b = make(it).box, size = b.max.map((v, i) => v - b.min[i]) as V3; for (const l of kinds.values()) { const gs = l.map((i) => form(parts[i], i)); add(gs.length > 1 ? mergeGeometries(gs)! : gs[0], parts[l[0]], [0, 0, 0], size); if (gs.length > 1) gs.forEach((g) => g.dispose()); } }
+      else parts.forEach((p, i) => {
+        const got = p.mesh ? modelNow(p.mesh) : null; if (p.mesh && got === undefined) fetchModel(p.mesh).then(() => { const now = nodes.get(it.id); if (dead || !now || now.item !== it || !modelNow(p.mesh!)) return; put(now, it, true); arrange(); wake(3); });
+        if (!got || p.hidden) return add(form(p, i), p, p.pos, p.size); const s = make(it).p!.scale / 100;
+        for (const x of got) { const m = new Mesh(x.geo.clone().scale(s, s, s), x.mat); m.castShadow = m.receiveShadow = true; m.userData = { id: it.id, part: p.key, at: new Vector3(), size: p.size, own: x.mat, gone: false, look: p.look, name: p.name.en }; n.group.add(m); }
+      });
     }
     n.item = it;
     dark = true; n.group.position.set(...it.pos); n.group.rotation.set(...(it.rot.map(MathUtils.degToRad) as V3));
@@ -190,16 +201,18 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
       n.group.visible = !n.item.hidden && (!st.alone || !st.ids.length || picked) && !behind(n.item) && !(st.bare && person(n.item));
       for (const m of n.group.children as Mesh[]) {
         const d = m.userData;
-        m.visible = !d.gone && !(st.alone && picked && st.part && st.part !== d.part); if (d.lamp) m.material = surface(d.look, burns(n, d.lamp) ? "lamp" : "");
+        m.visible = !d.gone && !(st.alone && picked && st.part && st.part !== d.part); m.material = modes.wear(m, st.show, d.lamp ? surface(d.look, burns(n, d.lamp) ? "lamp" : "") : d.own);
         m.position.copy(d.at); m.rotation.set(0, 0, 0); if (d.tilt && !n.one) m.rotation.set(...((d.tilt as V3).map(MathUtils.degToRad) as V3));
         if (st.ajar.includes(n.item.id)) { // doors on their hinges, drawers and sliding doors on their runners
           if (d.slide) m.position.add(v3(d.slide));
+          else if (d.swing?.up) { const { x, z, a } = d.swing, t = MathUtils.degToRad(a), y = d.at.y - x, q = d.at.z - z; m.position.set(d.at.x, x + y * Math.cos(t) - q * Math.sin(t), z + y * Math.sin(t) + q * Math.cos(t)); m.rotation.x += t; }
           else if (d.swing) { const { x, z, a } = d.swing, t = MathUtils.degToRad(a); m.position.set(x + (d.at.x - x) * Math.cos(t) + (d.at.z - z) * Math.sin(t), d.at.y, z - (d.at.x - x) * Math.sin(t) + (d.at.z - z) * Math.cos(t)); m.rotation.y += t; }
         }
         if (st.apart > 0 && n.group.children.length > 1) { const o = (d.at as Vector3).clone().sub(c); m.position.add(o.set(o.x * 0.7, o.y * 0.55, o.z * 1.5).multiplyScalar(st.apart)); }
       }
     }
     root.updateMatrixWorld(true);
+    if (st.cut || section.on) { const b = st.room ? extent(st.room.pts) : null, w = b ? new Box3(new Vector3(b.x0, 0, b.z0), new Vector3(b.x1, st.room!.h, b.z1)) : bounds(); section.set(st.cut, w.min, w.max, visible().flatMap((n) => (n.group.children as Mesh[]).filter((m) => m.visible)), shell.root); }
   }
   const visible = () => [...nodes.values()].filter((n) => n.group.visible);
   const bounds = () => { const b = new Box3(); for (const n of visible()) { const w = worldBox(n.item); b.expandByPoint(v3(w.min)); b.expandByPoint(v3(w.max)); } return b.isEmpty() ? new Box3(new Vector3(-600, 0, -400), new Vector3(600, 800, 400)) : b; };
@@ -210,7 +223,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   /** Whether a strip or spot is on: its circuit, the dimmer, and for a door sensor the doors themselves. */
   const burns = (n: Node, l: Lamp) => { const c = st!.room?.light; return (c?.leds ?? 1) > 0 && !c?.off?.includes(l.fit?.ring ?? 1) && (l.fit?.ctrl !== "door" || st!.ajar.includes(n.item.id) || !n.group.children.some((m) => m.userData.swing || m.userData.slide)); };
   function shining() {
-    beams = []; const dim = st!.room ? st!.room.light.leds ?? 1 : 2.6; // a single piece stands in bright studio light, so its strips are shown brighter
+    beams = []; if (flatLit(st!.show)) return; const dim = st!.room ? st!.room.light.leds ?? 1 : 2.6; // a single piece stands in bright studio light, so its strips are shown brighter
     if (dim <= 0) return;
     for (const n of nodes.values()) if (n.group.visible) for (const [i, q] of make(n.item).parts.entries()) if (q.lamp && !q.hidden && burns(n, q.lamp)) {
       const m = n.one ? n.group.matrixWorld : (n.group.children[i] as Mesh | undefined)?.matrixWorld ?? n.group.matrixWorld, l = q.lamp, at = n.one ? v3(q.pos) : new Vector3(), dir = v3(l.dir).transformDirection(m); // the light leaves from the face of the part, so it never shades itself
@@ -226,8 +239,9 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     if (r) { const e = extent(r.pts); b = new Box3(new Vector3(e.x0, 0, e.z0), new Vector3(e.x1, r.h, e.z1)); }
     b.getCenter(centre); wide = b.getSize(new Vector3()).length() / 2 + 500;
     glass.length = 0; area = 0;
-    rays.uRay.value.w = r ? 1 : 0; rays.uBoxMin.value.copy(b.min); rays.uBoxMax.value.copy(b.max);
-    if (r) {
+    const even = flatLit(st!.show), rig = rigs[r || even ? "soft" : st!.set.light]; lens.bounce = !even;
+    rays.uRay.value.w = r && !even ? 1 : 0; rays.uBoxMin.value.copy(b.min); rays.uBoxMax.value.copy(b.max);
+    if (r && !even) {
       const s = skyOf(r.light.preset), up = MathUtils.degToRad(s.up), a = MathUtils.degToRad(sunTurn(r)), gain = 1;
       sunDir.set(Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up)); sunAt = 0.012;
       warm.set(r.light.warmth >= 0 ? "#ffb866" : "#9cc4ff"); const tint = (c: string) => new Color(c).lerp(warm, Math.abs(r.light.warmth) * 0.45).multiply(cast);
@@ -238,12 +252,13 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
       window_.visible = glass.length > 0; bounce.visible = true; mood = s.expose * 2 ** r.light.bright; renderer.toneMappingExposure = meter * mood; scene.environmentIntensity = 0.55;
       if (room_) scene.environment = room_.texture;
     } else {
-      sunDir.set(-0.75, 1.25, 1.05).normalize(); sunAt = 0.1; sun.color.set(0xfff4e6); sun.intensity = 2.5; fill.intensity = 0.45; hemi.intensity = 0.5; hemi.color.set(0xffffff); window_.visible = bounce.visible = false; mood = renderer.toneMappingExposure = 1; scene.environment = env.texture; scene.environmentIntensity = 0.32; mirrorsShow(null);
+      sunDir.set(...rig.key).normalize(); sunAt = rig.size; sun.color.set(0xfff4e6); sun.intensity = rig.power * 0.8; fill.intensity = st!.set.light === "soft" ? 0.45 : 0.12; hemi.intensity = even && r ? 0.85 : rig.sky * 0.26; hemi.color.set(0xffffff); window_.visible = bounce.visible = false; mood = renderer.toneMappingExposure = 1; scene.environment = env.texture; scene.environmentIntensity = even && r ? 0.42 : rig.env; mirrorsShow(null);
     }
     Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, near: 1, far: wide * 5 }); sun.shadow.camera.updateProjectionMatrix();
-    floor.visible = !r;
+    const want = r || lined(st!.show) || !st!.set.back ? "" : `${st!.set.back}|${Math.round(wide / 400)}`; if (want !== papered) { papered = want; if (paper) { scene.remove(paper); paper.geometry.dispose(); paper.material.dispose(); paper = null; } if (want) { paper = sweep(st!.set.back, wide); scene.add(paper); } } paper?.position.set(centre.x, -1, centre.z);
+    floor.visible = !r && !paper && !lined(st!.show);
     // Lamps
-    const on = !!r && r.light.lamps, all: { p: Vector3; k: number }[] = [];
+    const on = !!r && r.light.lamps && !even, all: { p: Vector3; k: number }[] = [];
     if (on) for (const n of nodes.values()) if (!n.item.hidden) for (const p of make(n.item).parts) if (p.glow) { const low = n.item.kind === "piece" && template(n.item.tpl)!.on === "ceiling"; all.push({ p: v3(p.pos).add(new Vector3(0, low ? -p.size[1] / 2 - 60 : 0, 0)).applyMatrix4(n.group.matrixWorld), k: p.glow }); }
     all.sort((x, y) => y.k - x.k); lampsAt(on ? 1.9 : 0);
     bulbs.forEach((l, i) => { l.visible = on; if (all[i]) { l.position.copy(all[i].p); l.intensity = all[i].k * 190; } else l.intensity = 0; });
@@ -266,8 +281,8 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     const dir = sunDir.clone().addScaledVector(u, Math.cos(t) * R).addScaledVector(w, Math.sin(t) * R).normalize();
     sun.position.copy(centre).addScaledVector(dir, wide * 2.2); sun.target.position.copy(centre);
     strips(i); const r = st?.room;
-    if (!r) { // the open sky over a single piece: one soft light, somewhere new each time
-      if (i >= 0) { const h = 0.25 + 0.75 * c, q = d * Math.PI * 2, k = Math.sqrt(1 - h * h); if (i % 2) { sun.position.copy(centre).add(new Vector3(Math.cos(q) * k, h, Math.sin(q) * k).multiplyScalar(wide * 2.2)); } sun.intensity = i % 2 ? 1.9 : 3.1; } else sun.intensity = 2.5;
+    if (!r || flatLit(st!.show)) { const rig = rigs[r ? "soft" : st?.set.light ?? "soft"]; // the open sky over a single piece: one soft light, somewhere new each time
+      if (i >= 0) { const h = 0.25 + 0.75 * c, q = d * Math.PI * 2, k = Math.sqrt(1 - h * h); if (i % 2) { sun.position.copy(centre).add(new Vector3(Math.cos(q) * k, h, Math.sin(q) * k).multiplyScalar(wide * 2.2)); } sun.intensity = i % 2 ? rig.sky : rig.power; } else sun.intensity = rig.power * 0.8;
       return;
     }
     if (glass.length) {
@@ -281,13 +296,13 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   }
   /** Photographs the room from its middle, so that surfaces reflect and are lit by what is really around them. */
   function capture() {
-    if (!st?.room) return;
+    if (!st?.room || flatLit(st.show)) return;
     const rt = new WebGLCubeRenderTarget(256, { type: HalfFloatType }), cube = new CubeCamera(60, 60000, rt), was = scene.environment;
     cube.position.set(centre.x, Math.min(1500, st.room.h * 0.55), centre.z); if (!inside(st.room.pts, [centre.x, centre.z])) { const w = wallsOf(st.room)[0], p = along(w, w.len / 2, 900); cube.position.set(p[0], 1500, p[1]); } rays.uEyeAt.value.copy(cube.position);
-    under.visible = false; shell.face({ position: cube.position } as never, false); pose(-1); scene.environment = was ?? env.texture; root.visible = false; renderer.shadowMap.needsUpdate = dark = true; cube.update(renderer, scene); root.visible = true; expose_for(rt); // furniture is left out, or whatever stands near the middle would tint everything
+    const whole = section.pause(); under.visible = false; shell.face({ position: cube.position } as never, false); pose(-1); scene.environment = was ?? env.texture; root.visible = false; renderer.shadowMap.needsUpdate = dark = true; cube.update(renderer, scene); root.visible = true; expose_for(rt); // furniture is left out, or whatever stands near the middle would tint everything
     const gen_ = new PMREMGenerator(renderer), next = gen_.fromCubemap(rt.texture); gen_.dispose(); rt.dispose(); const old = room_; room_ = next as WebGLRenderTarget; scene.environment = room_.texture; old?.dispose();
-    if (visible().some((n) => (n.group.children as Mesh[]).some((m) => m.userData.look.m === "mirror"))) { const big = new WebGLCubeRenderTarget(512, { type: HalfFloatType }), eye = new CubeCamera(60, 60000, big); eye.position.copy(cube.position); renderer.shadowMap.needsUpdate = true; eye.update(renderer, scene); const g = new PMREMGenerator(renderer), t = g.fromCubemap(big.texture) as WebGLRenderTarget; g.dispose(); big.dispose(); mirrorsShow(t.texture); glassy?.dispose(); glassy = t; }
-    under.visible = true; shell.face(camera, false); lens.reset();
+    if (visible().some((n) => (n.group.children as Mesh[]).some((m) => m.userData.look.m.startsWith("mirror")))) { const big = new WebGLCubeRenderTarget(512, { type: HalfFloatType }), eye = new CubeCamera(60, 60000, big); eye.position.copy(cube.position); renderer.shadowMap.needsUpdate = true; eye.update(renderer, scene); const g = new PMREMGenerator(renderer), t = g.fromCubemap(big.texture) as WebGLRenderTarget; g.dispose(); big.dispose(); mirrorsShow(t.texture); glassy?.dispose(); glassy = t; }
+    whole(); under.visible = true; shell.face(camera, false); lens.reset();
   }
   /** Sets exposure and white balance as a camera would, from the average of what is around. */
   function expose_for(rt: WebGLCubeRenderTarget) {
@@ -336,8 +351,14 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     e.style.visibility = on && v.z < 1 ? "visible" : "hidden";
     e.style.transform = `translate(${((v.x + 1) / 2) * W}px, ${((1 - v.y) / 2) * H}px) translate(-50%, -50%)`;
   };
-function paint() {
-    facing(); if (dark) { dark = false; renderer.shadowMap.needsUpdate = true; } renderer.render(scene, camera); overlay();
+/** Keeps upright lines upright: the camera looks level and the film is shifted instead. Returns the shift as a share of the height. */
+  function stand(): number {
+    const d = orbit.target.clone().sub(persp.position), tip = Math.atan2(d.y, Math.hypot(d.x, d.z)), on = camera === persp && !!st?.upright && !st.walk && Math.abs(tip) < 0.62;
+    if (!on) { if (persp.view?.enabled) { persp.clearViewOffset(); if (!st?.walk) persp.lookAt(orbit.target); persp.updateMatrixWorld(); } return 0; }
+    const rise = -Math.tan(tip) / (2 * half()), [W, H] = [host.clientWidth || 1, host.clientHeight || 1]; persp.quaternion.setFromEuler(new Euler(0, Math.atan2(-d.x, -d.z), 0)); persp.updateMatrixWorld(); persp.setViewOffset(W, H, 0, rise * H, W, H); return rise;
+  }
+  function paint() {
+    stand(); facing(); if (dark) { dark = false; renderer.shadowMap.needsUpdate = true; } renderer.render(scene, camera); overlay();
   }
   function overlay() {
     if (!st?.bare) { renderer.autoClear = false; renderer.render(over, camera); renderer.autoClear = true; }
@@ -349,13 +370,13 @@ function paint() {
   }
   /** One exposure, with the camera moved across an open lens when the picture should have depth. */
   function expose() {
-    const i = lens.count, at = camera.position.clone(), q = camera.quaternion.clone(); pose(i);
-    if (st!.lens > 0 && camera === persp) { const [a, b] = drops(i, 0), r = Math.sqrt(a) * st!.lens, t = b * Math.PI * 2; camera.translateX(Math.cos(t) * r); camera.translateY(Math.sin(t) * r); camera.lookAt(orbit.target); camera.updateMatrixWorld(); }
-    renderer.shadowMap.needsUpdate = dark = true; lens.add(scene, camera); camera.position.copy(at); camera.quaternion.copy(q); camera.updateMatrixWorld(); metering();
+    const i = lens.count, rise = stand(), at = camera.position.clone(), q = camera.quaternion.clone(); pose(i);
+    if (st!.lens > 0 && camera === persp) { const [a, b] = drops(i, 0), r = Math.sqrt(a) * st!.lens, t = b * Math.PI * 2; camera.translateX(Math.cos(t) * r); camera.translateY(Math.sin(t) * r); if (!rise) camera.lookAt(orbit.target); camera.updateMatrixWorld(); }
+    renderer.shadowMap.needsUpdate = dark = true; lens.add(scene, camera, rise); camera.position.copy(at); camera.quaternion.copy(q); camera.updateMatrixWorld(); stand(); metering();
   }
   /** Sets the exposure from the picture itself, once it has settled a little. Lamps and strips then look as they would through a camera. */
-  function metering(at = 6) { if (!st?.room || lens.count !== at) return; const y = lens.meter(); if (y > 0) { const next = Math.min(9, Math.max(0.35, 0.34 / y)); if (Math.abs(next / meter - 1) > 0.03) meter = next; renderer.toneMappingExposure = meter * mood; } }
-  const spill = () => (st?.room && (beams.length > 0 || st.room.light.lamps) ? 0.5 : 0);
+  function metering(at = 6) { if (steady || !st?.room || flatLit(st.show) || lens.count !== at) return; const y = lens.meter(); if (y > 0) { const next = Math.min(9, Math.max(0.35, 0.34 / y)); if (Math.abs(next / meter - 1) > 0.03) meter = next; renderer.toneMappingExposure = meter * mood; } }
+  const spill = () => (st?.room && !flatLit(st.show) && (beams.length > 0 || st.room.light.lamps) ? 0.5 : 0);
   function develop() { lens.show(st?.bare ? 0.35 : 0, spill()); overlay(); }
 
   /* ---------- Camera ---------- */
@@ -476,7 +497,7 @@ function paint() {
   const hit = (e: PointerEvent) => {
     const r = el.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
     ray.setFromCamera(mouse, camera);
-    return ray.intersectObjects(visible().map((n) => n.group), true).find((h) => h.object.visible);
+    return ray.intersectObjects(visible().map((n) => n.group), true).find((h) => h.object.visible && !section.gone(h.point));
   };
   /** The nearest corner, edge middle or face centre within reach of the pointer; otherwise the point on the surface. */
   function snapPoint(h: NonNullable<ReturnType<typeof hit>>, e: PointerEvent): Vector3 {
@@ -600,7 +621,7 @@ function paint() {
 
   function size() {
     const W = host.clientWidth, H = host.clientHeight;
-    if (!W || !H) return;
+    if (!W || !H || filming) return;
     const d = reach(), dir = heading();
     renderer.setSize(W, H, false); persp.aspect = W / H; persp.updateProjectionMatrix();
     if (camera === flatCam) aim(dir, d);
@@ -608,21 +629,39 @@ function paint() {
   }
   persp.position.set(-1800, 1500, 2900);
   const ro = new ResizeObserver(size); ro.observe(host); size();
-  let first = true;
+  let first = true; pictures.on = () => { dark = stale = true; wake(2); };
 
-  /** Draws once at another size, without grid, measurements or handles. */
-  function shot(W: number, H: number, bg: string, type = "image/png", quality?: number, n = st?.room ? 32 : 64): string {
+  /** Gets ready to draw at another size, without grid, measurements or handles. What it returns hands over the picture and puts everything back. */
+  function setUp(W: number, H: number): (bg: string, type: string, quality?: number) => string {
     const max = renderer.capabilities.maxTextureSize, k = Math.min(1, max / W, max / H), w = Math.round(W * k), h = Math.round(H * k), a0 = persp.aspect, d = reach(), dir = heading(), old = camera;
-    under.visible = false; for (const x of nodes.values()) if (person(x.item)) x.group.visible = false; if (stale) { stale = false; capture(); under.visible = false; } 
+    under.visible = false; for (const x of nodes.values()) if (person(x.item)) x.group.visible = false; if (stale) { stale = false; capture(); under.visible = false; }
     renderer.setPixelRatio(1); renderer.setSize(w, h, false); persp.aspect = w / h; persp.updateProjectionMatrix();
     if (old === flatCam) { const t = d * half(); Object.assign(flatCam, { top: t, bottom: -t, left: (-t * w) / h, right: (t * w) / h, zoom: 1 }); flatCam.updateProjectionMatrix(); }
-    facing(); lens.reset(); for (let i = 0, m = Math.max(1, Math.ceil(n / lap()) * lap()); i < m; i++) expose(); lens.show(0, spill());
-    const sheet = document.createElement("canvas"); sheet.width = w; sheet.height = h; const ink = sheet.getContext("2d")!; ink.fillStyle = bg; ink.fillRect(0, 0, w, h); ink.drawImage(el, 0, 0);
-    const url = sheet.toDataURL(type, quality);
-    under.visible = true; lens.reset(); sharp(true); arrange(); persp.aspect = a0; persp.updateProjectionMatrix();
-    if (old === flatCam) aim(dir, d);
-    size(); paint();
-    return url;
+    facing(); lens.reset();
+    return (bg, type, quality) => {
+      lens.show(0, spill());
+      const sheet = document.createElement("canvas"); sheet.width = w; sheet.height = h; const ink = sheet.getContext("2d")!; ink.fillStyle = bg; ink.fillRect(0, 0, w, h); ink.drawImage(el, 0, 0);
+      const url = sheet.toDataURL(type, quality);
+      under.visible = true; lens.reset(); sharp(true); arrange(); persp.aspect = a0; persp.updateProjectionMatrix();
+      if (old === flatCam) aim(dir, d);
+      size(); if (!filming) paint();
+      return url;
+    };
+  }
+  const laps = (n: number) => Math.max(1, Math.ceil(n / lap()) * lap());
+  /** Returns once the exposures so far are really drawn: finish() alone does not wait in every browser, reading one point does. */
+  const drawn = () => { const gl = renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); };
+  /** `limit`: how long it may take, ms. A slow device then gets a rougher picture instead of a frozen page. */
+  function shot(W: number, H: number, bg: string, type = "image/png", quality?: number, n = st?.room ? 32 : 64, limit = 0): string {
+    const end = setUp(W, H), t0 = performance.now();
+    for (let i = 1, m = laps(n); i <= m; i++) { expose(); if (limit && i % lap() === 0) { drawn(); if (((performance.now() - t0) * (i + lap())) / i > limit) break; } }
+    return end(bg, type, quality);
+  }
+  /** The same with many exposures, drawn a few at a time so that the page keeps answering. Null when it was stopped. */
+  async function still(W: number, H: number, bg: string, type: string, n: number, tell: (k: number) => void, stop: AbortSignal): Promise<string | null> {
+    const end = setUp(W, H), m = laps(n); filming = true;
+    try { for (let i = 0; i < m && !stop.aborted; ) { const t = performance.now(); while (i < m && performance.now() - t < 60) { expose(); i++; drawn(); } tell(i / m); await new Promise((r) => setTimeout(r)); } } finally { filming = false; }
+    const url = end(bg, type, 0.95); wake(3); return stop.aborted ? null : url;
   }
 
   return {
@@ -631,13 +670,15 @@ function paint() {
       if (prev?.quality !== next.quality) { mode = next.quality === "auto" ? "studio" : next.quality; slow = 0; tune(); }
       if (prev?.room !== next.room) { shell.set(next.room); away = []; if (prev?.room?.light.preset !== next.room?.light.preset) metered = false; }
       if (prev?.ajar !== next.ajar) shell.swing(next.ajar);
+      if (prev?.show !== next.show || prev?.room !== next.room) shell.dress(next.show === "real" ? (m, own) => modes.wear(m, "real", own) : (m, own, seen) => modes.wear(m, next.show, own, seen), lined(next.show));
       if (!prev || prev.ink !== next.ink) {
+        modes.ink(next.ink.line);
         const line = new Color(next.ink.line);
         for (const l of [outline, chosen, rule, guide, tapeLine]) (l.material as LineBasicMaterial).color = line;
         (gridMinor.material as LineBasicMaterial).color = new Color(next.ink.grid); (gridMajor.material as LineBasicMaterial).color = new Color(next.ink.major);
         (floor.material as ShadowMaterial).opacity = next.ink.shadow;
       }
-      gridMinor.visible = gridMajor.visible = next.grid && !next.room && !next.bare;
+      gridMinor.visible = gridMajor.visible = next.grid && !next.room && !next.bare && !next.set.back;
       if (!prev || prev.items !== next.items) {
         const keep = new Set(next.items.map((i) => i.id));
         for (const [id, n] of nodes) if (!keep.has(id)) { empty(n.group); root.remove(n.group); nodes.delete(id); }
@@ -651,12 +692,12 @@ function paint() {
       if ((camera === flatCam) !== next.ortho) { const d = reach(), dir = heading(); camera = next.ortho ? flatCam : persp; orbit.object = camera; gizmo.camera = camera; aim(dir, d); }
       if (next.tool !== "measure") { dotOn = false; if (ends.length) { ends.length = 0; tape(); } }
       arrange();
-      if (!prev || prev.items !== next.items || prev.room !== next.room || prev.ajar !== next.ajar) light();
+      if (!prev || prev.items !== next.items || prev.room !== next.room || prev.ajar !== next.ajar || prev.show !== next.show || prev.set !== next.set) light();
       if (!!prev?.walk !== next.walk) (next.walk ? enter : leave)();
       facing(); mark(); hold(); prepare(); wake(2);
       if (first || (prev && !prev.room !== !next.room)) { first = false; go({ view: "iso", box: frame() }, true); }
     },
-    view(v: ViewName) { go({ view: v, box: frame() }); },
+    view(v: ViewName, now = calm) { go({ view: v, box: frame() }, now); },
     look, /** The walking pad on a phone: sideways and forwards, -1 to 1. */ pad(x: number, y: number) { pad = [x, y]; wake(3); },
     /** Shows where something from the library would land, before it is let go. Null clears it. */
     preview(it: Item | null, x = 0, y = 0) {
@@ -669,7 +710,11 @@ function paint() {
     focus(ids: string[]) { const its = st?.items.filter((i) => ids.includes(i.id)) ?? []; const b = its.length ? union(its.map(worldBox)) : null; go({ box: b ? new Box3(v3(b.min), v3(b.max)) : frame() }); },
     turn(x: number, y: number) { const s = new Spherical().setFromVector3(heading()), d = reach(); s.theta += x; s.phi = Math.min(Math.PI - 0.01, Math.max(0.01, s.phi + y)); aim(new Vector3().setFromSpherical(s), d); wake(2); },
     zoom(by: number) { aim(heading(), Math.min(30000, Math.max(120, reach() * by))); wake(2); },
-    shot,
+    shot, still,
+    /** One picture of a film. The live view rests until `rest()`, so it cannot disturb the recording. Between cuts the exposure is held, so the light does not flicker. */
+    frame(f: { at: V3; to: V3; fov: number }, W: number, H: number, bg: string, n: number, held_: boolean) { filming = true; steady = held_; look(f.at, f.to, f.fov, 0); return shot(W, H, bg, "image/jpeg", 0.92, n); },
+    /** Hands the screen back after a film. */
+    rest() { filming = steady = false; size(); wake(3); },
     /** The model as a GLB file in metres, with plain colours in place of the drawn grain. */
     async glb(): Promise<Blob> {
       const { GLTFExporter } = await import("three/examples/jsm/exporters/GLTFExporter.js");
@@ -689,7 +734,7 @@ function paint() {
       return new Blob([data as ArrayBuffer], { type: "model/gltf-binary" });
     },
     dispose() {
-      dead = true; cancelAnimationFrame(raf); ro.disconnect(); shell.dispose(); lens.dispose(); room_?.dispose(); glassy?.dispose(); orbit.dispose(); removeEventListener("keydown", onKey, true); removeEventListener("keyup", onKey, true); hooks.spin.removeEventListener("pointerdown", onSpin); el.removeEventListener("pointercancel", onUp); el.removeEventListener("dblclick", onDouble); gizmo.detach(); gizmo.dispose();
+      dead = true; cancelAnimationFrame(raf); ro.disconnect(); shell.dispose(); lens.dispose(); modes.dispose(); section.dispose(); paper?.geometry.dispose(); paper?.material.dispose(); room_?.dispose(); glassy?.dispose(); orbit.dispose(); removeEventListener("keydown", onKey, true); removeEventListener("keyup", onKey, true); hooks.spin.removeEventListener("pointerdown", onSpin); el.removeEventListener("pointercancel", onUp); el.removeEventListener("dblclick", onDouble); gizmo.detach(); gizmo.dispose();
       el.removeEventListener("pointerdown", onDown); el.removeEventListener("pointerup", onUp); el.removeEventListener("pointermove", onHover);
       nodes.forEach((n) => empty(n.group)); env.dispose(); renderer.dispose(); el.remove();
     },

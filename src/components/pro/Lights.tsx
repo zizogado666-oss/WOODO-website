@@ -2,13 +2,14 @@
 import { Check, Choice, Icon, Num, Section, useT } from "./bits";
 import { allLights, controls, hasLight, lit, place, places, TINTS, WHITES } from "./glow";
 import { circuits, tapes } from "./lights";
+import { backs, rigs, type LightSet, type Set_ } from "./modes";
 import { isProp, make, type Item, type Scene } from "./project";
 import { Slide } from "./RoomPanel";
 import type { Room } from "./room";
 
-type Props = { items: Item[]; ids: string[]; room: Room | null; onTry: (s: Scene, label: string) => void; onRoom: (r: Room, tag?: string) => void; onNote: (s: string) => void; spare: number; onSpare: (n: number) => void; open: boolean; onDoors: () => void };
+type Props = { items: Item[]; ids: string[]; room: Room | null; onTry: (s: Scene, label: string) => void; onRoom: (r: Room, tag?: string) => void; onNote: (s: string) => void; spare: number; onSpare: (n: number) => void; open: boolean; onDoors: () => void; set: Set_; onSet: (s: Set_) => void };
 /** Fitted lighting for the whole design: where it goes, how it is switched, and what it needs behind the scenes. */
-export default function Lights({ items, ids, room, onTry, onRoom, onNote, spare, onSpare, open, onDoors }: Props) {
+export default function Lights({ items, ids, room, onTry, onRoom, onNote, spare, onSpare, open, onDoors, set, onSet }: Props) {
   const t = useT(), l = room?.light, shown = items.filter((i) => !i.hidden && !isProp(i)), rings = circuits(shown.map((i) => ({ id: i.id, parts: make(i).parts })), spare), some = shown.some(hasLight), only = ids.length ? ids : undefined;
   const all = (set: Parameters<typeof allLights>[1], label: string) => onTry({ items: allLights(items, set, only), room }, label);
   const flip = (n: number) => room && onRoom({ ...room, light: { ...room.light, off: l!.off?.includes(n) ? l!.off.filter((x) => x !== n) : [...(l!.off ?? []), n] } });
@@ -29,6 +30,12 @@ export default function Lights({ items, ids, room, onTry, onRoom, onNote, spare,
         <Check label={t({ en: "Doors and drawers open", ar: "الأبواب والأدراج مفتوحة" })} value={open} onChange={onDoors} />
         {room && l && <Slide label={t({ en: "Dimmer", ar: "شدة الإضاءة" })} value={l.leds ?? 1} min={0} max={1} step={0.05} onChange={(leds) => onRoom({ ...room, light: { ...l, leds } }, "leds")} ends={[t({ en: "Off", ar: "مطفأة" }), t({ en: "Full", ar: "كاملة" })]} />}
         {room && l && <div className="grid grid-cols-2 gap-1.5"><button type="button" className="pro-b pro-line" aria-pressed={l.preset !== "evening"} onClick={() => onRoom({ ...room, light: { ...l, preset: "morning", lamps: false } })}>{t({ en: "See it by day", ar: "شاهدها نهارًا" })}</button><button type="button" className="pro-b pro-line" aria-pressed={l.preset === "evening"} onClick={() => onRoom({ ...room, light: { ...l, preset: "evening", lamps: true } })}>{t({ en: "See it at night", ar: "شاهدها ليلًا" })}</button></div>}
+      </Section>}
+      {!room && <Section title={t({ en: "Photo studio", ar: "استوديو التصوير" })}>
+        <p className="text-(--dim)">{t({ en: "How a single piece is lit for its picture.", ar: "إضاءة القطعة المفردة عند تصويرها." })}</p>
+        <div className="grid grid-cols-2 gap-1.5">{(Object.keys(rigs) as LightSet[]).map((k) => <button key={k} type="button" data-rig={k} className="pro-b pro-line !whitespace-normal leading-tight" aria-pressed={set.light === k} onClick={() => onSet({ ...set, light: k })}>{t(rigs[k].label)}</button>)}</div>
+        <p className="mt-1 text-(--dim)">{t({ en: "Paper behind it", ar: "الورق خلفها" })}</p>
+        <div className="flex flex-wrap gap-1.5">{backs.map(([c, name]) => <button key={c || "none"} type="button" title={t(name)} aria-label={t(name)} aria-pressed={set.back === c} data-back={c || "none"} onClick={() => onSet({ ...set, back: c })} className="grid h-9 w-9 cursor-pointer place-items-center border border-black/25 aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-(--mark)" style={{ background: c || undefined }}>{!c && <Icon name="close" />}</button>)}</div>
       </Section>}
       {rings.length > 0 && <Section title={t({ en: "Circuits and drivers", ar: "الدوائر والمحولات" })}>
         <ul className="grid gap-3">{rings.map((c) => <li key={c.ring} data-ring={c.ring} className="grid gap-0.5 border-s-2 border-(--line) ps-3">

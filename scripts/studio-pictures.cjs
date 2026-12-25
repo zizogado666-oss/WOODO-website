@@ -1,11 +1,11 @@
 // Draws the studio's pictures from its own models: node scripts/studio-pictures.cjs [only] [out folder]
-// `only` is part of a picture's name (t-nil, room-, style-luxury, welcome, turn). Needs Playwright with Chromium.
+// `only` is part of a picture's name (t-nil, room-, style-luxury, welcome, turn), or `missing` for those not drawn yet. Needs Playwright with Chromium.
 const { chromium } = require("playwright"), sharp = require("sharp"), fs = require("fs"), http = require("http"), path = require("path"), { stripTypeScriptTypes } = require("module");
 const root = path.join(__dirname, ".."), [only = "", out = path.join(root, "public/images/studio")] = process.argv.slice(2), WORKERS = 4;
 const page = `<body style="margin:0;background:#e3ded3"><div id="host" style="width:480px;height:360px"></div><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/examples/":"/node_modules/three/examples/"}}</script><script type="module">
 const at = "/src/components/pro/", all = await Promise.all(["stage", "room", "auto", "views", "project", "furniture", "styles"].map((f) => import(at + f + ".ts"))); Object.assign(window, ...all.map((m) => ({ ...m })));
 const d = () => document.createElement("div"), no = () => {};
-window.base = { items: [], room: null, ids: [], part: null, tool: "select", snap: true, step: 10, ortho: false, local: false, fov: 30, apart: 0, alone: false, grid: false, dims: false, ink: { line: "#2f74c0", grid: "#bbb", major: "#999", shadow: 0.34 }, ajar: [], quality: "studio", walk: false, eye: 1700, bare: true, lens: 0 };
+window.base = { items: [], room: null, ids: [], part: null, tool: "select", snap: true, step: 10, ortho: false, local: false, fov: 30, apart: 0, alone: false, grid: false, dims: false, ink: { line: "#2f74c0", grid: "#bbb", major: "#999", shadow: 0.34 }, ajar: [], quality: "studio", walk: false, eye: 1700, bare: true, lens: 0, show: "real", upright: false, cut: null, set: { back: "", light: "soft" } };
 window.s = createStage(document.getElementById("host"), { pick: no, commit: no, say: String, open: no, opening: no, twice: no, pace: no, tell: no, fitted: no, cube: d(), dims: [d(), d(), d()], tape: d(), dot: d(), bar: d(), spin: d() });
 window.piece = (id, style) => { let it = newPiece([], id, id); if (template(id).gen === "elbow") it = { ...it, rot: [0, -75, 0] }; s.set({ ...base, bare: id !== "person", items: [style ? dress(it, styleOf(style)) : it] }); s.view("iso"); return 0.8; };
 window.room = (type, style, preset, seed = 0) => { const r = newRoom(type), x = design(r, style, [], (l) => l.en, seed); x.room = { ...x.room, light: { ...x.room.light, preset, lamps: ["evening", "hotel"].includes(preset) } }; s.set({ ...base, ...x }); const v = shots(x.items, x.room)[0]; s.look(v.at, v.to, v.fov, 0); };
@@ -27,7 +27,7 @@ const LOOKS = { living: "warm", bedroom: "japandi", master: "luxury", dining: "e
     ...styles.map((s, i) => ({ name: `style-${s.id}`, go: ["room", "living", s.id, ["hotel", "deco"].includes(s.id) ? "evening" : "afternoon", i % 3], W: 640, H: 427, n: 24 })),
     ...["day", "evening"].map((k) => ({ name: `welcome-${k}`, go: ["room", "living", "warm", k === "day" ? "afternoon" : "evening"], W: 1600, H: 1000, n: 32 })),
     { name: "turn", go: ["piece", "armchair", "warm"], W: 600, H: 450, n: 40, turns: 24 },
-  ].filter((j) => j.name.includes(only)).sort((a, b) => b.W * b.H * b.n * (b.turns || 1) - a.W * a.H * a.n * (a.turns || 1));
+  ].filter((j) => (only === "missing" ? !fs.existsSync(path.join(out, `${j.name}.webp`)) : j.name.includes(only))).sort((a, b) => b.W * b.H * b.n * (b.turns || 1) - a.W * a.H * a.n * (a.turns || 1));
   await Promise.all(Array.from({ length: Math.min(WORKERS, jobs.length) }, async () => {
     const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }), p = await b.newPage({ viewport: { width: 480, height: 360 } });
     p.on("console", (m) => m.type() === "error" && console.error(m.text().slice(0, 600))); p.on("pageerror", (e) => { console.error(e.stack); process.exitCode = 1; }); await p.goto(`http://localhost:${server.address().port}/`); await p.waitForFunction("window.ready");

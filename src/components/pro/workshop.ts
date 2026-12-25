@@ -1,7 +1,7 @@
 import type { L } from "@/lib/i18n";
 import { finish, material, takesFinish, type Look } from "./materials.ts";
 import { add, isProp, make, turn, type Item, type Project } from "./project.ts";
-import type { V3, Ware } from "./furniture.ts";
+import { bulk, type V3, type Ware } from "./furniture.ts";
 import { lightWare } from "./lights.ts";
 
 /* Everything a workshop needs, worked out from the model: cut list, sheet layouts, hardware, costs and flat drawings. */
@@ -24,11 +24,11 @@ export function cutList(items: Item[]): Row[] {
       if (p.hidden || p.decor) continue;
       const m = material(p.look.m), across = ([0, 1, 2] as const).filter((a) => a !== p.grain).sort((a, b) => p.size[b] - p.size[a]);
       const [l, w, t] = [p.size[p.grain], p.size[across[0]], p.size[across[1]]].map(r1);
-      const banded = m.kind === "sheet" && p.look.f !== "paint" && p.shape !== "cyl" ? (p.band ?? []) : [];
+      const banded = m.kind === "sheet" && p.look.f !== "paint" ? (p.band ?? []) : []; // a round top counts the square around it, which leaves about a quarter to spare
       const at = (a: number) => banded.filter((s) => "xyz".indexOf(s[0]) === a).length;
       const long = at(across[0]), short = at(p.grain);
       const notes = [p.note ?? (p.shape === "flute" ? { en: "Fluted face, 20 mm pitch", ar: "وجه مضلع، كل ٢٠ مم" } : null), p.shape === "cyl" ? (p.axis === p.grain ? { en: "Turned round", ar: "مخروط دائري" } : { en: "Cut round", ar: "يُقص دائريًا" }) : null].filter((n): n is L => !!n);
-      const volume = p.shape === "cyl" ? l * w * t * (Math.PI / 4) : l * w * t;
+      const volume = l * w * t * bulk(p);
       const same = own.find((r) => r.name.en === p.name.en && r.l === l && r.w === w && r.t === t && r.look.m === p.look.m && r.look.f === p.look.f && r.look.c === p.look.c && r.long === long && r.short === short && r.notes.map((n) => n.en).join() === notes.map((n) => n.en).join());
       if (same) { same.qty++; same.keys.push(`${it.id}/${p.key}`); }
       else own.push({ code: "", name: p.name, piece, qty: 1, l, w, t, look: p.look, long, short, notes, kg: (volume / 1e9) * m.density, bought: !takesFinish(m), keys: [`${it.id}/${p.key}`] });

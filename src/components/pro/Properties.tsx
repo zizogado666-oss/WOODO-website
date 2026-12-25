@@ -1,9 +1,10 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { Check, Choice, Count, Entry, Icon, Length, LookPicker, type Kinds, Num, Section, Swatch, unitName, useLook, useSay, useT } from "./bits";
+import { Check, Choice, Count, Entry, Icon, Length, Num, Section, Swatch, unitName, useLook, useSay, useT } from "./bits";
 import { defsOf, lookOf, resolve, roles, template, type Def, type Formula, type Role, type Side, type V3 } from "./furniture";
 import type { Look } from "./materials";
 import { material } from "./materials";
+import LookPicker, { type Kinds } from "./LookPicker";
 import { align, clashes, make, saw, sizeOf, worldBox, type Board, type Item, type Piece } from "./project";
 import { units, type Unit } from "./units";
 import { cutList } from "./workshop";
@@ -45,7 +46,7 @@ export default function Properties(props: Props) {
     <div className="grid grid-cols-2 gap-2 px-4 py-4">
       <button type="button" className="pro-b pro-line" onClick={act.duplicate}><Icon name="copy" />{t(W.dup)}</button>
       <button type="button" className="pro-b pro-line" onClick={act.remove} disabled={sel.every((i) => i.locked)}><Icon name="bin" />{t(W.del)}</button>
-      {pro && one?.kind === "piece" && <button type="button" className="pro-b pro-line col-span-2" onClick={act.break} disabled={one.locked}>{t(W.brk)}</button>}
+      {pro && one?.kind === "piece" && !template(one.tpl)!.prop && <button type="button" className="pro-b pro-line col-span-2" onClick={act.break} disabled={one.locked}>{t(W.brk)}</button>}
       {sel.length > 0 && sel.every((i) => i.kind === "board") && <button type="button" className="pro-b pro-line col-span-2" onClick={act.mirror}>{t(W.mir)}</button>}
     </div>
   );
@@ -163,7 +164,7 @@ export default function Properties(props: Props) {
       </div>
     );
   };
-  const used = [...new Set(made.parts.map((x) => x.role))], names = nameOf, extra = defs.filter((d) => pro && d.part === "more" && (!d.when || d.when(p)));
+  const used = [...new Set(made.parts.filter((x) => !x.fixed).map((x) => x.role))], names = nameOf, extra = defs.filter((d) => pro && d.part === "more" && (!d.when || d.when(p)));
   return (
     <>
       {lockNote}{top}
@@ -175,14 +176,15 @@ export default function Properties(props: Props) {
         {more && extra.map(field)}
         {pro && <p className="text-[13px] text-(--dim)">{t({ en: "Sizes accept sums and links: 2400/3, or w/2 to follow the width.", ar: "المقاسات تقبل العمليات والربط: 2400/3 أو w/2 لتتبع العرض." })}</p>}
       </Section>}
+      {defs.some((d) => d.part === "bays") && <Section title={t({ en: "Inside each bay", ar: "داخل كل قسم" })}>{defs.filter((d) => d.part === "bays").map(field)}{(p.cols as number) > 1 && <p className="text-[13px] text-(--dim)">{t({ en: "A width of 0 shares the space that is left.", ar: "العرض ٠ يعني اقتسام المساحة المتبقية." })}</p>}</Section>}
       {defs.some((d) => d.part === "light" && (!d.when || d.when(p))) && <Section title={t({ en: "Lighting", ar: "الإضاءة" })}>{defs.filter((d) => d.part === "light").map(field)}</Section>}
-      <Section title={t(W.mat)}>
+      {used.length > 0 && <Section title={t(W.mat)}>
         {used.map((r: Role) => { const own = it.looks[r], linked = !own && ["top", "front", "leg"].includes(r) && used.includes("body"); return (
           <Look1 key={r} title={t(roles[r])} look={lookOf(it.looks, r)} from={linked ? `${t({ en: "Same as the body", ar: "مثل الهيكل" })}` : names(lookOf(it.looks, r))} only={ROLE_KINDS[r]} disabled={off}
             onChange={(l, tag) => edit({ ...it, looks: { ...it.looks, [r]: l } }, tag && tag + r)} onReset={own && ["top", "front", "leg"].includes(r) ? () => { const looks = { ...it.looks }; delete looks[r]; edit({ ...it, looks }); } : undefined} />
         ); })}
         {!tpl.prop && <><button type="button" className="pro-b pro-line" onClick={onCompare}>{t({ en: "Compare it in other woods", ar: "قارنها بأخشاب أخرى" })}</button>{items.some((i) => i.id !== it.id && i.kind === "piece" && !template(i.tpl)!.prop) && <button type="button" className="pro-b pro-line" onClick={onMatch}>{t({ en: "Use these materials on every piece", ar: "استخدم هذه الخامات في كل القطع" })}</button>}</>}
-      </Section>
+      </Section>}
       {place([1])}
       {sizeOf(it).every((v) => v > 0) && repeat}{actions}
     </>

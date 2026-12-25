@@ -1,4 +1,6 @@
 import { readProject, uid, type Project } from "./project.ts";
+import type { Quality } from "./stage.ts";
+import { readCatalogue, type Catalogue } from "./catalogue.ts";
 import { priceDefaults, sheetDefaults, type Prices, type SheetSet } from "./workshop.ts";
 
 /* Everything is kept in this browser only. Prices live apart from projects, so no project file or drawing can carry them.
@@ -38,9 +40,11 @@ export function loadSheet(): SheetSet {
 }
 export const saveSheet = (s: SheetSet) => write(SHEET, s);
 
+export const loadCatalogue = () => readCatalogue(read("woodo-pro/catalogue")), saveCatalogue = (c: Catalogue) => write("woodo-pro/catalogue", c);
+
 export type Theme = "dark" | "light" | "warm";
 export type Ui = { theme: Theme; left: number; right: number; dock: number; open: { left: boolean; right: boolean; dock: boolean };
-  /** Shows cut lists, the price list, costs and single boards. On, because this is the owner's own edition: it must be off before customers get the studio. */ pro: boolean; quality: "auto" | "performance" | "studio" | "cinematic"; liked: string[]; recent: string[] };
+  /** Shows cut lists, the price list, costs and single boards. On, because this is the owner's own edition: it must be off before customers get the studio. */ pro: boolean; quality: Quality; liked: string[]; recent: string[] };
 export const uiDefaults: Ui = { theme: "warm", left: 280, right: 300, dock: 260, open: { left: true, right: true, dock: false }, pro: true, quality: "auto", liked: [], recent: [] };
 const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 200) : []);
 export function loadUi(): Ui {
@@ -48,7 +52,7 @@ export function loadUi(): Ui {
   return {
     theme: o.theme === "light" || o.theme === "dark" ? o.theme : "warm", left: n(o.left, 220, 460, d.left), right: n(o.right, 260, 480, d.right), dock: n(o.dock, 140, 700, d.dock),
     open: { left: open.left !== false, right: open.right !== false, dock: open.dock === true },
-    pro: (o as { tools?: boolean }).tools !== false, quality: o.quality === "performance" || o.quality === "studio" || o.quality === "cinematic" ? o.quality : "auto", liked: ids(o.liked), recent: ids(o.recent),
+    pro: (o as { tools?: boolean }).tools !== false, quality: (["performance", "balanced", "studio", "cinematic"] as const).find((q) => q === o.quality) ?? "auto", liked: ids(o.liked), recent: ids(o.recent),
   };
 }
 export const saveUi = (u: Ui) => write(UI, { ...u, tools: u.pro });

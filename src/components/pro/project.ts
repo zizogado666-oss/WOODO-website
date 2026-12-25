@@ -2,11 +2,11 @@ import type { L } from "@/lib/i18n";
 import type { Spec } from "../studio/model.ts";
 import { bays } from "../studio/model.ts";
 import { build, defsOf, lookOf, resolve, roles, template, type Build, type Issue, type Looks, type Part, type Raw, type Role, type Side, type V3, type Value } from "./furniture.ts";
-import { isFinish, isMaterial, type Look } from "./materials.ts";
+import { customs, isCut, isFinish, isMaterial, know, readCustom, type Custom, type Look } from "./materials.ts";
 import { readRoom, type Room } from "./room.ts";
 import { units, type Unit } from "./units.ts";
 
-type Common = { id: string; name: string; pos: V3; rot: V3; hidden?: boolean; locked?: boolean };
+type Common = { id: string; name: string; pos: V3; rot: V3; hidden?: boolean; locked?: boolean; /** Things with the same group are chosen and moved together. */ group?: string };
 /** A piece made from a template. `own` holds changes to single boards, by board key, so they survive a resize. */
 export type Piece = Common & { kind: "piece"; tpl: string; raw: Raw; looks: Looks; own: Record<string, { look?: Look; hidden?: boolean; grain?: 0 | 1 | 2 }> };
 /** One free board or round part. Its position is its centre. */
@@ -16,10 +16,10 @@ export type Version = { at: number; name: string; items: Item[]; room?: Room | n
 /** A camera place the person chose to keep. */
 export type Seen = { name: string; at: V3; to: V3; fov: number };
 export type Project = { v: 1; id: string; name: string; unit: Unit; items: Item[]; updated: number; hours: number; versions: Version[];
-  /** Null while a single piece is designed on its own. */ room: Room | null; /** Advice the person chose to ignore. */ okay: string[]; /** Things left out of the price request. */ out: string[]; seen: Seen[] };
+  /** Null while a single piece is designed on its own. */ room: Room | null; /** Advice the person chose to ignore. */ okay: string[]; /** Things left out of the price request. */ out: string[]; seen: Seen[]; /** Materials the person made for it. */ mats: Custom[] };
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
-export const blank = (name: string, unit: Unit = "mm"): Project => ({ v: 1, id: uid(), name, unit, items: [], updated: Date.now(), hours: 0, versions: [], room: null, okay: [], out: [], seen: [] });
+export const blank = (name: string, unit: Unit = "mm"): Project => ({ v: 1, id: uid(), name, unit, items: [], updated: Date.now(), hours: 0, versions: [], room: null, okay: [], out: [], seen: [], mats: [] });
 
 /* ---------- Geometry ---------- */
 const rad = Math.PI / 180;
@@ -173,7 +173,7 @@ const num = (v: unknown, lo: number, hi: number): number | null => (typeof v ===
 const text = (v: unknown, max = 120) => (typeof v === "string" ? v.slice(0, max) : "");
 const vec = (v: unknown, lo: number, hi: number): V3 | null => { if (!Array.isArray(v) || v.length !== 3) return null; const r = v.map((x) => num(x, lo, hi)); return r.includes(null) ? null : (r as V3); };
 const colour = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined);
-const readLook = (v: unknown): Look | undefined => { const o = v as Look; return o && typeof o === "object" && isMaterial(o.m) && isFinish(o.f) ? { m: o.m, f: o.f, ...(colour(o.c) ? { c: o.c } : {}) } : undefined; };
+const readLook = (v: unknown): Look | undefined => { const o = v as Look; return o && typeof o === "object" && isMaterial(o.m) && isFinish(o.f) ? { m: o.m, f: o.f, ...(colour(o.c) ? { c: o.c } : {}), ...(isCut(o.cut) ? { cut: o.cut } : {}) } : undefined; };
 const axisOf = (v: unknown): 0 | 1 | 2 | undefined => (v === 0 || v === 1 || v === 2 ? v : undefined);
 const SIDES = ["x-", "x+", "y-", "y+", "z-", "z+"];
 
@@ -182,7 +182,7 @@ function readItem(v: unknown): Item | null {
   if (!o || typeof o !== "object") return null;
   const pos = vec(o.pos, -1e5, 1e5), rot = vec(o.rot, -3600, 3600);
   if (!pos || !rot) return null;
-  const common: Common = { id: text(o.id, 20) || uid(), name: text(o.name) || "Item", pos, rot, ...(o.hidden === true ? { hidden: true } : {}), ...(o.locked === true ? { locked: true } : {}) };
+  const common: Common = { id: text(o.id, 20) || uid(), name: text(o.name) || "Item", pos, rot, ...(o.hidden === true ? { hidden: true } : {}), ...(o.locked === true ? { locked: true } : {}), ...(text(o.group, 20) ? { group: text(o.group, 20) } : {}) };
   if (o.kind === "board") {
     const size = vec(o.size, 1, 6000), look = readLook(o.look);
     if (!size || !look) return null;
@@ -200,6 +200,8 @@ function readItem(v: unknown): Item | null {
   for (const [k, x] of Object.entries((o.own ?? {}) as object).slice(0, 400)) if (x && typeof x === "object" && k !== "__proto__") own[k] = { look: readLook(x.look), hidden: x.hidden === true, grain: axisOf(x.grain) };
   return { ...common, kind: "piece", tpl: t.id, raw, looks, own };
 }
+/** The part of a piece that the catalogue keeps: what it is, without where it stands. */
+export const readSaved = (v: unknown): Pick<Piece, "tpl" | "raw" | "looks" | "own"> | null => { const it = readItem({ ...((v ?? {}) as object), kind: "piece", pos: [0, 0, 0], rot: [0, 0, 0] }); return it?.kind === "piece" ? { tpl: it.tpl, raw: it.raw, looks: it.looks, own: it.own } : null; };
 const readItems = (v: unknown): Item[] => {
   const ids = new Set<string>();
   return (Array.isArray(v) ? v.slice(0, 1000) : []).map(readItem).filter((i): i is Item => !!i).map((i) => { const id = ids.has(i.id) ? uid() : i.id; ids.add(id); return { ...i, id }; });
@@ -208,11 +210,22 @@ const words = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => t
 export function readProject(v: unknown): Project | null {
   const o = v as Record<string, unknown>;
   if (!o || typeof o !== "object" || o.v !== 1 || !Array.isArray(o.items)) return null;
+  const mats = (Array.isArray(o.mats) ? o.mats.slice(0, 40) : []).map(readCustom).filter((m): m is Custom => !!m); know(mats); // before the pieces, which name them
   return {
     v: 1, id: text(o.id, 20) || uid(), name: text(o.name) || "Untitled", unit: units.includes(o.unit as Unit) ? (o.unit as Unit) : "mm", items: readItems(o.items),
     updated: num(o.updated, 0, 1e14) ?? Date.now(), hours: num(o.hours, 0, 1e5) ?? 0,
     versions: (Array.isArray(o.versions) ? o.versions.slice(0, 20) : []).filter((x) => x && typeof x === "object").map((x) => ({ at: num(x.at, 0, 1e14) ?? 0, name: text(x.name), items: readItems(x.items), room: readRoom(x.room, isFinish) })),
-    room: readRoom(o.room, isFinish), okay: words(o.okay), out: words(o.out), seen: (Array.isArray(o.seen) ? o.seen.slice(0, 30) : []).filter((x) => x && spot3(x.at) && spot3(x.to)).map((x) => ({ name: text(x.name) || "View", at: x.at, to: x.to, fov: num(x.fov, 10, 100) ?? 50 })),
+    room: readRoom(o.room, isFinish), okay: words(o.okay), out: words(o.out), seen: (Array.isArray(o.seen) ? o.seen.slice(0, 30) : []).filter((x) => x && spot3(x.at) && spot3(x.to)).map((x) => ({ name: text(x.name) || "View", at: x.at, to: x.to, fov: num(x.fov, 10, 100) ?? 50 })), mats,
   };
 }
 export const issuesOf = (items: Item[]): { it: Item; issue: Issue }[] => items.filter((i) => !i.hidden).flatMap((it) => make(it).issues.map((issue) => ({ it, issue })));
+/** The person's own materials that a design needs: those kept with it, and any that came in with a pasted piece. */
+export function matsFor(items: Item[], room: Room | null, kept: Custom[]): Custom[] {
+  const used = new Set<string>(), see = (l?: Look) => { if (l?.m.startsWith("my-")) used.add(l.m); }; for (const i of items) if (i.kind === "board") see(i.look); else { Object.values(i.looks).forEach(see); Object.values(i.own).forEach((o) => see(o.look)); } if (room) for (const k of ["floor", "walls", "ceiling"] as const) see(room[k]);
+  const more = customs.filter((c) => used.has(c.id) && !kept.some((k) => k.id === c.id)); return more.length ? [...kept, ...more] : kept;
+}
+/** Every surface a design is made of, the most used first. */
+export function looksIn(items: Item[]): Look[] {
+  const all = new Map<string, { l: Look; n: number }>(); for (const i of items) if (!isProp(i)) for (const p of make(i).parts) if (!p.hidden && !p.decor) { const k = `${p.look.m}|${p.look.f}|${p.look.c}|${p.look.cut}`, o = all.get(k); if (o) o.n++; else all.set(k, { l: p.look, n: 1 }); }
+  return [...all.values()].sort((a, b) => b.n - a.n).map((x) => x.l);
+}

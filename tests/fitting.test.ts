@@ -33,7 +33,7 @@ const sound = (items: Item[], r: Room, what: string) => {
 test("every kitchen unit and appliance can be built, and only boards reach the cut list", () => {
   for (const t of templates.filter((x) => ["unit", "elbow", "worktop", "loose"].includes(x.gen))) { const it = newPiece([], t.id, t.id), m = make(it); assert.ok(m.parts.length, t.id); assert.ok(!m.issues.some((i) => i.level === "stop"), `${t.id}: ${m.issues.map((i) => i.text.en)}`); const keys = m.parts.map((p) => p.key); assert.equal(new Set(keys).size, keys.length, `${t.id} part keys repeat`); for (const p of m.parts) assert.ok(p.size.every((v) => v > 0 && Number.isFinite(v)) && p.pos.every(Number.isFinite), `${t.id} ${p.key}`); }
   const oven = newPiece([], "koven", "Oven"); assert.ok(!cutList([oven]).some((r) => /oven door|dial|control|zone/i.test(r.name.en))); assert.ok(hardware([oven]).some((h) => h.key === "app:oven60"));
-  for (const a of appliances) assert.ok(a.from ? /^https:\/\/media3\./.test(a.from.url) : make(newPiece([], `app-${a.id}`, a.id)).issues.length, `${a.id} says where its size is from, or that nobody confirmed it`);
+  for (const a of appliances) assert.ok(a.from ? /^https:\/\/(media3|www)\.(bosch-home|bsh-group)\./.test(a.from.url) : make(newPiece([], `app-${a.id}`, a.id)).issues.length, `${a.id} says where its size is from, or that nobody confirmed it`);
 });
 test("an oven housing has the opening the maker asks for, no back behind the oven, and a drawer below", () => {
   const p = make(newPiece([], "koven", "Oven")), side = p.parts.filter((x) => x.key.startsWith("side")), open = side[1].pos[0] - side[0].pos[0] - 18, deck = p.parts.find((x) => x.key === "deck")!, rail = p.parts.find((x) => x.key === "rail-f")!, a = app("oven60");
