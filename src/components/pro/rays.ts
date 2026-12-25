@@ -1,3 +1,4 @@
+import "./tone.ts";
 import { Matrix4, ShaderChunk, Vector3, Vector4, type Material, type Texture } from "three";
 
 /* Light that comes off other surfaces. While the picture builds up, every point sends a few rays into the scene as it was last seen: a ray that meets
@@ -10,11 +11,12 @@ export const ray = {
   uDepth: { value: null as Texture | null }, uPast: { value: null as Texture | null }, uProj: { value: new Matrix4() }, uProjInv: { value: new Matrix4() },
   /** On or off, which exposure this is, what one exposure weighs in the past picture, and whether a room surrounds the scene. */ uRay: { value: new Vector4() },
   uBoxMin: { value: new Vector3() }, uBoxMax: { value: new Vector3() }, uEyeAt: { value: new Vector3() },
-  /** For each spotlight: half the length of the strip it stands for, and where along it the light was put this time (1 to 3). 0 is an ordinary spot. */ uLine: { value: Array.from({ length: LINES }, () => new Vector4()) },
+  /** White balance and contrast of the picture, see film.ts. */ uFilm: { value: new Vector4(1, 1, 1, 0) },
+  /** How much of the light around counts as light on a surface. 0 where lamps already stand for it, so it is not counted twice. */ uFill: { value: 1 }, /** For each spotlight: half the length of the strip it stands for, and where along it the light was put this time (1 to 3). 0 is an ordinary spot. */ uLine: { value: Array.from({ length: LINES }, () => new Vector4()) },
 };
 
 const PARS = /* glsl */ `
-uniform sampler2D uDepth, uPast; uniform mat4 uProj, uProjInv; uniform vec4 uRay; uniform vec3 uBoxMin, uBoxMax, uEyeAt; uniform vec4 uLine[ ${LINES} ];
+uniform sampler2D uDepth, uPast; uniform mat4 uProj, uProjInv; uniform vec4 uRay; uniform vec3 uBoxMin, uBoxMax, uEyeAt; uniform vec4 uLine[ ${LINES} ]; uniform float uFill;
 float dice(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); } // neighbours differ evenly, so what grain is left is fine and regular
 vec3 backAt(vec2 u){ vec4 p = uProjInv * vec4(vec3(u, texture2D(uDepth, u).r) * 2. - 1., 1.); return p.xyz / p.w; }
 /* Follows a ray over the last picture. rgb: the light met, a: 1 when something was met. */
@@ -72,14 +74,16 @@ if (uRay.x > .5) {
 #endif
 #include <lights_fragment_end>`;
 
+/* In the photo studio polished surfaces already mirror the softboxes in their true shape, so the points of light that stand for them must not shine a second time. */
+const KEEP = ["vec3 specWas = reflectedLight.directSpecular;\n#ifdef USE_CLEARCOAT\nvec3 coatWas = clearcoatSpecularDirect;\n#endif", "reflectedLight.directSpecular = mix( specWas, reflectedLight.directSpecular, uFill );\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect = mix( coatWas, clearcoatSpecularDirect, uFill );\n#endif"];
 type Src = { uniforms: Record<string, unknown>; fragmentShader: string };
 /** Teaches a material about bounced light, true reflections and strips of light. */
 export function lit(s: Src) {
   Object.assign(s.uniforms, ray);
   s.fragmentShader = s.fragmentShader.replace("#include <lights_pars_begin>", `${ShaderChunk.lights_pars_begin}\n${STRIP}`)
     .replace("#include <envmap_physical_pars_fragment>", `${PARS}\n${ShaderChunk.envmap_physical_pars_fragment.replace("vec4 envMapColor = textureLod( envMap, envMapRotation * reflectVec,", "vec4 envMapColor = textureLod( envMap, envMapRotation * landing( reflectVec ),")}`)
-    .replace("#include <lights_fragment_begin>", ShaderChunk.lights_fragment_begin.replace("getSpotLightInfo( spotLight, geometryPosition, directLight );", "getSpotLightInfo( spotLight, geometryPosition, directLight );\nstrip( spotLight, uLine[ i ], geometryPosition, geometryNormal, directLight );"))
-    .replace("#include <lights_fragment_end>", GATHER);
+    .replace("#include <lights_fragment_begin>", ShaderChunk.lights_fragment_begin.replace("getSpotLightInfo( spotLight, geometryPosition, directLight );", "getSpotLightInfo( spotLight, geometryPosition, directLight );\nstrip( spotLight, uLine[ i ], geometryPosition, geometryNormal, directLight );").replace("#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )", `${KEEP[0]}\n#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )`).replace("#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )", `${KEEP[1]}\n#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )`))
+    .replace("#include <lights_fragment_maps>", ShaderChunk.lights_fragment_maps.replace("irradiance += getIBLIrradiance( geometryNormal );", "irradiance += getIBLIrradiance( geometryNormal ) * uFill;")).replace("#include <lights_fragment_end>", GATHER);
 }
 /** The ground under a single piece: its shadow, and the soft darkness right where it stands. */
 export function ground(m: Material) {

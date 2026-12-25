@@ -23,7 +23,7 @@ export function createSection() {
   const cut = new Set<Material>(); let on = false;
   const clear = () => { for (const m of cut) { m.clippingPlanes = null; m.needsUpdate = true; } cut.clear(); };
   return {
-    group, get on() { return on; },
+    group, get on() { return on; }, /** The cut as a plane: what lies behind it is gone. */ plane: (): [number, number, number, number] | null => (on ? [plane.normal.x, plane.normal.y, plane.normal.z, plane.constant] : null),
     /** Joins the design up again for a moment. */ pause() { const k = plane.constant; plane.constant = 1e9; return () => { plane.constant = k; }; },
     /** True when a point is on the half that was taken away. */ gone: (p: Vector3) => on && plane.distanceToPoint(p) < 0,
     set(c: Cut_ | null, min: Vector3, max: Vector3, pieces: Mesh[], shell: Object3D) {

@@ -93,7 +93,7 @@ test("cut list for the Nil sideboard: counts, banding, hardware", () => {
   assert.deepEqual([door.long, door.short, door.notes.length], [2, 2, 1]);
   assert.deepEqual([shelf.long, shelf.short], [1, 0]);
   assert.equal(hardware([it]).find((w) => w.key === "hinge")!.qty, 8);
-  assert.equal(rows.reduce((n, r) => n + r.qty, 0), make(it).parts.length);
+  assert.equal(rows.reduce((n, r) => n + r.qty, 0), make(it).parts.filter((x) => !x.decor).length); // hinges, pins and sockets are drawn, not cut
 });
 
 test("sheet layouts: every board placed once, inside the sheet, apart by the saw cut, grain kept", () => {

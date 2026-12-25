@@ -151,7 +151,7 @@ export function saw(b: Board, axis: 0 | 1 | 2, at: number, name: (n: number) => 
 }
 /** Turns a piece into loose boards that can be edited one by one. The rules that linked them are gone afterwards. */
 export const breakApart = (it: Piece, name: (l: L) => string): Board[] =>
-  make(it).parts.filter((p) => !p.hidden).map((p) => ({ id: uid(), kind: "board", name: name(p.name), pos: add(it.pos, turn(p.pos, it.rot)), rot: it.rot, shape: p.shape, axis: p.axis, size: p.size, look: p.look, grain: p.grain, band: p.band ?? [] }));
+  make(it).parts.filter((p) => !p.hidden && !(p.decor && p.shape === "ware")).map((p) => ({ id: uid(), kind: "board", name: name(p.name), pos: add(it.pos, turn(p.pos, it.rot)), rot: it.rot, shape: p.shape, axis: p.axis, size: p.size, look: p.look, grain: p.grain, band: p.band ?? [] }));
 
 /* ---------- Undo ---------- */
 export type Scene = { items: Item[]; room: Room | null };

@@ -3,6 +3,7 @@ import { material, type Look } from "./materials.ts";
 import { fittings, int, Kit, len, LEVEL, lookOf, mm, mmAr, more, pick, yes, type Build, type Def, type Gen, type Level, type Looks, type P, type Part, type Raw, type V3 } from "./kit.ts";
 import { appliances } from "./appliances.ts";
 import { fillBay, INSIDE } from "./bays.ts";
+import { fitOut } from "./fittings.ts";
 import { drawer, FACES, faced, FLUTED, GRIP, handle, hingesFor, travel } from "./joinery.ts";
 import { kitchenGens } from "./cabinetry.ts";
 import { madeGens, propGens } from "./props.ts";
@@ -520,5 +521,5 @@ export function resolve(t: Template, raw: Raw): { p: P; bad: string[] } {
 export function build(t: Template, raw: Raw, looks: Looks): Build & { p: P; bad: string[] } {
   const { p, bad } = resolve(t, raw), lv: Level = p.fittings ?? "standard"; fittings.now = lv; const b = gens[t.gen].build(p, looks); fittings.now = "standard";
   if (lv === "essential" || lv === "luxury") for (const w of b.ware) if (w.key === "hinge") { w.key = lv === "luxury" ? "hinge-wide" : "hinge-plain"; w.name = lv === "luxury" ? { en: "Soft-close hinge, wide opening", ar: "مفصلة هادئة بزاوية واسعة" } : { en: "Hinge, without soft close", ar: "مفصلة عادية" }; }
-  return { parts: b.parts, ware: b.ware, issues: b.issues, p, bad };
+  return { parts: [...b.parts, ...fitOut(b, hingesFor)], ware: b.ware, issues: b.issues, p, bad };
 }

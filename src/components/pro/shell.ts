@@ -120,6 +120,7 @@ export function createShell() {
     },
     /** Draws the room in another way: gives each surface what the function returns. */
     dress(f: typeof wear, bare = false) { wear = f; empty = bare; last = ""; },
+    /** Everything the light meets, for the ray tracer. What is out of the way is kept, because it still holds the light in. */ solid: () => bits.map((b) => ({ mesh: b.mesh, own: b.real, ghost: b.mesh.material === ghost })), /** The view outside. */ view: () => skyTex,
     /** Everything solid, for clicking on doors and windows. */
     targets: () => bits.filter((b) => b.mesh.material !== ghost).map((b) => b.mesh),
     dispose() { clear(); skyTex?.dispose(); dome.geometry.dispose(); (dome.material as Material).dispose(); },

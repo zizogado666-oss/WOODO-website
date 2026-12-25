@@ -28,8 +28,8 @@ const s = (id: string, en: string, ar: string, core: Material["core"], density: 
   return { id, label: { en, ar }, kind: "sheet", density, stiff, grain, core, ...b };
 };
 
-const oak = w("oak-white", "American white oak", "بلوط أبيض أمريكي", 755, 12200, "#cfb18c", "#a07d56", 8, 0.5, 0.75);
-const walnut = w("walnut", "American walnut", "جوز أمريكي", 610, 11600, "#77543c", "#432b1e", 9, 0.62, 0.45, 0.6);
+const oak = w("oak-white", "American white oak", "بلوط أبيض أمريكي", 755, 12200, "#cdb494", "#a08463", 8, 0.5, 0.75);
+const walnut = w("walnut", "American walnut", "جوز أمريكي", 610, 11600, "#7b5d47", "#48342a", 9, 0.62, 0.45, 0.6);
 const beech = w("beech", "Beech", "زان", 720, 14300, "#dbb18a", "#c4926a", 5, 0.32, 0.12, 0.2);
 
 export const materials: Material[] = [

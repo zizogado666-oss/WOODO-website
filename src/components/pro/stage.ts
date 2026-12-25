@@ -1,18 +1,18 @@
 import type { L } from "@/lib/i18n";
 import { fitInto, hostAt, looseApp, type Verdict } from "./fitting";
 import {
-  Box3, BufferGeometry, Color, CubeCamera, DataUtils, DirectionalLight, Euler, Float32BufferAttribute, Group, HemisphereLight, HalfFloatType, LineBasicMaterial, LineSegments, MathUtils, Matrix4, Mesh,
-  MeshStandardMaterial, MOUSE, NeutralToneMapping, Object3D, OrthographicCamera, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Quaternion, Raycaster, Scene, ShadowMaterial, SRGBColorSpace,
-  Plane, PointLight, Spherical, SpotLight, Vector2, Vector3, Vector4, WebGLCubeRenderTarget, WebGLRenderer, type WebGLRenderTarget,
+  Box3, BufferGeometry, Color, CubeCamera, CustomToneMapping, type DataTexture, DataUtils, DirectionalLight, Euler, Float32BufferAttribute, Group, HemisphereLight, HalfFloatType, LineBasicMaterial, LineSegments, MathUtils, Matrix4, Mesh,
+  MeshStandardMaterial, MOUSE,  Object3D, OrthographicCamera, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Quaternion, Raycaster, Scene, ShadowMaterial, SRGBColorSpace,
+  MeshBasicMaterial, Plane, PointLight, Spherical, SpotLight, Vector2, Vector3, Vector4, WebGLCubeRenderTarget, WebGLRenderer, type WebGLRenderTarget,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { template, type Part, type V3 } from "./furniture.ts";
 import { drop, faults, footOf, meet, nearestWall, riders } from "./fit.ts";
 import { openSide } from "./views.ts";
 import { createLens, drops } from "./lens.ts";
+import { balance } from "./tone.ts";
 import { ground, kelvin, LINES, ray as rays } from "./rays.ts";
 import { material, takesFinish } from "./materials.ts";
 import { fetchModel, modelNow } from "./models.ts";
@@ -20,15 +20,17 @@ import { createSection, type Cut_ } from "./section.ts";
 import { isProp, make, resize, union, worldBox, type Box, type Item } from "./project.ts";
 import { along, bounds as extent, inside, skyOf, sunTurn, wallsOf, type P2, type Room } from "./room.ts";
 import { createShell } from "./shell.ts";
-import { createModes, flatLit, lined, rigs, sweep, type Set_, type Show } from "./modes.ts";
-import { geometry, lampsAt, mirrorsShow, pictures, surface, surfaces } from "./wood.ts";
+import { createModes, flatLit, lined, mirrorBall, rigs, shade, stands as softboxes, sweep, tintOf, type Box_, type LightSet, type Set_, type Show } from "./modes.ts";
+import { pictured, pictures } from "./skin.ts";
+import { canTrace, createTracer, type Lamp_, type Tracer } from "./trace.ts";
+import { geometry, lampsAt, mirrorsShow, surface, surfaces } from "./wood.ts";
 
 export type Tool = "select" | "move" | "rotate" | "size" | "measure";
 export type ViewName = "iso" | "front" | "back" | "left" | "right" | "top" | "bottom";
 export type Mode = "performance" | "balanced" | "studio" | "cinematic";
 export type Quality = "auto" | Mode;
 /** How many exposures a still picture gets. */
-const EXPOSURES: Record<Mode, number> = { performance: 0, balanced: 16, studio: 40, cinematic: 200 };
+const PASSES = 400, EXPOSURES: Record<Mode, number> = { performance: 0, balanced: 16, studio: 40, cinematic: 200 };
 export type StageState = {
   items: Item[]; ids: string[]; part: string | null; tool: Tool; local: boolean; snap: boolean; step: number; ortho: boolean; fov: number; apart: number; alone: boolean; grid: boolean; dims: boolean;
   room: Room | null; ajar: string[]; quality: Quality; walk: boolean; eye: number; /** Presentation: nothing but the picture. */ bare: boolean; /** Lens opening in mm; 0 keeps everything sharp. */ lens: number;
@@ -72,7 +74,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const ratio = Math.min(devicePixelRatio, 2), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   renderer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = PCFShadowMap;
-  renderer.localClippingEnabled = true; renderer.toneMapping = NeutralToneMapping; renderer.toneMappingExposure = 1;
+  renderer.localClippingEnabled = true; renderer.toneMapping = CustomToneMapping; renderer.toneMappingExposure = 1;
   const el = renderer.domElement;
   el.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline:none";
   host.appendChild(el);
@@ -80,8 +82,8 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const scene = new Scene(), over = new Scene(), root = new Group(), extras = new Group(), pivot = new Object3D();
   const persp = new PerspectiveCamera(30, 1, 20, 90000), flatCam = new OrthographicCamera(-1, 1, 1, -1, 1, 90000);
   let camera: PerspectiveCamera | OrthographicCamera = persp;
-  const pm = new PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), 0.04); pm.dispose();
-  scene.environment = env.texture; scene.environmentIntensity = 0.32;
+  /** The studio as polished surfaces see it, made once for each set of lights. */
+  const envs = new Map<LightSet, WebGLRenderTarget>(), env = (id: LightSet) => { let e = envs.get(id); if (!e) { const pm = new PMREMGenerator(renderer), s = mirrorBall(rigs[id]); e = pm.fromScene(s, 0, 0.1, 100, { size: 512 }); pm.dispose(); s.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry.dispose(); const w = m.material as MeshBasicMaterial; w.map?.dispose(); w.dispose(); } }); envs.set(id, e); } return e.texture; };
   const sun = new DirectionalLight(0xfff4e6, 2.5), fill = new DirectionalLight(0xe6ecff, 0.45);
   sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.radius = 4; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.5;
   fill.position.set(4000, 2500, 3000);
@@ -100,10 +102,12 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const lineMat = (o: number, top = true) => new LineBasicMaterial({ transparent: true, opacity: o, depthTest: !top });
   const lines = (m: LineBasicMaterial, order = 5) => { const l = new LineSegments(new BufferGeometry(), m); l.renderOrder = order; l.frustumCulled = false; (m.depthTest ? under : extras).add(l); return l; };
   const draw = (l: LineSegments, pts: number[]) => { l.geometry.dispose(); l.geometry = new BufferGeometry().setAttribute("position", new Float32BufferAttribute(pts, 3)); };
-  const gridMinor = lines(lineMat(0.35, false), 0), gridMajor = lines(lineMat(0.7, false), 0), outline = lines(lineMat(0.55, false)), chosen = lines(lineMat(1)), aim_ = lines(lineMat(1)), rule = lines(lineMat(1)), guide = lines(lineMat(1)), tapeLine = lines(lineMat(1));
+  const gridAt = { value: new Vector3(0, 0, 2000) }; // its middle and how far it reaches: it fades out round the piece
+  const gridMinor = lines(lineMat(0.28, false), 0), gridMajor = lines(lineMat(0.5, false), 0), outline = lines(lineMat(0.55, false)), chosen = lines(lineMat(1)), aim_ = lines(lineMat(1)), rule = lines(lineMat(1)), guide = lines(lineMat(1)), tapeLine = lines(lineMat(1));
+  for (const l of [gridMinor, gridMajor]) { const m = l.material as LineBasicMaterial; m.toneMapped = false; m.onBeforeCompile = (q) => { q.uniforms.uMid = gridAt; q.vertexShader = q.vertexShader.replace("void main() {", "varying vec2 vAt;\nvoid main() { vAt = position.xz;"); q.fragmentShader = q.fragmentShader.replace("void main() {", "varying vec2 vAt; uniform vec3 uMid;\nvoid main() {").replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.a *= 1. - smoothstep(uMid.z * .55, uMid.z * 1.6, distance(vAt, uMid.xy));"); }; }
   { // floor grid: 10 cm squares, stronger every metre
     const a: number[] = [], b: number[] = [];
-    for (let i = -50; i <= 50; i++) { const p = i * 100, to = i % 10 ? a : b; to.push(p, -0.5, -5000, p, -0.5, 5000, -5000, -0.5, p, 5000, -0.5, p); }
+    for (let i = -50; i <= 50; i++) { const p = i * 100, to = i % 10 ? a : b; to.push(p, 0.4, -5000, p, 0.4, 5000, -5000, 0.4, p, 5000, 0.4, p); }
     draw(gridMinor, a); draw(gridMajor, b);
   }
 
@@ -116,7 +120,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   let dark = true, began = 0; // dark: the shadows no longer match the room and must be drawn again
   // The only place that books a frame: moving the camera inside the loop also asks for one, and two bookings would double at every frame
   const book = () => { if (!raf && !dead) raf = requestAnimationFrame(loop); };
-  const wake = (n = 2) => { left = Math.max(left, n); if (filming) return; lens.reset(); book(); };
+  const wake = (n = 2) => { left = Math.max(left, n); if (filming) return; lens.reset(); trail.on = false; trail.turn++; book(); };
   let building = 0, built = "", filming = false, steady = false;
   /** Has the graphics card prepare new materials in the background, so the page does not freeze; the last picture stays until they are ready. */
   function prepare() {
@@ -126,6 +130,23 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
     void Promise.race([Promise.all([a, b]), new Promise((r) => setTimeout(r, 8000))]).finally(() => { if (building === mine) { building = 0; if (!dead) wake(2); } });
   }
   let turn_ = 0;
+  /** The best quality follows rays of light on the screen too, once the view has rested a moment. `old`: the scene has changed since the tracer last saw it. */
+  const trail = { on: false, busy: false, old: true, turn: 0, shown: 0, at: 0 }, traced = () => mode === "cinematic" && canTrace_ && !!st && !flatLit(st.show) && st.show === "real";
+  async function begin() {
+    if (trail.busy) return; trail.busy = true; const mine = trail.turn, t = (tracer ??= createTracer(renderer)), off = () => dead || filming || mine !== trail.turn;
+    try {
+      await pictured(4000); if (off()) return; if (trail.old) { await gather(t, "#e7e2d8"); if (off()) return; trail.old = false; trail.at = 0; }
+      const k = Math.min(ratio, 1.5), W = Math.round(host.clientWidth * k), H = Math.round(host.clientHeight * k), rise = stand(); await level(t, rise, W, H, off); if (off()) return;
+      persp.clearViewOffset(); t.look(sight(rise), W, H); stand(); await t.ready(); if (off()) return; trail.shown = 0; trail.on = true;
+    } finally { trail.busy = false; if (!dead) book(); }
+  }
+  const sight = (rise: number) => ({ camera, lens: st!.lens, focus: camera.position.distanceTo(orbit.target), rise });
+  /** Sets the exposure: a studio has its own; in a room a small test shot decides, as a photographer would. */
+  async function level(t: Tracer, rise: number, W: number, H: number, off: () => boolean) {
+    if (!st!.room) return t.gain(rig_.expose); if (trail.at) return t.gain(trail.at);
+    persp.clearViewOffset(); t.gain(1); t.look(sight(rise), 96, Math.max(24, Math.round((96 * H) / W))); stand(); await t.ready(); while (t.count < 12 && !off()) { t.step(40); await new Promise((r) => setTimeout(r)); }
+    if (off()) return; const c = lens.meter(t.picture(0)); if (c) film.set(...balance(c), 1); t.gain((trail.at = c ? (EVEN / seen_(c)) * mood : 1));
+  }
   /** Every strip and spot must have had the same number of turns when the picture is done. */
   const lap = () => Math.max(1, Math.ceil(beams.length / leds.length)), goal = () => { const n = EXPOSURES[mode]; return !n ? 0 : lined(st!.show) ? 12 : Math.ceil((st!.bare && mode !== "balanced" ? EXPOSURES.cinematic : n) / lap()) * lap(); };
   function loop(now: number) {
@@ -143,6 +164,11 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
     if (!st || st.paused) return;
     if (stale) { stale = false; capture(); }
     // A slow device stops sooner: a slightly rougher picture beats one that keeps the page busy
+    if (traced() && now - began > 400) {
+      if (document.hidden) return; if (!trail.on) return void begin(); const t = tracer!, done = t.count >= PASSES; if (!done) t.step(ratio > 1 ? 20 : 28);
+      if (t.count > trail.shown && (t.count < 6 || t.count >= trail.shown * 1.25 || t.count >= PASSES)) { trail.shown = t.count; sharp(true); lens.cast(t.picture(), st.room ? 0.18 : 0.12, spill()); overlay(); }
+      if (t.count >= PASSES) hooks.pace({ fps: 0, mode, done: true }); else book(); return;
+    }
     const n = st.quality === "auto" && lens.count >= 16 && lens.count % lap() === 0 && now - began > 3000 ? lens.count : goal(); if (dead) return;
     if (lens.count < n && !document.hidden) { if (sharp(true)) paint(); expose(); if (lens.count >= (st.room ? 6 : 16) || lens.count >= n) develop(); book(); }
     if (n === 0 && sharp(true)) paint();
@@ -178,7 +204,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
     if (force || !same(n.item, it) || !n.group.children.length) {
       empty(n.group);
 const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.some((p) => p.slide || p.swing);
-      const form = (p: (typeof parts)[number], i: number) => { const g = geometry(p, n.seed + i * 1.37); if (n.one) { if (p.tilt) g.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(...(p.tilt.map(MathUtils.degToRad) as V3)))); g.translate(...p.pos); } return g; };
+      const form = (p: (typeof parts)[number], i: number) => { const g = geometry(p, n.seed + i * 1.37, n.seed); if (n.one) { if (p.tilt) g.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(...(p.tilt.map(MathUtils.degToRad) as V3)))); g.translate(...p.pos); } return g; };
       const add = (g: BufferGeometry, p: (typeof parts)[number], at: V3, size: V3) => {
         const m = new Mesh(g, surface(p.look, p.glow ? "glow" : "")), clear = !!material(p.look.m).clear;
         m.castShadow = !clear && !p.glow && !p.lamp; m.receiveShadow = true; m.userData = { id: it.id, part: p.key, lamp: p.lamp, at: v3(at), size, own: m.material, gone: !!p.hidden, swing: p.swing, slide: p.slide, tilt: p.tilt, look: p.look, name: p.name.en };
@@ -200,7 +226,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   const behind = (i: Item) => { if (!st?.room || !away.length || i.kind !== "piece") return false; const t = template(i.tpl)!; return (t.on === "wall" || t.gen === "curtain" || t.gen === "slatted" || t.gen === "panelling") && away.includes(nearestWall(st.room, [i.pos[0], i.pos[2]]).w.i); };
   /** Shows, hides and spreads boards according to the current state. */
   function arrange() {
-    if (!st) return; dark = true;
+    if (!st) return; dark = trail.old = true;
     for (const n of nodes.values()) {
       const picked = st.ids.includes(n.item.id), b = make(n.item).box, c = new Vector3((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
       n.group.visible = !n.item.hidden && (!st.alone || !st.ids.length || picked) && !behind(n.item) && !(st.bare && person(n.item));
@@ -224,11 +250,12 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
 /* ---------- Light ---------- */
   const warm = new Color(), sunDir = new Vector3(), glass: { at: Vector3; w: number; h: number; dir: Vector3; side: Vector3; share: number }[] = [], centre = new Vector3(); let metered = false, area = 0, wide = 1000, sunAt = 0, meter = 1.2, mood = 1;
   /** Everything that shines from a known place: strips (with half their length) and spots. */
+  let boxes: Box_[] = [], rig_ = rigs.photo;
   let beams: { p: Vector3; dir: Vector3; half: Vector3 | null; lm: number; col: Color; cos: number }[] = [];
   /** Whether a strip or spot is on: its circuit, the dimmer, and for a door sensor the doors themselves. */
   const burns = (n: Node, l: Lamp) => { const c = st!.room?.light; return (c?.leds ?? 1) > 0 && !c?.off?.includes(l.fit?.ring ?? 1) && (l.fit?.ctrl !== "door" || st!.ajar.includes(n.item.id) || !n.group.children.some((m) => m.userData.swing || m.userData.slide)); };
   function shining() {
-    beams = []; if (flatLit(st!.show)) return; const dim = st!.room ? st!.room.light.leds ?? 1 : 2.6; // a single piece stands in bright studio light, so its strips are shown brighter
+    beams = []; if (flatLit(st!.show)) return; const dim = st!.room ? st!.room.light.leds ?? 1 : rigs[st!.set.light].leds; // a single piece stands in bright studio light, so its strips are shown brighter
     if (dim <= 0) return;
     for (const n of nodes.values()) if (n.group.visible) for (const [i, q] of make(n.item).parts.entries()) if (q.lamp && !q.hidden && burns(n, q.lamp)) {
       const m = n.one ? n.group.matrixWorld : (n.group.children[i] as Mesh | undefined)?.matrixWorld ?? n.group.matrixWorld, l = q.lamp, at = n.one ? v3(q.pos) : new Vector3(), dir = v3(l.dir).transformDirection(m); // the light leaves from the face of the part, so it never shades itself
@@ -238,28 +265,30 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     // Strips that run on from one cabinet to the next are one strip to the eye
     for (let go_ = true; go_; ) { go_ = false; outer: for (let i = 0; i < beams.length; i++) for (let j = i + 1; j < beams.length; j++) { const a = beams[i], b = beams[j]; if (!a.half || !b.half || !a.col.equals(b.col) || a.dir.dot(b.dir) < 0.999) continue; const u = a.half.clone().normalize(), d = b.p.clone().sub(a.p), t = d.dot(u), la = a.half.length(), lb = b.half.length(); if (Math.abs(b.half.dot(u)) < lb * 0.999 || d.addScaledVector(u, -t).length() > 6 || Math.abs(t) > la + lb + 45) continue; const lo = Math.min(-la, t - lb), hi = Math.max(la, t + lb); a.p.addScaledVector(u, (lo + hi) / 2); a.half = u.multiplyScalar((hi - lo) / 2); a.lm += b.lm; beams.splice(j, 1); go_ = true; break outer; } }
     beams.sort((a, b) => b.lm - a.lm);
-  } const cast = new Color(1, 1, 1);
+  } const film = rays.uFilm.value, EVEN = 0.34, seen_ = (c: readonly number[]) => c[0] * 0.25 + c[1] * 0.65 + c[2] * 0.1;
   function light() {
     const r = st!.room; let b = bounds();
     if (r) { const e = extent(r.pts); b = new Box3(new Vector3(e.x0, 0, e.z0), new Vector3(e.x1, r.h, e.z1)); }
     b.getCenter(centre); wide = b.getSize(new Vector3()).length() / 2 + 500;
     glass.length = 0; area = 0;
-    const even = flatLit(st!.show), rig = rigs[r || even ? "soft" : st!.set.light]; lens.bounce = !even;
+    const even = flatLit(st!.show), id = even ? "soft" : st!.set.light, rig = (rig_ = rigs[id]); lens.bounce = !even; rays.uFill.value = r ? 1 : 0;
     rays.uRay.value.w = r && !even ? 1 : 0; rays.uBoxMin.value.copy(b.min); rays.uBoxMax.value.copy(b.max);
     if (r && !even) {
       const s = skyOf(r.light.preset), up = MathUtils.degToRad(s.up), a = MathUtils.degToRad(sunTurn(r)), gain = 1;
       sunDir.set(Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up)); sunAt = 0.012;
-      warm.set(r.light.warmth >= 0 ? "#ffb866" : "#9cc4ff"); const tint = (c: string) => new Color(c).lerp(warm, Math.abs(r.light.warmth) * 0.45).multiply(cast);
-      sun.color.copy(tint(s.sun)); sun.intensity = s.power * 1.5 * gain; fill.intensity = 0; hemi.intensity = 0.16 * s.ambient * gain; hemi.color.copy(tint(s.fill));
+      warm.set(r.light.warmth >= 0 ? "#ffb866" : "#9cc4ff"); const tint = (c: string) => new Color(c).lerp(warm, Math.abs(r.light.warmth) * 0.45);
+      sun.color.copy(tint(s.sun)); sun.intensity = s.power * 1.5 * gain; fill.intensity = 0; hemi.intensity = 0.16 * s.ambient * gain; hemi.color.copy(tint(s.fill)); hemi.groundColor.set(0xcfc4b4);
       for (const o of r.open) if (o.kind !== "door" && o.kind !== "double") { const w = wallsOf(r)[o.wall], p = along(w, o.at, -r.wall - 450); glass.push({ at: new Vector3(p[0], o.sill + o.h / 2, p[1]), w: o.w, h: o.h, dir: new Vector3(w.in[0], 0, w.in[1]), side: new Vector3(w.dir[0], 0, w.dir[1]), share: o.w * o.h }); area += o.w * o.h; }
       const floorArea = Math.max(4e6, (b.max.x - b.min.x) * (b.max.z - b.min.z)), day = Math.min(1, s.power / 2 + (s.id === "cloudy" ? 1 : 0));
       window_.color.copy(tint(s.power > 0.3 ? "#e9f0f7" : "#a9b9e0")); window_.intensity = glass.length ? area * 4.4 * Math.max(0.05, day) * gain : 0; bounce.color.copy(tint(s.fill)); bounce.intensity = 1.5 * s.ambient * gain * Math.min(1.25, 0.75 + area / floorArea);
-      window_.visible = glass.length > 0; bounce.visible = true; mood = s.expose * 2 ** r.light.bright; renderer.toneMappingExposure = meter * mood; scene.environmentIntensity = 0.55;
+      window_.visible = glass.length > 0; bounce.visible = true; if (film.w <= 0) film.set(1, 1, 1, 1); mood = s.expose * 2 ** r.light.bright; renderer.toneMappingExposure = meter * mood; scene.environmentIntensity = 0.55;
       if (room_) scene.environment = room_.texture;
     } else {
-      sunDir.set(...rig.key).normalize(); sunAt = rig.size; sun.color.set(0xfff4e6); sun.intensity = rig.power * 0.8; fill.intensity = st!.set.light === "soft" ? 0.45 : 0.12; hemi.intensity = even && r ? 0.85 : rig.sky * 0.26; hemi.color.set(0xffffff); window_.visible = bounce.visible = false; mood = renderer.toneMappingExposure = 1; scene.environment = env.texture; scene.environmentIntensity = even && r ? 0.42 : rig.env; mirrorsShow(null);
+      boxes = softboxes(rig, centre, wide); const key = boxes[0], rest = boxes.slice(1).reduce((n, x) => n + x.e, 0), next = boxes[1] ?? key, air = tintOf(rig.sky[3], rig.white); // while things move: the main softbox, the second one for all the others, and the light around
+      sunDir.copy(key.p).sub(centre).normalize(); sun.color.copy(key.tint); sun.intensity = key.e; fill.position.copy(next.p); fill.color.copy(next.tint); fill.intensity = rest * 0.7; hemi.color.copy(air).multiplyScalar(rig.sky[0] * Math.PI); hemi.groundColor.copy(air).multiplyScalar(rig.sky[2] * Math.PI); hemi.intensity = 1;
+      if (even && r) hemi.intensity = 1.6; window_.visible = bounce.visible = false; mood = 1; renderer.toneMappingExposure = rig.expose; film.set(1, 1, 1, lined(st!.show) ? -1 : rig.contrast); scene.environment = env(id); scene.environmentIntensity = even && r ? 0.42 : 1; mirrorsShow(null);
     }
-    Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, near: 1, far: wide * 5 }); sun.shadow.camera.updateProjectionMatrix();
+    gridAt.value.set(centre.x, centre.z, wide); Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, near: 1, far: wide * 5 }); sun.shadow.camera.updateProjectionMatrix();
     const want = r || lined(st!.show) || !st!.set.back ? "" : `${st!.set.back}|${Math.round(wide / 400)}`; if (want !== papered) { papered = want; if (paper) { scene.remove(paper); paper.geometry.dispose(); paper.material.dispose(); paper = null; } if (want) { paper = sweep(st!.set.back, wide); scene.add(paper); } } paper?.position.set(centre.x, -1, centre.z);
     floor.visible = !r && !paper && !lined(st!.show);
     // Lamps
@@ -268,7 +297,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     all.sort((x, y) => y.k - x.k); lampsAt(on ? 1.9 : 0);
     bulbs.forEach((l, i) => { l.visible = on; if (all[i]) { l.position.copy(all[i].p); l.intensity = all[i].k * 190; } else l.intensity = 0; });
     shining(); for (const l of leds) l.visible = beams.length > 0;
-    stale = true;
+    stale = trail.old = true;
   }
   /** Puts the few lights there are on the strips and spots whose turn it is. */
   function strips(i: number) {
@@ -286,8 +315,10 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     const dir = sunDir.clone().addScaledVector(u, Math.cos(t) * R).addScaledVector(w, Math.sin(t) * R).normalize();
     sun.position.copy(centre).addScaledVector(dir, wide * 2.2); sun.target.position.copy(centre);
     strips(i); const r = st?.room;
-    if (!r || flatLit(st!.show)) { const rig = rigs[r ? "soft" : st?.set.light ?? "soft"]; // the open sky over a single piece: one soft light, somewhere new each time
-      if (i >= 0) { const h = 0.25 + 0.75 * c, q = d * Math.PI * 2, k = Math.sqrt(1 - h * h); if (i % 2) { sun.position.copy(centre).add(new Vector3(Math.cos(q) * k, h, Math.sin(q) * k).multiplyScalar(wide * 2.2)); } sun.intensity = i % 2 ? rig.sky : rig.power; } else sun.intensity = rig.power * 0.8;
+    if (!r || flatLit(st!.show)) { // each exposure is lit by one place on one softbox, or by one piece of the sky, as often as it is strong; the average is all of them together
+      if (!boxes.length) return; if (i < 0) { sun.color.copy(boxes[0].tint); sun.intensity = boxes[0].e; fill.intensity = boxes.slice(1).reduce((n, x) => n + x.e, 0) * 0.7; hemi.color.copy(tintOf(rig_.sky[3], rig_.white)).multiplyScalar(rig_.sky[0] * Math.PI); return; }
+      const sky = rig_.sky[0] * Math.PI, all = boxes.reduce((n, x) => n + x.e, sky); let k = ((i * 0.6180339887 + 0.31) % 1) * all; fill.intensity = 0; hemi.color.set(0x000000); for (const x of boxes) { if (k < x.e) { sun.position.copy(x.p).addScaledVector(x.u, 2 * c - 1).addScaledVector(x.v, 2 * d - 1).sub(centre).normalize().multiplyScalar(wide * 2.2).add(centre); sun.color.copy(x.tint); sun.intensity = all; return; } k -= x.e; }
+      const q = d * Math.PI * 2, h = 0.04 + 0.96 * c, f = Math.sqrt(1 - h * h); sun.position.copy(centre).add(new Vector3(Math.cos(q) * f, h, Math.sin(q) * f).multiplyScalar(wide * 2.2)); sun.color.copy(tintOf(rig_.sky[3], rig_.white)); sun.intensity = 2 * all;
       return;
     }
     if (glass.length) {
@@ -304,7 +335,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     if (!st?.room || flatLit(st.show)) return;
     const rt = new WebGLCubeRenderTarget(256, { type: HalfFloatType }), cube = new CubeCamera(60, 60000, rt), was = scene.environment;
     cube.position.set(centre.x, Math.min(1500, st.room.h * 0.55), centre.z); if (!inside(st.room.pts, [centre.x, centre.z])) { const w = wallsOf(st.room)[0], p = along(w, w.len / 2, 900); cube.position.set(p[0], 1500, p[1]); } rays.uEyeAt.value.copy(cube.position);
-    const whole = section.pause(); under.visible = false; shell.face({ position: cube.position } as never, false); pose(-1); scene.environment = was ?? env.texture; root.visible = false; renderer.shadowMap.needsUpdate = dark = true; cube.update(renderer, scene); root.visible = true; expose_for(rt); // furniture is left out, or whatever stands near the middle would tint everything
+    const whole = section.pause(); under.visible = false; shell.face({ position: cube.position } as never, false); pose(-1); scene.environment = was ?? env("photo"); root.visible = false; renderer.shadowMap.needsUpdate = dark = true; cube.update(renderer, scene); root.visible = true; expose_for(rt); // furniture is left out, or whatever stands near the middle would tint everything
     const gen_ = new PMREMGenerator(renderer), next = gen_.fromCubemap(rt.texture); gen_.dispose(); rt.dispose(); const old = room_; room_ = next as WebGLRenderTarget; scene.environment = room_.texture; old?.dispose();
     if (visible().some((n) => (n.group.children as Mesh[]).some((m) => m.userData.look.m.startsWith("mirror")))) { const big = new WebGLCubeRenderTarget(512, { type: HalfFloatType }), eye = new CubeCamera(60, 60000, big); eye.position.copy(cube.position); renderer.shadowMap.needsUpdate = true; eye.update(renderer, scene); const g = new PMREMGenerator(renderer), t = g.fromCubemap(big.texture) as WebGLRenderTarget; g.dispose(); big.dispose(); mirrorsShow(t.texture); glassy?.dispose(); glassy = t; }
     whole(); under.visible = true; shell.face(camera, false); lens.reset();
@@ -313,9 +344,8 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   function expose_for(rt: WebGLCubeRenderTarget) {
     const w = rt.width, px = new Uint16Array(w * w * 4), sum = [0, 0, 0]; let n = 0;
     for (let f = 0; f < 6; f++) { renderer.readRenderTargetPixels(rt, 0, 0, w, w, px, f); for (let i = 0; i < px.length; i += 116) { const c = [0, 1, 2].map((k) => Math.min(3, DataUtils.fromHalfFloat(px[i + k]))); if (c.every(Number.isFinite)) { sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]; n++; } } }
-    const [r, g, b] = sum.map((v) => Math.max(1e-3, v / Math.max(1, n))), y = r * 0.3 + g * 0.6 + b * 0.1, next = Math.min(3.2, Math.max(0.75, (0.6 / y) ** 0.75)); if (!metered) meter = next; metered = true; renderer.toneMappingExposure = meter * mood;
-    const old = cast.clone(), pull = 0.6; cast.setRGB(Math.min(1.25, Math.max(0.75, ((y * old.r) / r) ** pull)), 1, Math.min(1.4, Math.max(0.75, ((g * old.b) / b) ** pull)));
-    for (const l of [sun, window_, bounce, hemi]) l.color.multiply(new Color(cast.r / old.r, 1, cast.b / old.b));
+    const c = sum.map((v) => Math.max(1e-3, v / Math.max(1, n))), y = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1, next = Math.min(3.2, Math.max(0.75, (0.6 / y) ** 0.75)); if (!metered) meter = next; metered = true; renderer.toneMappingExposure = meter * mood;
+    film.set(...balance(c), 1);
   }
   const facing = () => { const now = shell.face(camera, false); if (now) { away = now; arrange(); } };
 
@@ -380,8 +410,8 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     renderer.shadowMap.needsUpdate = dark = true; lens.add(scene, camera, rise); camera.position.copy(at); camera.quaternion.copy(q); camera.updateMatrixWorld(); stand(); metering();
   }
   /** Sets the exposure from the picture itself, once it has settled a little. Lamps and strips then look as they would through a camera. */
-  function metering(at = 6) { if (steady || !st?.room || flatLit(st.show) || lens.count !== at) return; const y = lens.meter(); if (y > 0) { const next = Math.min(9, Math.max(0.35, 0.34 / y)); if (Math.abs(next / meter - 1) > 0.03) meter = next; renderer.toneMappingExposure = meter * mood; } }
-  const spill = () => (st?.room && !flatLit(st.show) && (beams.length > 0 || st.room.light.lamps) ? 0.5 : 0);
+  function metering(at = 6) { if (steady || !st?.room || flatLit(st.show) || lens.count !== at) return; const c = lens.meter(); if (c) { film.set(...balance(c), 1); const next = Math.min(9, Math.max(0.35, EVEN / seen_(c))); if (Math.abs(next / meter - 1) > 0.03) meter = next; renderer.toneMappingExposure = meter * mood; } }
+  const spill = () => (st && !flatLit(st.show) && (beams.length > 0 || st.room?.light.lamps) ? 0.4 : 0);
   function develop() { lens.show(st?.bare ? 0.35 : 0, spill()); overlay(); }
 
   /* ---------- Camera ---------- */
@@ -638,7 +668,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   }
   persp.position.set(-1800, 1500, 2900);
   const ro = new ResizeObserver(size); ro.observe(host); size();
-  let first = true; pictures.on = () => { dark = stale = true; wake(2); };
+  let first = true; pictures.on = () => { dark = stale = trail.old = true; wake(2); };
 
   /** Gets ready to draw at another size, without grid, measurements or handles. What it returns hands over the picture and puts everything back. */
   function setUp(W: number, H: number): (bg: string, type: string, quality?: number) => string {
@@ -656,6 +686,38 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
       size(); if (!filming) paint();
       return url;
     };
+  }
+  /* ---------- Following the light ---------- */
+  let tracer: Tracer | null = null, gradient: { id: string; t: DataTexture } | null = null;
+  const canTrace_ = canTrace(renderer);
+  /** Everything that is to be seen, and every lamp, for the ray tracer. `bg`: the colour of the ground when there is no paper. */
+  async function gather(t: Tracer, bg: string) {
+    const r = st!.room, things: { mesh: Mesh; ghost?: boolean; sheet?: boolean }[] = []; let ground_: ReturnType<typeof sweep> | null = null;
+    for (const n of visible()) if (!person(n.item)) for (const m of n.group.children as Mesh[]) if (m.visible) things.push({ mesh: m });
+    if (r) things.push(...shell.solid()); else { ground_ = paper ?? sweep(bg, wide); ground_.position.set(centre.x, -1, centre.z); ground_.updateMatrixWorld(true); things.push({ mesh: ground_, sheet: true }); }
+    const lamps: Lamp_[] = [], mul = (c: Color, k: number): [number, number, number] => [c.r * k, c.g * k, c.b * k];
+    for (const b of beams) { const I = b.half ? (b.lm / (b.half.length() * 2)) * 700 : 0; if (b.half) { const v = b.dir.clone().cross(b.half).normalize().multiplyScalar(5); lamps.push({ kind: 1, p: b.p, u: b.half, v, n: b.dir, rgb: mul(b.col, I / 10), seen: 0 }); } else lamps.push({ kind: 2, p: b.p, n: b.dir, rgb: mul(b.col, ((b.lm / Math.max(0.15, 1 - b.cos)) * 300) / 1e6), cos: b.cos }); }
+    if (r) {
+      const s = skyOf(r.light.preset); if (s.power > 0.3) lamps.push({ kind: 4, p: new Vector3(), n: sunDir.clone(), rgb: mul(sun.color, s.power * 5), cos: 0.009 });
+      for (const g of glass) { const p = g.at.clone().addScaledVector(g.dir, 450 + r.wall + 4); lamps.push({ kind: 1, p, u: g.side.clone().multiplyScalar(g.w / 2), v: new Vector3(0, g.h / 2, 0), n: g.dir.clone(), rgb: [0.92, 0.94, 0.93], seen: 2 }); }
+      for (const b of bulbs) if (b.visible && b.intensity > 0) lamps.push({ kind: 3, p: b.position.clone(), n: new Vector3(0, 1, 0), rgb: mul(b.color, b.intensity / 1e6), cos: 45 });
+      const day = Math.min(1, s.power / 2 + (s.id === "cloudy" ? 1 : 0)); t.around(shell.view(), mul(window_.color, 4.4 * Math.max(0.05, day)));
+    } else {
+      for (const b of boxes) lamps.push({ kind: 1, p: b.p, u: b.u, v: b.v, n: b.n, rgb: mul(b.tint, b.bright), seen: 1 });
+      if (gradient?.id !== st!.set.light) { gradient?.t.dispose(); gradient = { id: st!.set.light, t: shade(rig_) }; } t.around(gradient.t, [1, 1, 1], 0, null);
+    }
+    const p = section.plane(); t.cut(p ? [p] : []); const info = await t.build(things); if (ground_ && ground_ !== paper) { ground_.geometry.dispose(); ground_.material.dispose(); } t.light(lamps); return info;
+  }
+  /** The finished picture: every ray of light followed, for as many passes as asked. The page keeps answering while it is drawn. Null when it was stopped. */
+  async function render(W: number, H: number, bg: string, type: string, passes: number, tell: (k: number, look?: () => string) => void, stop: AbortSignal): Promise<string | null> {
+    const max = renderer.capabilities.maxTextureSize, k = Math.min(1, max / W, max / H), w = Math.round(W * k), h = Math.round(H * k), a0 = persp.aspect, was = filming; filming = true; const t = (tracer ??= createTracer(renderer));
+    try {
+      arrange(); light(); await pictured(); await gather(t, bg); persp.aspect = w / h; persp.updateProjectionMatrix(); const rise = stand(); trail.at = 0; await level(t, rise, w, h, () => stop.aborted);
+      persp.clearViewOffset(); t.look(sight(rise), w, h); await t.ready();
+      const show = () => lens.print(t.picture(), w, h, { vignette: 0.18, glow: spill() }).toDataURL(type, 0.95);
+      while (t.count < passes && !stop.aborted) { t.step(50); tell(Math.min(1, (t.count + t.part) / passes), show); await new Promise((r) => setTimeout(r)); }
+      return stop.aborted ? null : show();
+    } finally { filming = was; trail.old = true; persp.aspect = a0; persp.updateProjectionMatrix(); size(); wake(3); }
   }
   const laps = (n: number) => Math.max(1, Math.ceil(n / lap()) * lap());
   /** Returns once the exposures so far are really drawn: finish() alone does not wait in every browser, reading one point does. */
@@ -703,7 +765,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
         (gridMinor.material as LineBasicMaterial).color = new Color(next.ink.grid); (gridMajor.material as LineBasicMaterial).color = new Color(next.ink.major);
         (floor.material as ShadowMaterial).opacity = next.ink.shadow;
       }
-      gridMinor.visible = gridMajor.visible = next.grid && !next.room && !next.bare && !next.set.back;
+      gridMinor.visible = gridMajor.visible = next.grid && !next.room && !next.bare;
       if (!prev || prev.items !== next.items) {
         const keep = new Set(next.items.map((i) => i.id));
         for (const [id, n] of nodes) if (!keep.has(id)) { empty(n.group); root.remove(n.group); nodes.delete(id); }
@@ -731,11 +793,11 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
       hooks.tell({ level: v.level, text: v.text, ...q }); wake();
     },
     /** The spot on the floor under a point on the screen. */ floorAt(x: number, y: number): [number, number] | null { const p = over_({ clientX: x, clientY: y } as PointerEvent, new Plane(new Vector3(0, 1, 0), 0)); return p ? [p.x, p.z] : null; },
-    where: () => ({ at: camera.position.toArray() as V3, to: orbit.target.toArray() as V3, fov: persp.fov }), busy: () => goal() > 0 && lens.count < goal(),
+    where: () => ({ at: camera.position.toArray() as V3, to: orbit.target.toArray() as V3, fov: persp.fov }), busy: () => (traced() ? !trail.on || tracer!.count < PASSES : goal() > 0 && lens.count < goal()),
     focus(ids: string[]) { const its = st?.items.filter((i) => ids.includes(i.id)) ?? []; const b = its.length ? union(its.map(worldBox)) : null; go({ box: b ? new Box3(v3(b.min), v3(b.max)) : frame() }); },
     turn(x: number, y: number) { const s = new Spherical().setFromVector3(heading()), d = reach(); s.theta += x; s.phi = Math.min(Math.PI - 0.01, Math.max(0.01, s.phi + y)); aim(new Vector3().setFromSpherical(s), d); wake(2); },
     zoom(by: number) { aim(heading(), Math.min(30000, Math.max(120, reach() * by))); wake(2); },
-    shot, still,
+    shot, still, render, /** Whether this device can follow rays of light at all. */ traces: canTrace_,
     /** One picture of a film. The live view rests until `rest()`, so it cannot disturb the recording. Between cuts the exposure is held, so the light does not flicker. */
     frame(f: { at: V3; to: V3; fov: number }, W: number, H: number, bg: string, n: number, held_: boolean) { filming = true; steady = held_; look(f.at, f.to, f.fov, 0); return shot(W, H, bg, "image/jpeg", 0.92, n); },
     /** Hands the screen back after a film. */
@@ -756,7 +818,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     dispose() {
       dead = true; cancelAnimationFrame(raf); ro.disconnect(); shell.dispose(); lens.dispose(); modes.dispose(); section.dispose(); paper?.geometry.dispose(); paper?.material.dispose(); room_?.dispose(); glassy?.dispose(); orbit.dispose(); removeEventListener("keydown", onKey, true); removeEventListener("keyup", onKey, true); hooks.spin.removeEventListener("pointerdown", onSpin); el.removeEventListener("pointercancel", onUp); el.removeEventListener("dblclick", onDouble); gizmo.detach(); gizmo.dispose();
       el.removeEventListener("pointerdown", onDown); el.removeEventListener("pointerup", onUp); el.removeEventListener("pointermove", onHover);
-      nodes.forEach((n) => empty(n.group)); env.dispose(); renderer.dispose(); el.remove();
+      nodes.forEach((n) => empty(n.group)); tracer?.dispose(); gradient?.t.dispose(); envs.forEach((e) => e.dispose()); renderer.dispose(); el.remove();
     },
   };
 }

@@ -1,3 +1,4 @@
+import { runners } from "./fittings.ts";
 import { Kit, pick, type Def, type P, type Part, type V3, fittings } from "./kit.ts";
 
 /* Drawers, handles, hinges and door faces: the parts every kind of cabinet shares. */
@@ -17,6 +18,7 @@ export function drawer(k: Kit, id: string, face: { x: number; y: number; w: numb
   for (const [s, a] of [["b", -1], ["f", 1]] as const) k.add(`${id}-end-${s}`, "Drawer end", "طرف درج", "inner", [bw - 2 * BOX, bh, BOX], [cx, cy, cz + a * (run / 2 - BOX / 2)], 0, ["y+"], moves);
   if (under) k.add(`${id}-base`, "Drawer bottom", "قاع درج", "inner", [bw - 2 * BOX, 6, run - 2 * BOX], [cx, y0 + 6 + LIFT + 3, cz], 0, undefined, { ...moves, into: 6 }); // hidden runners lie under a bottom that is let into the sides
   else k.add(`${id}-base`, "Drawer bottom", "قاع درج", "inner", [bw, 6, run], [cx, y0 + 3, cz], 0, undefined, moves);
+  for (const [tail, size, pos, x] of runners(under ? "under" : lv === "essential" ? "roll" : "ball", x0, x1, bw, under ? y0 + 12 : cy, cz, run, out)) if (under || bh > 58) k.add(`${id}-${tail}`, "Drawer runner", "مجرى درج", "metal", size, pos, 2, undefined, x);
   if (under) { k.need(`runner-under-${run}`, `Hidden soft-close runners, ${run} mm (pair)`, `مجرى مخفي هادئ ${run} مم (زوج)`, 1); k.need("lock-under", "Front locks for hidden runners (pair)", "قفل أمامي للمجرى المخفي (زوج)", 1); }
   else if (lv === "essential") k.need(`runner-roll-${run}`, `Roller runners, ${run} mm (pair)`, `مجرى عجل ${run} مم (زوج)`, 1);
   else k.need(`runner-${run}`, `Drawer runners, ${run} mm (pair)`, `مجرى درج ${run} مم (زوج)`, 1);
@@ -37,16 +39,16 @@ export function handle(k: Kit, id: string, style: string, x: number, y: number, 
   if (style === "bar" || style === "long") {
     const room = (upright ? fh : fw) - 60, L = style === "bar" ? Math.min(160, Math.max(96, room)) : LONG.filter((l) => l <= room * (upright ? 0.55 : 0.7)).pop() ?? 128, hole = L - 32, Y = upright ? Math.max(front.pos[1] - fh / 2 + L / 2 + 30, Math.min(front.pos[1] + fh / 2 - L / 2 - 30, y)) : y;
     metal("", style === "bar" ? "Bar handle" : "Long bar handle", style === "bar" ? "مقبض طولي" : "مقبض طولي كبير", upright ? [11, L, 11] : [L, 11, 11], [x, Y, z + 28], rod(upright ? 1 : 0));
-    for (const [n, a] of [["a", -1], ["b", 1]] as const) metal(`-${n}`, "Handle post", "قاعدة مقبض", [8, 8, 24], [x + (upright ? 0 : (a * hole) / 2), Y + (upright ? (a * hole) / 2 : 0), z + 12], { ...rod(2), ...small });
+    for (const [n, a] of [["a", -1], ["b", 1]] as const) metal(`-${n}`, "Handle post", "قاعدة مقبض", [8, 8, 24], [x + (upright ? 0 : (a * hole) / 2), Y + (upright ? (a * hole) / 2 : 0), z + 12], { ...rod(2), ...small, pose: "post" });
     k.need(style === "bar" && L === 160 ? "bar" : `bar-${Math.round(L)}`, `Bar handle, ${Math.round(L)} mm`, `مقبض طولي ${Math.round(L)} مم`, 1);
   } else if (style === "knob" || (style === "cup" && upright)) {
-    metal("", "Knob", "مقبض دائري", [28, 28, 14], [x, y, z + 21], { ...rod(2) }); metal("-a", "Knob stem", "ساق مقبض", [12, 12, 16], [x, y, z + 7], { ...rod(2), ...small });
+    metal("", "Knob", "مقبض دائري", [28, 28, 14], [x, y, z + 21], { ...rod(2), pose: "knob" }); metal("-a", "Knob stem", "ساق مقبض", [12, 12, 16], [x, y, z + 7], { ...rod(2), ...small, pose: "post" });
     k.need("knob", "Knob, 28 mm", "مقبض دائري ٢٨ مم", 1);
   } else if (style === "tee") {
-    metal("", "T-knob", "مقبض حرف T", upright ? [10, 56, 10] : [56, 10, 10], [x, y, z + 28], rod(upright ? 1 : 0)); metal("-a", "Knob stem", "ساق مقبض", [9, 9, 24], [x, y, z + 12], { ...rod(2), ...small });
+    metal("", "T-knob", "مقبض حرف T", upright ? [10, 56, 10] : [56, 10, 10], [x, y, z + 28], rod(upright ? 1 : 0)); metal("-a", "Knob stem", "ساق مقبض", [9, 9, 24], [x, y, z + 12], { ...rod(2), ...small, pose: "post" });
     k.need("tee", "T-knob, 56 mm", "مقبض حرف T، ٥٦ مم", 1);
   } else if (style === "cup") {
-    metal("", "Cup pull", "مقبض نصف دائرة", [96, 36, 26], [x, y, z + 12], { shape: "soft", k: 16 }); metal("-a", "Cup pull", "مقبض نصف دائرة", [82, 5, 22], [x, y - 17, z + 11], { ...small, fixed: { m: "screen", f: "raw" } });
+    metal("", "Cup pull", "مقبض نصف دائرة", [96, 40, 26], [x, y, z + 13], { shape: "ware", pose: "cup" });
     k.need("cup", "Cup pull, 96 mm", "مقبض نصف دائرة ٩٦ مم", 1);
   } else if (style === "tab") {
     metal("", "Leather strap", "سير جلد", [130, 24, 3], [x, y, z + 9], { shape: "bend", k: -16, fixed: { m: "leather", f: "raw" }, ...(upright ? { tilt: [0, 0, 90] as V3 } : {}) });
@@ -89,7 +91,7 @@ export const faced = (p: P): Partial<Part> => {
   if (f === "scallop") return { shape: "reed", k: -32, note: { en: "Hollowed face, 32 mm pitch", ar: "وجه بتجاويف كل ٣٢ مم" } };
   if (f === "raised") return { shape: "raised", k, note: { en: `Frame ${k} mm, raised centre panel`, ar: `إطار ${k} مم وحشوة بارزة` } };
   if (f === "louvre") return { shape: "louvre", k, note: { en: `Frame ${k} mm, sloping slats every 34 mm`, ar: `إطار ${k} مم وشرائح مائلة كل ٣٤ مم` } };
-  if (k && pane && OPEN.includes(f)) return { shape: "frame", k, note: alu(f) ? { en: `Aluminium frame, ${k} mm, made to size`, ar: `إطار ألومنيوم ${k} مم حسب المقاس` } : { en: `Open frame, ${k} mm, with an 8 mm rebate`, ar: `إطار مفتوح ${k} مم بمجرى ٨ مم` }, pane: { look: { m: pane.m, f: "raw" }, name: pane, t: pane.t }, ...(alu(f) ? { fixed: { m: f === "alu" ? "alu-black" : "champagne", f: "raw" } } : {}) };
+  if (k && pane && OPEN.includes(f)) return { shape: "frame", k, note: alu(f) ? { en: `Aluminium frame, ${k} mm, made to size`, ar: `إطار ألومنيوم ${k} مم حسب المقاس` } : { en: `Open frame, ${k} mm, with an 8 mm rebate`, ar: `إطار مفتوح ${k} مم بمجرى ٨ مم` }, pane: { look: { m: pane.m, f: "raw" }, name: pane, t: pane.t }, ...(alu(f) ? { pose: "mitre", fixed: { m: f === "alu" ? "alu-black" : "champagne", f: "raw" } } : {}) };
   return k ? { shape: "shaker", k, note: { en: `Framed face, ${k} mm frame, centre 6 mm deep`, ar: `واجهة بإطار ${k} مم وعمق 6 مم` } } : {};
 };
 /** Drawers keep a solid front: glass and louvres are for doors. */
