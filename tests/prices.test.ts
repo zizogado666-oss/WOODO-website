@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"; import { test } from "node:test";
 import { templates } from "../src/components/pro/furniture.ts"; import { newPiece } from "../src/components/pro/project.ts";
-import { amount, importPrices, priceCsv, priceList, readTable } from "../src/components/pro/pricelist.ts"; import { costs, cutList, priceDefaults, sheetDefaults, sheetPlan, type Prices } from "../src/components/pro/workshop.ts";
+import { amount, importPrices, priceCsv, priceList, readTable } from "../src/components/pro/pricelist.ts"; import { cutList, sheetPlan } from "../src/components/pro/workshop.ts";
+import { costs, priceDefaults, type Prices } from "../src/components/pro/costing.ts";
 const en = (l: { en: string }) => l.en, none: Prices = { ...priceDefaults, unit: {} };
 test("the list has a line for everything any piece can ask for, and no price of its own", () => {
-  const items = templates.map((t) => newPiece([], t.id, t.id)), keys = new Set(priceList([], none).map((x) => x.key)), need = costs({ items, hours: 1 }, none, sheetDefaults).lines;
+  const items = templates.map((t) => newPiece([], t.id, t.id)), keys = new Set(priceList([], none).map((x) => x.key)), need = costs({ items, hours: 1 }, none).lines;
   assert.ok(need.length > 40); assert.deepEqual(need.filter((l) => !keys.has(l.key) && !l.key.startsWith("sheet:")).map((l) => l.key), []); assert.equal(need.filter((l) => l.price).length, 0);
   const list = priceList(items, none); assert.equal(new Set(list.map((x) => x.key)).size, list.length); assert.ok(need.every((l) => list.some((x) => x.key === l.key && x.used)));
 });
@@ -15,6 +16,6 @@ test("a table goes out and comes back, and bad lines change nothing", () => {
   assert.equal(importPrices("a,b\n1,2", none, keys, "x"), null); assert.deepEqual(readTable('a,"b ""c""\nd"\r\n'), [["a", 'b "c"\nd']]);
 });
 test("a sheet with its own size is laid out and counted on that size", () => {
-  const rows = cutList([newPiece([], "wardrobe", "w")]), s = sheetPlan(rows, sheetDefaults)[0], key = `sheet:${s.m}:${s.t}`, big = sheetPlan(rows, sheetDefaults, { [key]: [3050, 2070] }).find((x) => x.m === s.m && x.t === s.t)!;
+  const rows = cutList([newPiece([], "wardrobe", "w")]), s = sheetPlan(rows)[0], key = `sheet:${s.m}:${s.t}`, big = sheetPlan(rows, {}, { sizes: { [key]: [3050, 2070] } }).find((x) => x.m === s.m && x.t === s.t)!;
   assert.equal(big.size.l, 3050); assert.ok(big.sheets.length + big.tooBig.length < s.sheets.length + s.tooBig.length); for (const x of big.sheets) for (const q of x.laid) assert.ok(q.x + q.l <= 3050 && q.y + q.w <= 2070);
 });

@@ -1,0 +1,33 @@
+"use client";
+import { useRef, useState } from "react";
+import { Check, Choice, Icon, Num, useT } from "./bits";
+import type { Floor } from "./Dock";
+import { choice, confirmRules, rule, ruleGroups, RULES, setRule, unconfirmed, type Rule } from "./making";
+import { today } from "./PriceList";
+import { backup, download, restore } from "./store";
+
+/** The owner's way of making things. Each rule starts as common practice and counts as his own only once he confirms it. */
+export default function Rules({ f }: { f: Floor }) {
+  const t = useT(), { bench, onBench } = f, { shop } = bench, open = unconfirmed(shop).length, file = useRef<HTMLInputElement>(null), [got, setGot] = useState<{ name: string; text: string } | null>(null), [oops, setOops] = useState(""), set = (s: typeof shop) => onBench({ ...bench, shop: s }), std = (r: Rule) => (r.type === "num" ? `${r.def}${r.unit ? ` ${t(r.unit)}` : ""}` : t(r.of.find(([k]) => k === r.def)![1]));
+  return (
+    <div className="grid gap-6 p-4" data-rules>
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+        <div className="max-w-[72ch] flex-1 basis-[320px]"><p role="status" className={open ? "text-(--alert)" : ""}>{open ? t({ en: `${open} of ${RULES.length} rules are not confirmed yet. Until then nothing can be released for production.`, ar: `${open} من ${RULES.length} قاعدة لم تُؤكد بعد. حتى ذلك الحين لا يمكن إصدار أي عمل للتصنيع.` }) : t({ en: "Every rule is confirmed.", ar: "كل القواعد مؤكدة." })}</p><p className="mt-1 text-(--dim)">{t({ en: "They start as common workshop practice. Change what differs in yours, then confirm each group. Changing a rule asks for a new confirmation.", ar: "تبدأ كممارسة شائعة في الورش. غيّر ما يختلف عندك ثم أكد كل مجموعة. تغيير القاعدة يتطلب تأكيدها من جديد." })}</p></div>
+        <div className="flex flex-wrap gap-2"><button type="button" className="pro-b pro-line" onClick={() => download(`WOODO workshop ${today()}.json`, new Blob([backup()], { type: "application/json" }))}><Icon name="out" />{t({ en: "Save the workshop file", ar: "احفظ ملف الورشة" })}</button><button type="button" className="pro-b pro-line" onClick={() => file.current?.click()}>{t({ en: "Bring one in", ar: "استورد ملفًا" })}</button><input ref={file} type="file" accept=".json,application/json" className="hidden" aria-label={t({ en: "Workshop file", ar: "ملف الورشة" })} onChange={async (e) => { const x = e.target.files?.[0]; e.target.value = ""; if (!x) return; setOops(""); setGot(null); const text = await x.text(); if (/"woodo"\s*:\s*"workshop"/.test(text.slice(0, 200))) setGot({ name: x.name, text }); else setOops(t({ en: "This is not a workshop file. Look for a name like “WOODO workshop 2026-01-31.json”.", ar: "هذا ليس ملف ورشة. ابحث عن اسم مثل «WOODO workshop 2026-01-31.json»." })); }} /></div>
+      </div>
+      {oops && <p role="alert" className="text-(--alert)">{oops}</p>}
+      {got && <div role="alert" className="grid gap-2 border border-(--line) p-3"><p>{t({ en: `“${got.name}” replaces your prices, rules, leftovers and job records in this browser. Your designs stay as they are.`, ar: `«${got.name}» سيستبدل الأسعار والقواعد والبواقي وسجلات الأعمال في هذا المتصفح. التصميمات تبقى كما هي.` })}</p><div className="flex flex-wrap gap-2"><button type="button" className="pro-b pro-go" onClick={() => { if (restore(got.text)) { setGot(null); f.onRestored(); } else setOops(t({ en: "The file could not be read, or this browser is out of space.", ar: "تعذرت قراءة الملف، أو لا توجد مساحة في المتصفح." })); }}>{t({ en: "Replace with this file", ar: "استبدل بهذا الملف" })}</button><button type="button" className="pro-b pro-line" onClick={() => setGot(null)}>{t({ en: "Leave everything as it is", ar: "اترك كل شيء كما هو" })}</button></div></div>}
+      {(Object.keys(ruleGroups) as Rule["group"][]).map((g) => { const list = RULES.filter((r) => r.group === g), left = list.filter((r) => !shop.ok[r.key]); return (
+        <section key={g}>
+          <div className="mb-2 flex flex-wrap items-center gap-3 border-b border-(--line) pb-2"><h3 className="flex-1 font-medium">{t(ruleGroups[g])}</h3><button type="button" className="pro-b pro-line" disabled={!left.length} onClick={() => set(confirmRules(shop, left.map((r) => r.key), today()))}>{left.length ? t({ en: `Confirm these ${left.length} for my workshop`, ar: `أكد هذه القواعد (${left.length}) لورشتي` }) : t({ en: "All confirmed", ar: "كلها مؤكدة" })}</button></div>
+          <ul className="grid gap-x-8 gap-y-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))] [--choice:170px]">{list.map((r) => { const own = r.key in shop.set; return (
+            <li key={r.key} data-rule={r.key} className="grid content-start gap-1">
+              {r.type === "num" ? <Num label={`${t(r.label)}${r.unit ? t({ en: `, ${r.unit.en}`, ar: `، ${r.unit.ar}` }) : ""}`} value={rule(shop, r.key)} min={r.min} max={r.max} step={r.max <= 20 ? 0.5 : 1} onChange={(v) => set(setRule(shop, r.key, v, today()))} /> : <Choice label={t(r.label)} value={choice(shop, r.key)} of={r.of.map(([k, l]) => [k, t(l)])} onChange={(v) => set(setRule(shop, r.key, v, today()))} />}
+              <div className="flex flex-wrap items-center justify-between gap-x-3 text-[13px] text-(--dim)"><Check label={shop.ok[r.key] ? t({ en: `Confirmed ${shop.ok[r.key]}`, ar: `مؤكدة ${shop.ok[r.key]}` }) : t({ en: "Confirm", ar: "تأكيد" })} value={!!shop.ok[r.key]} onChange={(on) => set(confirmRules(shop, [r.key], on ? today() : null))} />{own && <button type="button" className="min-h-7 cursor-pointer underline underline-offset-4" onClick={() => set(setRule(shop, r.key, r.def, today()))}>{t({ en: `Back to ${std(r)}`, ar: `ارجع إلى ${std(r)}` })}</button>}</div>
+              {r.note && <p className="text-[13px] text-(--dim)">{t(r.note)}</p>}
+            </li>); })}</ul>
+        </section>); })}
+      {shop.log.length > 0 && <details><summary className="min-h-8 cursor-pointer">{t({ en: `History, version ${shop.v}`, ar: `السجل، الإصدار ${shop.v}` })}</summary><div className="overflow-x-auto"><table className="max-w-[720px]"><thead><tr><th>{t({ en: "Date", ar: "التاريخ" })}</th><th>{t({ en: "Rule", ar: "القاعدة" })}</th><th>{t({ en: "From", ar: "من" })}</th><th>{t({ en: "To", ar: "إلى" })}</th></tr></thead><tbody>{shop.log.slice().reverse().map((x, i) => { const r = RULES.find((q) => q.key === x.key)!, say = (v: number | string) => (r.type === "pick" ? t(r.of.find(([k]) => k === v)?.[1] ?? { en: `${v}`, ar: `${v}` }) : `${v}`); return <tr key={i}><td>{x.on}</td><td>{t(r.label)}</td><td>{say(x.from)}</td><td>{say(x.to)}</td></tr>; })}</tbody></table></div></details>}
+    </div>
+  );
+}

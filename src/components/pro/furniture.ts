@@ -1,6 +1,6 @@
 import type { L } from "@/lib/i18n";
 import { material, type Look } from "./materials.ts";
-import { int, Kit, len, lookOf, mm, mmAr, more, pick, yes, type Build, type Def, type Gen, type Looks, type P, type Part, type Raw, type V3 } from "./kit.ts";
+import { fittings, int, Kit, len, LEVEL, lookOf, mm, mmAr, more, pick, yes, type Build, type Def, type Gen, type Level, type Looks, type P, type Part, type Raw, type V3 } from "./kit.ts";
 import { appliances } from "./appliances.ts";
 import { fillBay, INSIDE } from "./bays.ts";
 import { drawer, FACES, faced, FLUTED, GRIP, handle, hingesFor, travel } from "./joinery.ts";
@@ -474,7 +474,9 @@ export const templates: Template[] = [
 ];
 const byId = new Map(templates.map((t) => [t.id, t]));
 export const template = (id: string) => byId.get(id);
-export const defsOf = (t: Template) => gens[t.gen].defs;
+const known = new Map<Gen, Def[]>();
+/** Fields of a piece. Whatever has handles also has hinges or runners, so it gets a choice of how good they are. */
+export function defsOf(t: Template): Def[] { const g = gens[t.gen]; let d = known.get(g); if (!d) { const h = g.defs.find((x) => x.key === "handle"); known.set(g, (d = h ? [...g.defs, LEVEL(h.when)] : g.defs)); } return d; }
 
 /** Turns typed values and formulas into numbers inside their limits. `bad` lists fields whose formula cannot be worked out. */
 export function resolve(t: Template, raw: Raw): { p: P; bad: string[] } {
@@ -511,6 +513,7 @@ export function resolve(t: Template, raw: Raw): { p: P; bad: string[] } {
   return { p, bad };
 }
 export function build(t: Template, raw: Raw, looks: Looks): Build & { p: P; bad: string[] } {
-  const { p, bad } = resolve(t, raw), b = gens[t.gen].build(p, looks);
+  const { p, bad } = resolve(t, raw), lv: Level = p.fittings ?? "standard"; fittings.now = lv; const b = gens[t.gen].build(p, looks); fittings.now = "standard";
+  if (lv === "essential" || lv === "luxury") for (const w of b.ware) if (w.key === "hinge") { w.key = lv === "luxury" ? "hinge-wide" : "hinge-plain"; w.name = lv === "luxury" ? { en: "Soft-close hinge, wide opening", ar: "مفصلة هادئة بزاوية واسعة" } : { en: "Hinge, without soft close", ar: "مفصلة عادية" }; }
   return { parts: b.parts, ware: b.ware, issues: b.issues, p, bad };
 }

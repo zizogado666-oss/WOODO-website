@@ -5,7 +5,8 @@ import { build, defsOf, resolve, sag, template, templates, type Raw } from "../s
 import { material } from "../src/components/pro/materials.ts";
 import { align, blank, breakApart, clashes, copies, fromSpec, make, mirrored, newBoard, newPiece, patch, readProject, record, redo, resize, saw, setValue, sizeOf, turn, undo, worldBox, type Item, type Piece } from "../src/components/pro/project.ts";
 import { evaluate, show } from "../src/components/pro/units.ts";
-import { chains, costs, csv, cutList, flat, hardware, priceDefaults, sheetDefaults, sheetPlan, type SheetSet } from "../src/components/pro/workshop.ts";
+import { chains, csv, cutList, flat, hardware, sheetDefaults, sheetPlan, type SheetSet } from "../src/components/pro/workshop.ts";
+import { costs, priceDefaults } from "../src/components/pro/costing.ts";
 import { parseSpec } from "../src/components/studio/model.ts";
 
 const near = (a: number, b: number, e = 0.01) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
@@ -97,13 +98,12 @@ test("cut list for the Nil sideboard: counts, banding, hardware", () => {
 
 test("sheet layouts: every board placed once, inside the sheet, apart by the saw cut, grain kept", () => {
   const items = ["wardrobe", "shelving", "dresser", "base", "files"].map((t) => piece(t)), rows = cutList(items), sets: SheetSet[] = [sheetDefaults, { l: 2800, w: 2070, kerf: 4, trim: 15, keep: 300 }];
-  for (const o of sets) for (const s of sheetPlan(rows, o)) {
+  for (const o of sets) for (const s of sheetPlan(rows, { sheet: o })) {
     const mine = rows.filter((r) => r.look.m === s.m && r.t === s.t), left = new Map(mine.map((r) => [r.code, r.qty]));
     for (const sheet of s.sheets) {
       for (const a of sheet.laid) {
-        left.set(a.code, left.get(a.code)! - 1);
-        const r = mine.find((x) => x.code === a.code)!;
-        if (material(s.m).grain) assert.ok(!a.turned && a.l === r.l, "grain was turned");
+        const r = mine.find((x) => x.keys.includes(a.key))!; left.set(r.code, left.get(r.code)! - 1);
+        if (material(s.m).grain) assert.ok(!a.turned && a.l === r.cl, "grain was turned");
         assert.ok(a.x >= o.trim - 1e-6 && a.y >= o.trim - 1e-6 && a.x + a.l <= o.l - o.trim + 1e-6 && a.y + a.w <= o.w - o.trim + 1e-6, "off the sheet");
         for (const b of sheet.laid) if (a !== b) assert.ok(a.x + a.l + o.kerf <= b.x + 1e-6 || b.x + b.l + o.kerf <= a.x + 1e-6 || a.y + a.w + o.kerf <= b.y + 1e-6 || b.y + b.w + o.kerf <= a.y + 1e-6, `${a.code} touches ${b.code}`);
       }
@@ -114,10 +114,10 @@ test("sheet layouts: every board placed once, inside the sheet, apart by the saw
 });
 
 test("costs: nothing invented, gaps reported, margin and VAT add up", () => {
-  const project = { items: [piece("nil")], hours: 10 }, none = costs(project, priceDefaults, sheetDefaults);
+  const project = { items: [piece("nil")], hours: 10 }, none = costs(project, priceDefaults);
   assert.equal(none.total, 0); assert.equal(none.missing, none.lines.length);
   const unit = Object.fromEntries(none.lines.map((l) => [l.key, { v: 100, on: "2026-12-24" }]));
-  const full = costs(project, { unit, waste: 20, overhead: 10, margin: 50, vat: 14 }, sheetDefaults);
+  const full = costs(project, { unit, waste: 20, overhead: 10, margin: 50, vat: 14 });
   assert.equal(full.missing, 0);
   near(full.total, full.lines.reduce((n, l) => n + l.qty * 100, 0) * 1.1);
   near(full.net, full.total * 2); near(full.profit, full.total); near(full.final, full.net * 1.14);

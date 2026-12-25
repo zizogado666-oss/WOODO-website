@@ -65,7 +65,7 @@ const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; const i
       ok("a board can be left out", (await doors()) === 3, await doors()); await p.keyboard.press("Control+z");
       ok("and brought back", (await doors()) === 4);
       await p.getByRole("button", { name: /Doors and drawers/ }).click(); await p.getByRole("button", { name: "American walnut", exact: true }).click(); await p.waitForTimeout(200);
-      ok("one door can have its own wood", (await row(p, "Door")).some((r) => r[6].startsWith("American walnut")));
+      ok("one door can have its own wood", (await row(p, "Door")).some((r) => r[7].startsWith("American walnut")));
       await p.keyboard.press("Escape"); await p.waitForTimeout(100);
 
       // Dragging
@@ -124,7 +124,7 @@ const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; const i
         if (!own.length || (board && !own.some((r) => r[1].startsWith(board)))) bad.push(`${tpl}: no ${board}`);
         if (w && (await field(p, "Width").inputValue()) !== w) bad.push(`${tpl}: width`);
         if (await p.locator("aside").last().locator('li[class*="alert"]').count()) bad.push(`${tpl}: impossible`);
-        if (ware) { await tab(p, "Hardware"); if (!(await rows(p)).some((r) => ware.test(r[0]))) bad.push(`${tpl}: hardware`); await tab(p, "Cut list"); }
+        if (ware) { await tab(p, "Buying"); if (!(await rows(p)).some((r) => ware.test(r[0]))) bad.push(`${tpl}: hardware`); await tab(p, "Cut list"); }
       }
       ok("seven real jobs build with their boards and hardware", !bad.length, bad.join("; "));
       const list = await rows(p), count = list.reduce((n, r) => n + +r[2], 0);
@@ -168,13 +168,12 @@ const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; const i
       await tab(p, "Cost");
       const panel = p.locator("[role=tabpanel]");
       ok("no price is filled in for you", (await panel.locator("tbody input").evaluateAll((i) => i.every((x) => x.value === ""))) && (await panel.getByText("not complete").isVisible()));
+      await type(p, panel.getByLabel("Labour hours"), "10"); await p.waitForTimeout(300); // 10 typed hours replace the estimate
       const n = await panel.locator("tbody input").count(), qty = (await panel.locator("tbody tr td:nth-child(2)").allInnerTexts()).map(parseFloat);
       for (let i = 0; i < n; i++) await type(p, panel.locator("tbody input").nth(i), "777");
-      await type(p, panel.getByLabel("Labour hours"), "10"); await p.waitForTimeout(200);
-      const extra = await panel.locator("tbody input").count(); if (extra > n) await type(p, panel.locator("tbody tr", { hasText: "Labour" }).locator("input"), "777");
       await type(p, panel.getByLabel("Profit margin"), "50"); await p.waitForTimeout(200);
       const total = async (l) => +(await panel.locator("p", { hasText: l }).last().locator("span").last().innerText()).replace(/,/g, "");
-      const cost = await total("Cost to make"), expect = (qty.reduce((a, b) => a + b, 0) + 10) * 777;
+      const cost = await total("Cost to make"), expect = qty.reduce((a, b) => a + b, 0) * 777;
       ok("the total adds up", Math.abs(cost - expect) < 80, `${cost} ${expect}`);
       ok("margin and VAT follow", Math.abs((await total("Price before VAT")) - cost * 2) <= 1 && Math.abs((await total("Price to the customer")) - cost * 2.28) <= 2);
       ok("nothing is reported missing now", !(await panel.getByText("not complete").count()));
@@ -195,7 +194,7 @@ const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; const i
       await p.keyboard.press("Control+o"); const del = p.getByRole("button", { name: "Delete Customer design" }); await del.click();
       ok("deleting a project asks first", await p.getByRole("button", { name: "Delete for good" }).isVisible());
       await p.getByRole("button", { name: "Keep" }).click(); await del.click(); await p.getByRole("button", { name: "Delete for good" }).click();
-      ok("then removes only that one", !(await p.getByRole("button", { name: /^Customer design/ }).count()) && (await p.locator("dialog").getByRole("button", { name: /^First project/ }).count()) === 1);
+      ok("then removes only that one", !(await p.locator("dialog").getByRole("button", { name: /^Customer design/ }).count()) && (await p.locator("dialog").getByRole("button", { name: /^First project/ }).count()) === 1);
       await p.keyboard.press("Escape");
 
       // Another tab, and a browser that will not save

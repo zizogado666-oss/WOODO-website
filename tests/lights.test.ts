@@ -7,7 +7,8 @@ import { template, templates } from "../src/components/pro/furniture.ts";
 import { priceList } from "../src/components/pro/pricelist.ts";
 import { blank, make, newPiece, readProject, type Item, type Piece } from "../src/components/pro/project.ts";
 import { newRoom } from "../src/components/pro/room.ts";
-import { costs, cutList, hardware, priceDefaults, sheetDefaults } from "../src/components/pro/workshop.ts";
+import { cutList, hardware } from "../src/components/pro/workshop.ts";
+import { costs, priceDefaults } from "../src/components/pro/costing.ts";
 
 const piece = (tpl: string, raw = {}, y = 0): Piece => { const it = newPiece([], tpl, template(tpl)!.label.en, raw); return { ...it, pos: [0, y || it.pos[1], 0] }; };
 const seen = (items: Item[]) => items.map((i) => ({ id: i.id, parts: make(i).parts })), P = (id: string) => places.find((p) => p.id === id)!;
@@ -53,7 +54,7 @@ test("one change reaches every fitted light and leaves the rest alone", () => {
 test("everything the lights need has a line in the price list, and prices reach the cost", () => {
   const items = place([piece("kwall", { w: 900 }, 1400)], P("under")).items, lines = new Set(lightLines().map((l) => l.key));
   for (const t of tapes) for (const chan of ["recess", "surface", "corner", "slim"]) for (const w of lightWare(seen(allLights(items, { tape: t.id, chan })))) assert.ok(lines.has(w.key), w.key);
-  const tapeLine = hardware(items).find((w) => w.key.startsWith("led-tape"))!, key = costs({ items, hours: 0 }, priceDefaults, sheetDefaults).lines.find((l) => l.key.endsWith(tapeLine.key))!.key, c = costs({ items, hours: 0 }, { ...priceDefaults, unit: { [key]: { v: 100, on: "2026-12-25" } } }, sheetDefaults);
+  const tapeLine = hardware(items).find((w) => w.key.startsWith("led-tape"))!, key = costs({ items, hours: 0 }, priceDefaults).lines.find((l) => l.key.endsWith(tapeLine.key))!.key, c = costs({ items, hours: 0 }, { ...priceDefaults, unit: { [key]: { v: 100, on: "2026-12-25" } } });
   assert.equal(c.lines.find((l) => l.key === key)!.total, tapeLine.qty * 100); assert.ok(priceList);
 });
 test("dimmer level and switched-off circuits are kept with the project, and bad values are not", () => {

@@ -6,7 +6,8 @@ import { priceList } from "../src/components/pro/pricelist.ts";
 import { crossings } from "../src/components/pro/section.ts";
 import { tour, turntable } from "../src/components/pro/film.ts";
 import { pack, unpack } from "../src/components/pro/share.ts";
-import { costs, cutList, priceDefaults, sheetDefaults } from "../src/components/pro/workshop.ts";
+import { cutList } from "../src/components/pro/workshop.ts";
+import { costs, priceDefaults } from "../src/components/pro/costing.ts";
 
 const mine: Custom = { id: "my-test1", name: "Grey elm sample", kind: "sheet", core: "chip", light: "#998877", dark: "#776655", rough: 0.5, grain: true, img: "data:image/jpeg;base64,AAAA", mm: [600, 900], by: "A supplier", code: "E-12", on: 5 };
 
@@ -18,7 +19,7 @@ test("every material has its own id, both names, a sane weight and readable colo
 test("the person's own material goes through the cut list, the costs and the price list", () => {
   know([mine]); const p = newPiece([], "bookcase", "Shelf"), it = { ...p, looks: { ...p.looks, body: { m: mine.id, f: "raw" as const } } }, rows = cutList([it]);
   const row = rows.find((r) => r.look.m === mine.id)!; assert.ok(row && !row.notes.length); assert.ok(Math.abs(row.kg - (row.l * row.w * row.t * 690) / 1e9) < 1e-6, "weighed as chipboard");
-  const line = costs({ items: [it], hours: 0 }, priceDefaults, sheetDefaults).lines.find((l) => l.key === `sheet:${mine.id}:25`); assert.ok(line && line.qty >= 1 && line.name.en.includes("Grey elm")); assert.ok(priceList([it], priceDefaults).some((x) => x.key === `sheet:${mine.id}:25` && x.used));
+  const line = costs({ items: [it], hours: 0 }, priceDefaults).lines.find((l) => l.key === `sheet:${mine.id}:25`); assert.ok(line && line.qty >= 1 && line.name.en.includes("Grey elm")); assert.ok(priceList([it], priceDefaults).some((x) => x.key === `sheet:${mine.id}:25` && x.used));
   assert.equal(allMaterials()[0].id, mine.id); assert.ok(looksIn([it]).some((l) => l.m === mine.id)); assert.ok(make(it).parts.length > 3);
 });
 test("own materials are saved with the project, checked when read, and lose only their picture in a link", async () => {

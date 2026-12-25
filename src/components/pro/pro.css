@@ -30,6 +30,12 @@ select.pro-in { padding-inline: 4px; }
 /* How a dragged piece fits: an icon and words as well as a colour */
 .pro-tell { position: absolute; z-index: 5; display: flex; align-items: center; gap: 8px; max-width: 260px; padding: 7px 11px; line-height: 1.35; pointer-events: none; color: #fff; background: #5a544c; box-shadow: 0 6px 20px rgb(0 0 0 / .2); }
 .pro-tell[data-tell="ok"] { background: #226b3a; } .pro-tell[data-tell="change"] { background: #855800; } .pro-tell[data-tell="no"] { background: #a2331a; }
+/* One measure as thin bars from a shared line, with the figure and the share in text beside each */
+.pro-bars { display: grid; grid-template-columns: minmax(90px, max-content) minmax(60px, 1fr) auto auto; gap: 2px 12px; font-variant-numeric: tabular-nums; }
+.pro-bars li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; min-height: 28px; }
+.pro-bars li:hover { background: var(--lift); }
+.pro-track { display: block; height: 14px; border-inline-start: 1px solid var(--dim); }
+.pro-track > span { display: block; height: 100%; min-width: 1px; background: var(--go); border-start-end-radius: 4px; border-end-end-radius: 4px; }
 .pro-dot { width: 11px; height: 11px; border: 2px solid var(--mark); background: var(--mark-ink); border-radius: 50%; pointer-events: none; }
 .pro-bar { z-index: 3; width: max-content; max-width: calc(100vw - 16px); background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 20px rgb(0 0 0 / .16); }
 .pro-bar .pro-menu { left: 50%; translate: -50% 0; }

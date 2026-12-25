@@ -8,7 +8,7 @@ import { units, type Unit } from "./units.ts";
 
 type Common = { id: string; name: string; pos: V3; rot: V3; hidden?: boolean; locked?: boolean; /** Things with the same group are chosen and moved together. */ group?: string };
 /** A piece made from a template. `own` holds changes to single boards, by board key, so they survive a resize. */
-export type Piece = Common & { kind: "piece"; tpl: string; raw: Raw; looks: Looks; own: Record<string, { look?: Look; hidden?: boolean; grain?: 0 | 1 | 2 }> };
+export type Piece = Common & { kind: "piece"; tpl: string; raw: Raw; looks: Looks; own: Record<string, { look?: Look; hidden?: boolean; grain?: 0 | 1 | 2; /** Edges that get banding, instead of the usual ones. */ band?: Side[]; /** The workshop may turn it on the sheet although the material has a grain. */ turn?: boolean; note?: string }> };
 /** One free board or round part. Its position is its centre. */
 export type Board = Common & { kind: "board"; shape: Part["shape"]; axis?: 0 | 1 | 2; size: V3; look: Look; grain: 0 | 1 | 2; band: Side[] };
 export type Item = Piece | Board;
@@ -41,7 +41,7 @@ const partBox = (p: Part): Box => ({ min: p.pos.map((v, i) => v - p.size[i] / 2)
 const placed = (b: Box, it: Common): Box => boxOf(corners(b).map((c) => add(turn(c, it.rot), it.pos)));
 export const union = (bs: Box[]): Box => boxOf(bs.flatMap((b) => [b.min, b.max]));
 
-export type Made = Omit<Build, "parts"> & { parts: (Part & { look: Look; hidden?: boolean })[]; p?: Record<string, number>; bad: string[]; box: Box };
+export type Made = Omit<Build, "parts"> & { parts: (Part & { look: Look; hidden?: boolean; turn?: boolean; /** The maker's own note. */ say?: string })[]; p?: Record<string, number>; bad: string[]; box: Box };
 const memo = new WeakMap<Item, Made>(); // items are never changed in place, so the item itself is the key
 export function make(it: Item): Made {
   const old = memo.get(it);
@@ -52,7 +52,7 @@ export function make(it: Item): Made {
     out = { parts: [part], ware: [], issues: [], bad: [], box: partBox(part) };
   } else {
     const b = build(template(it.tpl)!, it.raw, it.looks);
-    const parts = b.parts.map((p) => { const o = it.own[p.key]; return { ...p, grain: o?.grain ?? p.grain, look: o?.look ?? p.fixed ?? lookOf(it.looks, p.role), hidden: o?.hidden }; });
+    const parts = b.parts.map((p) => { const o = it.own[p.key]; return { ...p, grain: o?.grain ?? p.grain, look: o?.look ?? p.fixed ?? lookOf(it.looks, p.role), hidden: o?.hidden, ...(o?.band ? { band: o.band } : {}), ...(o?.turn ? { turn: true } : {}), ...(o?.note ? { say: o.note } : {}) }; });
     out = { ...b, parts, box: parts.length ? union((parts.some((q) => !q.through) ? parts.filter((q) => !q.through) : parts).map(partBox)) : { min: [0, 0, 0], max: [0, 0, 0] } };
   }
   memo.set(it, out);
@@ -199,7 +199,7 @@ function readItem(v: unknown): Item | null {
     else if (x && typeof x === "object" && typeof x.f === "string" && units.includes(x.u)) raw[d.key] = { f: x.f.slice(0, 200), u: x.u };
   }
   for (const [k, x] of Object.entries((o.looks ?? {}) as object)) { const l = readLook(x); if (l && k in roles) looks[k as Role] = l; }
-  for (const [k, x] of Object.entries((o.own ?? {}) as object).slice(0, 400)) if (x && typeof x === "object" && k !== "__proto__") own[k] = { look: readLook(x.look), hidden: x.hidden === true, grain: axisOf(x.grain) };
+  for (const [k, x] of Object.entries((o.own ?? {}) as object).slice(0, 400)) if (x && typeof x === "object" && k !== "__proto__") own[k] = { look: readLook(x.look), hidden: x.hidden === true, grain: axisOf(x.grain), ...(Array.isArray(x.band) ? { band: x.band.filter((b: unknown): b is Side => typeof b === "string" && /^[xyz][-+]$/.test(b)).slice(0, 4) } : {}), ...(x.turn === true ? { turn: true } : {}), ...(text(x.note) ? { note: text(x.note) } : {}) };
   return { ...common, kind: "piece", tpl: t.id, raw, looks, own };
 }
 /** The part of a piece that the catalogue keeps: what it is, without where it stands. */

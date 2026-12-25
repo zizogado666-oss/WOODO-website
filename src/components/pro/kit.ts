@@ -23,6 +23,7 @@ export type Part = {
   holes?: [number, number, number, number][]; // slab: openings cut through it, each x, z, width and depth from its middle
   through?: boolean; // hangs through an opening in what lies on top, so meeting it is no clash
   fixed?: Look; // a bought part keeps its own material
+  into?: number; // how far it goes into a groove on every side, beyond the size drawn
   size: V3; pos: V3; grain: 0 | 1 | 2; band?: Side[]; note?: L;
 };
 export type Ware = { key: string; name: L; qty: number; /** Bought by the metre. */ per?: "m" };
@@ -86,6 +87,11 @@ export const int = (key: string, en: string, ar: string, min: number, max: numbe
 export const yes = (key: string, en: string, ar: string, def: boolean, x: Partial<Def> = {}): Def => ({ key, label: { en, ar }, type: "bool", def, ...x } as Def);
 export const pick = (key: string, en: string, ar: string, def: string, of: [string, string, string][], x: Partial<Def> = {}): Def => ({ key, label: { en, ar }, type: "pick", def, of: of.map(([v, e, a]) => [v, { en: e, ar: a }]), ...x } as Def);
 export const more = { part: "more" } as const;
+/** How good the hinges and runners are. It changes what is bought, what it costs and how wide the drawer boxes are made. */
+export type Level = "essential" | "standard" | "premium" | "luxury";
+export const LEVEL = (when?: (p: P) => boolean): Def => pick("fittings", "Hinges and runners", "المفصلات والمجاري", "standard", [["essential", "Essential: plain hinges, roller runners", "أساسي: مفصلات عادية ومجاري عجل"], ["standard", "Standard: soft-close hinges, ball-bearing runners", "قياسي: مفصلات هادئة ومجاري بلي"], ["premium", "Premium: hidden soft-close runners", "ممتاز: مجاري مخفية هادئة"], ["luxury", "Luxury: hidden runners, wide-angle hinges, lined drawers", "فاخر: مجاري مخفية ومفصلات زاوية واسعة وأدراج مبطنة"]], { ...more, when });
+/** The level of the piece being built. Set by build() only, so that every drawer maker need not pass it on. */
+export const fittings: { now: Level } = { now: "standard" };
 
 export type Gen = { defs: Def[]; build: (p: P, looks: Looks) => Build };
 

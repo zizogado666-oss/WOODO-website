@@ -1,8 +1,9 @@
-import { Kit, pick, type Def, type P, type Part, type V3 } from "./kit.ts";
+import { Kit, pick, type Def, type P, type Part, type V3, fittings } from "./kit.ts";
 
 /* Drawers, handles, hinges and door faces: the parts every kind of cabinet shares. */
 export const RUNNERS = [600, 550, 500, 450, 400, 350, 300, 250];
-const BOX = 15, SLIDE = 13; // drawer box sides, and the space a ball-bearing runner takes on each side
+const BOX = 15, SLIDE = 13; // drawer box sides, and the space a ball-bearing or roller runner takes on each side
+const UNDER = 42, LIFT = 13; // hidden runners: the inside of the box is 42 mm narrower than the cabinet with sides up to 16 mm (Blum TANDEM planning sheet), and the bottom sits above them
 /** How far a drawer this deep comes out. */
 export const travel = (deep: number) => (RUNNERS.find((r) => r <= deep - 10) ?? 250) * 0.75;
 /** A drawer: face, box and runners. `x0..x1` is the clear opening, `y0..y1` the height the box may use. `z` is the plane the face sits on. */
@@ -10,12 +11,16 @@ export function drawer(k: Kit, id: string, face: { x: number; y: number; w: numb
   const run = RUNNERS.find((r) => r <= deep - 10), out = (run ?? 250) * 0.75, moves = { slide: [0, 0, out] as V3 }, look = drawn(face_);
   k.add(`${id}-face`, "Drawer front", "واجهة درج", "front", [face.w, face.h, face.t], [face.x, face.y, z + face.t / 2 + (face.t > 0 ? 2 : 0)], look.shape === "flute" || look.shape === "reed" || look.shape === "vee" ? 1 : 0, ["x-", "x+", "y-", "y+"], { ...look, slide: [0, 0, out] });
   if (!run) return k.stop("Too shallow for drawer runners. They need at least 260 mm inside.", "العمق لا يكفي لمجاري الأدراج. تحتاج ٢٦٠ مم على الأقل من الداخل.");
-  const bw = x1 - x0 - 2 * SLIDE, bh = y1 - y0 - 6, cx = (x0 + x1) / 2, cz = z - run / 2, cy = y0 + 6 + bh / 2;
+  const lv = fittings.now, under = lv === "premium" || lv === "luxury", bw = x1 - x0 - (under ? UNDER - 2 * BOX : 2 * SLIDE), bh = y1 - y0 - 6, cx = (x0 + x1) / 2, cz = z - run / 2, cy = y0 + 6 + bh / 2;
   if (bh < 50) return k.stop("The drawers are too low to hold a box. Use fewer drawers or a taller space.", "الأدراج منخفضة جدًا. قلّل عددها أو زد الارتفاع.");
   for (const [s, a] of [["l", -1], ["r", 1]] as const) k.add(`${id}-side-${s}`, "Drawer side", "جنب درج", "inner", [BOX, bh, run], [cx + a * (bw / 2 - BOX / 2), cy, cz], 2, ["y+"], moves);
   for (const [s, a] of [["b", -1], ["f", 1]] as const) k.add(`${id}-end-${s}`, "Drawer end", "طرف درج", "inner", [bw - 2 * BOX, bh, BOX], [cx, cy, cz + a * (run / 2 - BOX / 2)], 0, ["y+"], moves);
-  k.add(`${id}-base`, "Drawer bottom", "قاع درج", "inner", [bw, 6, run], [cx, y0 + 3, cz], 0, undefined, moves);
-  k.need(`runner-${run}`, `Drawer runners, ${run} mm (pair)`, `مجرى درج ${run} مم (زوج)`, 1);
+  if (under) k.add(`${id}-base`, "Drawer bottom", "قاع درج", "inner", [bw - 2 * BOX, 6, run - 2 * BOX], [cx, y0 + 6 + LIFT + 3, cz], 0, undefined, { ...moves, into: 6 }); // hidden runners lie under a bottom that is let into the sides
+  else k.add(`${id}-base`, "Drawer bottom", "قاع درج", "inner", [bw, 6, run], [cx, y0 + 3, cz], 0, undefined, moves);
+  if (under) { k.need(`runner-under-${run}`, `Hidden soft-close runners, ${run} mm (pair)`, `مجرى مخفي هادئ ${run} مم (زوج)`, 1); k.need("lock-under", "Front locks for hidden runners (pair)", "قفل أمامي للمجرى المخفي (زوج)", 1); }
+  else if (lv === "essential") k.need(`runner-roll-${run}`, `Roller runners, ${run} mm (pair)`, `مجرى عجل ${run} مم (زوج)`, 1);
+  else k.need(`runner-${run}`, `Drawer runners, ${run} mm (pair)`, `مجرى درج ${run} مم (زوج)`, 1);
+  if (lv === "luxury") k.need("mat", "Anti-slip mat for a drawer", "حصيرة مانعة للانزلاق للدرج", 1);
 }
 
 /* ---------- Handles ---------- */

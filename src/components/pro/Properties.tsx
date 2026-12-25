@@ -4,6 +4,8 @@ import { Check, Choice, Count, Entry, Icon, Length, Num, Section, Swatch, unitNa
 import { defsOf, lookOf, resolve, roles, template, type Def, type Formula, type Role, type Side, type V3 } from "./furniture";
 import type { Look } from "./materials";
 import { material } from "./materials";
+import { EdgeMark } from "./Dock";
+import { edgeName, frameOf, type Edge } from "./making";
 import type { Command } from "./Dialogs";
 import LookPicker, { type Kinds } from "./LookPicker";
 import { align, clashes, make, saw, sizeOf, worldBox, type Board, type Item, type Piece } from "./project";
@@ -101,7 +103,7 @@ export default function Properties(props: Props) {
   const board = one.kind === "piece" && part ? made.parts.find((p) => p.key === part) : null;
   if (one.kind === "piece" && board) {
     const own = one.own[board.key] ?? {}, set = (o: typeof own, tag?: string) => edit({ ...one, own: { ...one.own, [board.key]: { ...own, ...o } } }, tag);
-    const flat = [0, 1, 2].filter((a) => a !== board.grain).sort((a, b) => board.size[b] - board.size[a]);
+    const flat = [0, 1, 2].filter((a) => a !== board.grain).sort((a, b) => board.size[b] - board.size[a]), kindOf = material(board.look.m).kind, f = frameOf(board), band: Side[] = own.band ?? board.band ?? [], ax = "xyz", sides = ([["L1", `${ax[f.across]}-`, f.l], ["L2", `${ax[f.across]}+`, f.l], ["S1", `${ax[f.grain]}-`, f.w], ["S2", `${ax[f.grain]}+`, f.w]] as [Edge, Side, number][]);
     return (
       <>
         <Section title={t(board.name)} aside={<button type="button" className="cursor-pointer underline underline-offset-4" onClick={act.pickWhole}>{one.name}</button>}>
@@ -113,6 +115,11 @@ export default function Properties(props: Props) {
           {board.shape === "box" && <button type="button" className="pro-b pro-line" disabled={off} onClick={() => set({ grain: flat[0] as 0 | 1 | 2 })}><Icon name="rotate" />{t({ en: "Turn the grain", ar: "اقلب اتجاه الألياف" })}</button>}
           <Check label={t({ en: "Leave this board out", ar: "استبعد هذا اللوح" })} value={!!own.hidden} disabled={off} onChange={(hidden) => set({ hidden })} />
         </Section>
+        {pro && !board.fixed && !board.decor && <Section title={t({ en: "For the workshop", ar: "للورشة" })} aside={own.band ? <button type="button" className="cursor-pointer underline underline-offset-4" onClick={() => set({ band: undefined })}>{t({ en: "Usual banding", ar: "الشريط المعتاد" })}</button> : undefined}>
+          {kindOf === "sheet" && board.look.f !== "paint" ? <fieldset className="grid grid-cols-2 gap-x-3"><legend className="mb-1 flex items-center text-(--dim)"><EdgeMark edges={sides.filter(([, s]) => band.includes(s)).map(([e]) => e)} />{t({ en: "Edges with banding", ar: "الحواف ذات الشريط" })}</legend>{sides.map(([e, s, v]) => <Check key={e} label={`${t(edgeName[e])}, ${say(v)}`} value={band.includes(s)} disabled={off} onChange={(on) => set({ band: on ? [...band, s] : band.filter((x) => x !== s) })} />)}</fieldset> : kindOf === "sheet" && <p className="text-(--dim)">{t({ en: "Painted boards get no banding.", ar: "الألواح المدهونة بلا شريط حافة." })}</p>}
+          {kindOf === "sheet" && material(board.look.m).grain && <Check label={t({ en: "May be turned on the sheet, against the grain", ar: "يمكن لفه على اللوح عكس الألياف" })} value={!!own.turn} disabled={off} onChange={(on) => set({ turn: on || undefined })} />}
+          <Entry label={t({ en: "Note for the cut list", ar: "ملاحظة لقائمة القطع" })} text={own.note ?? ""} disabled={off} read={(v) => set({ note: v.trim().slice(0, 120) || undefined })} />
+        </Section>}
       </>
     );
   }
