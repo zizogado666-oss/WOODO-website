@@ -32,7 +32,7 @@ export default function Camera({ stage, items, about, room, cam, onCam, fov, onL
       <div className="flex items-center justify-between border-b border-(--line) ps-4 pe-1"><h2 className="font-medium">{t({ en: "Camera", ar: "الكاميرا" })}</h2><IconButton icon="close" label={t({ en: "Put the camera away", ar: "أغلق الكاميرا" })} onClick={onClose} /></div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Section title={t({ en: "Take it from", ar: "صوّرها من" })}>
-          {all.length ? <div className="grid grid-cols-2 gap-1.5">{all.map((a) => <button key={a.id} type="button" data-angle={a.id} aria-pressed={chosen === a.id} className="pro-b pro-line !justify-start !whitespace-normal text-start leading-tight" onClick={() => { setChosen(a.id); onAngle(a); }}>{t(a.label)}</button>)}</div> : <p className="text-(--dim)">{t({ en: "Add a piece first, and nine places to photograph it from appear here.", ar: "أضف قطعة أولًا لتظهر هنا تسع زوايا لتصويرها." })}</p>}
+          {all.length ? <div className="grid grid-cols-2 gap-1.5">{all.map((a) => <button key={a.id} type="button" data-angle={a.id} aria-pressed={chosen === a.id} className="pro-b pro-line !justify-start !whitespace-normal py-1.5 text-start leading-tight" onClick={() => { setChosen(a.id); onAngle(a); }}>{t(a.label)}</button>)}</div> : <p className="text-(--dim)">{t({ en: "Add a piece first, and nine places to photograph it from appear here.", ar: "أضف قطعة أولًا لتظهر هنا تسع زوايا لتصويرها." })}</p>}
           {at && <div className="mt-1 grid gap-2">
             <Dial label={t({ en: "Round it", ar: "الدوران حولها" })} value={Math.round(at.round)} shown={degrees(at.round)} min={-180} max={180} step={1} onChange={(round) => step({ round })} />
             <Dial label={t({ en: "Camera height", ar: "ارتفاع الكاميرا" })} value={Math.round(at.up)} shown={say(Math.round(at.up))} min={30} max={Math.max(2600, Math.ceil(at.up))} step={10} onChange={(up) => step({ up })} />
@@ -55,8 +55,8 @@ export default function Camera({ stage, items, about, room, cam, onCam, fov, onL
           <Dial label={t({ en: "Contrast", ar: "التباين" })} value={cam.punch} shown={signed(cam.punch)} min={-1} max={1} step={0.05} onChange={(punch) => onCam({ ...cam, punch })} />
         </Section>
         <Section title={t({ en: "Frame", ar: "الإطار" })}>
-          <Choice label={t({ en: "Picture size", ar: "مقاس الصورة" })} value={size} of={SIZES.map(([v, l]): [string, string] => [v, t(l)])} onChange={(shape) => onGuide({ shape })} />
-          <GuidePick value={guide} onChange={(g) => onGuide({ guide: g })} />
+          <div className="grid gap-2 [--choice:178px]"><Choice label={t({ en: "Size", ar: "المقاس" })} value={size} of={SIZES.map(([v, l]): [string, string] => [v, t(l)])} onChange={(shape) => onGuide({ shape })} />
+            <GuidePick value={guide} onChange={(g) => onGuide({ guide: g })} /></div>
         </Section>
         <Section title={t({ en: "Light", ar: "الإضاءة" })}><LightSets room={room} onRoom={onRoom} set={set} onSet={onSet} /></Section>
       </div>

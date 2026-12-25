@@ -47,7 +47,7 @@ export type Set_ = { /** Colour of the paper sweep behind the piece; empty for n
 export const backs: [string, L][] = [["", { en: "None", ar: "بدون" }], ["#f3efe7", { en: "Warm white", ar: "أبيض دافئ" }], ["#d9cfbd", { en: "Lime plaster", ar: "جير فاتح" }], ["#a99e8c", { en: "Stone", ar: "حجري" }], ["#8f9a87", { en: "Sage", ar: "أخضر رمادي" }], ["#b77f5c", { en: "Clay", ar: "طيني" }], ["#39424c", { en: "Slate blue", ar: "أزرق داكن" }], ["#231e1a", { en: "Dark", ar: "داكن" }]];
 export const rigs: Record<LightSet, Rig> = {
   photo: { label: { en: "Premium furniture photography", ar: "تصوير أثاث احترافي" }, about: { en: "One large softbox, a weak one opposite, and a thin one behind for the edges", ar: "صندوق ضوء كبير، وآخر خافت أمامه، وثالث رفيع خلف القطعة يبرز الحواف" },
-    softs: [{ az: -42, el: 34, w: 0.7, h: 0.6, e: 3.1, k: 5200 }, { az: 34, el: 8, w: 0.34, h: 1.5, e: 0.42, k: 5400 }, { az: 146, el: 36, w: 0.35, h: 1.6, e: 1.2, k: 5600 }, { az: -100, el: 12, w: 0.5, h: 1.6, e: 0.3, k: 5400 }], sky: [0.06, 0.05, 0.045, 5600], white: 5200, back: "#dedbd5", expose: 1.42, contrast: 1, leds: 1.8, room: { preset: "neutral", lamps: false, warmth: 0, bright: 0.1, leds: 1 } },
+    softs: [{ az: -42, el: 34, w: 0.7, h: 0.6, e: 3.1, k: 5200 }, { az: 34, el: 8, w: 0.34, h: 1.5, e: 0.42, k: 5400 }, { az: 146, el: 36, w: 0.35, h: 1.6, e: 1.2, k: 5600 }, { az: -100, el: 12, w: 0.5, h: 1.6, e: 0.3, k: 5400 }], sky: [0.06, 0.05, 0.045, 5600], white: 5200, back: "#c4beb4", expose: 1.42, contrast: 1, leds: 1.8, room: { preset: "neutral", lamps: false, warmth: 0, bright: 0.1, leds: 1 } },
   luxury: { label: { en: "Luxury interior", ar: "داخلي فاخر" }, about: { en: "Warm, low light from one side, with fitted lights in charge", ar: "ضوء دافئ منخفض من جانب واحد، والإضاءة المدمجة هي الأبرز" },
     softs: [{ az: 44, el: 28, w: 0.9, h: 1.3, e: 2.5, k: 3800 }, { az: -66, el: 18, w: 0.7, h: 1.5, e: 0.5, k: 4600 }, { az: -140, el: 42, w: 0.35, h: 1.5, e: 1.2, k: 3500 }], sky: [0.09, 0.075, 0.06, 4000], white: 4100, back: "#a89e92", expose: 1.35, contrast: 1.03, leds: 2.6, room: { preset: "hotel", lamps: true, warmth: 0.1, bright: 0, leds: 1 } },
   day: { label: { en: "Bright daylight", ar: "ضوء نهار ساطع" }, about: { en: "Sun through a tall window, with a wide open sky", ar: "شمس من شباك مرتفع وسماء مفتوحة" },
@@ -72,6 +72,8 @@ export function stands(rig: Rig, centre: Vector3, R: number): Box_[] {
     const area = 4 * u.length() * v.length(); return { p, u, v, n, e: s.e, tint: tintOf(s.k, rig.white), bright: (s.e * d * d) / area };
   });
 }
+/** The same lights, left and right changed over. */
+export const mirrored = (rig: Rig): Rig => ({ ...rig, softs: rig.softs.map((s) => ({ ...s, az: -s.az })) });
 /** What surrounds the studio: a soft shade of light from the floor up, as a picture that wraps all the way round. */
 export function shade(rig: Rig): DataTexture {
   const H = 64, d = new Float32Array(H * 4 * 4), t = tintOf(rig.sky[3], rig.white); for (let y = 0; y < H; y++) { const s = Math.sin(((y + 0.5) / H - 0.5) * Math.PI), [up, level, low] = rig.sky, k = s > 0 ? level + (up - level) * Math.sqrt(s) : level + (low - level) * Math.min(1, -s * 4); for (let x = 0; x < 4; x++) d.set([t.r * k, t.g * k, t.b * k, 1], (y * 4 + x) * 4); }

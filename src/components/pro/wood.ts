@@ -26,9 +26,10 @@ export function surface(look: Look, use: Use = ""): MeshPhysicalMaterial {
   const u = { uK: { value: k }, uC: { value: null as Texture | null }, uD: { value: null as Texture | null } }, id = m.img ? `${m.id}${m.rev ?? ""}` : scanOf(look);
   const wear = () => { u.uC.value = p.colour; u.uD.value = p.detail; if (p.ready) u.uK.value = numbers(look, use); }, p = pair(id, m.img ?? null, () => wear()); wear();
   mat.onBeforeCompile = (s) => {
+    // A single quick exposure reads the photographs a little softer, or their fine grain would sparkle; many exposures average it out by themselves
     lit(s); Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aW, aE, aN; varying vec3 vW, vE, vN;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvW = aW; vE = aE; vN = aN;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vW, vE, vN;").replace("void main() {", `uniform vec4 uK[ ${ROWS} ]; uniform sampler2D uC, uD;\n#define K( i ) uK[ i ]\n#define TAPC( p, x, y ) textureGrad( uC, p, x, y ).rgb\n#define TAPD( p, x, y ) textureGrad( uD, p, x, y ).rgb\n${SKIN}\nvoid main() {`)
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vW, vE, vN;").replace("void main() {", `uniform vec4 uK[ ${ROWS} ]; uniform sampler2D uC, uD;\n#define K( i ) uK[ i ]\n#define EASE ( uRay.y < .5 ? 1.8 : 1. )\n#define TAPC( p, x, y ) textureGrad( uC, p, ( x ) * EASE, ( y ) * EASE ).rgb\n#define TAPD( p, x, y ) textureGrad( uD, p, ( x ) * EASE, ( y ) * EASE ).rgb\n${SKIN}\nvoid main() {`)
       .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 wx = dFdx(vW), wy = dFdy(vW); Skin sk = skin(vW, normalize(vN), vE, wx, wy); diffuseColor.rgb *= sk.col;")
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = sk.rough;")
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${m.id === "glass-flute" ? "sk.bump.x = (fract(vW.x / 12.) * 2. - 1.) * .9 * (1. - smoothstep(4., 12., length(wx) + length(wy)));" : ""}if (dot(sk.bump, sk.bump) > 1e-7) normal = normalize(normal + lay(dFdx(-vViewPosition), dFdy(-vViewPosition), wx, wy) * sk.bump);`);
@@ -44,14 +45,14 @@ export function surface(look: Look, use: Use = ""): MeshPhysicalMaterial {
 
 const rnd = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
-/** Marks where every point lies in the material: `long` is the way the grain runs, `across` the broad face, `deep` the thickness. `one`: a number of its own for each part, so no two are cut from the same place. */
+/** Marks where every point lies in the material, and which are the bare edge of a sheet; the eased corner beside such an edge still wears the face's own surface: `long` is the way the grain runs, `across` the broad face, `deep` the thickness. `one`: a number of its own for each part, so no two are cut from the same place. */
 export function stamp(g: BufferGeometry, [across, long, deep]: number[], o: number[], look: Look, edge?: (face: number, plus: boolean, deep: number) => [number, number], one = rnd(o[0] * 0.013 + o[1] * 0.007 + 1) * 90): BufferGeometry {
   const pos = g.getAttribute("position"), nor = g.getAttribute("normal"), W = new Float32Array(pos.count * 3), E = new Float32Array(pos.count * 3), N = new Float32Array(pos.count * 3), q = [0, 0, 0], n = [0, 0, 0];
   for (let i = 0; i < pos.count; i++) {
     q[0] = pos.getX(i); q[1] = pos.getY(i); q[2] = pos.getZ(i); n[0] = nor.getX(i); n[1] = nor.getY(i); n[2] = nor.getZ(i);
     const x = Math.abs(n[0]), y = Math.abs(n[1]), z = Math.abs(n[2]), face = x >= y && x >= z ? 0 : y >= z ? 1 : 2;
     W[i * 3] = q[across] + o[0]; W[i * 3 + 1] = q[long] + o[1]; W[i * 3 + 2] = q[deep] + o[2]; N[i * 3] = n[across]; N[i * 3 + 1] = n[long]; N[i * 3 + 2] = n[deep];
-    if (edge) { const e = edge(face, n[face] > 0, q[deep]); E[i * 3] = e[0]; E[i * 3 + 1] = e[1]; } E[i * 3 + 2] = one;
+    if (edge && Math.abs(n[face]) > 0.97) { const e = edge(face, n[face] > 0, q[deep]); E[i * 3] = e[0]; E[i * 3 + 1] = e[1]; } E[i * 3 + 2] = one;
   }
   g.setAttribute("aW", new Float32BufferAttribute(W, 3)); g.setAttribute("aE", new Float32BufferAttribute(E, 3)); g.setAttribute("aN", new Float32BufferAttribute(N, 3));
   return g;

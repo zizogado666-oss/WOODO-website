@@ -17,10 +17,11 @@ import { ground, kelvin, LINES, ray as rays } from "./rays.ts";
 import { material, takesFinish } from "./materials.ts";
 import { fetchModel, modelNow } from "./models.ts";
 import { createSection, type Cut_ } from "./section.ts";
+import { turned } from "./camera.ts";
 import { isProp, make, resize, union, worldBox, type Box, type Item } from "./project.ts";
 import { along, bounds as extent, inside, skyOf, sunTurn, wallsOf, type P2, type Room } from "./room.ts";
 import { createShell } from "./shell.ts";
-import { createModes, flatLit, lined, mirrorBall, rigs, shade, stands as softboxes, sweep, tintOf, type Box_, type LightSet, type Set_, type Show } from "./modes.ts";
+import { mirrored, createModes, flatLit, lined, mirrorBall, rigs, shade, stands as softboxes, sweep, tintOf, type Box_, type LightSet, type Set_, type Show } from "./modes.ts";
 import { pictured, pictures } from "./skin.ts";
 import { canTrace, createTracer, type Lamp_, type Tracer } from "./trace.ts";
 import { geometry, lampsAt, mirrorsShow, surface, surfaces } from "./wood.ts";
@@ -85,7 +86,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const persp = new PerspectiveCamera(30, 1, 20, 90000), flatCam = new OrthographicCamera(-1, 1, 1, -1, 1, 90000);
   let camera: PerspectiveCamera | OrthographicCamera = persp;
   /** The studio as polished surfaces see it, made once for each set of lights. */
-  const envs = new Map<LightSet, WebGLRenderTarget>(), env = (id: LightSet) => { let e = envs.get(id); if (!e) { const pm = new PMREMGenerator(renderer), s = mirrorBall(rigs[id]); e = pm.fromScene(s, 0, 0.1, 100, { size: 512 }); pm.dispose(); s.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry.dispose(); const w = m.material as MeshBasicMaterial; w.map?.dispose(); w.dispose(); } }); envs.set(id, e); } return e.texture; };
+  const envs = new Map<string, WebGLRenderTarget>(), env = (id: LightSet, rig = rigs[id]) => { const key = id + (rig === rigs[id] ? "" : "-"); let e = envs.get(key); if (!e) { const pm = new PMREMGenerator(renderer), s = mirrorBall(rig); e = pm.fromScene(s, 0, 0.1, 100, { size: 512 }); pm.dispose(); s.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry.dispose(); const w = m.material as MeshBasicMaterial; w.map?.dispose(); w.dispose(); } }); envs.set(key, e); } return e.texture; };
   const sun = new DirectionalLight(0xfff4e6, 2.5), fill = new DirectionalLight(0xe6ecff, 0.45);
   sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.radius = 4; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.5;
   fill.position.set(4000, 2500, 3000);
@@ -275,7 +276,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     if (r) { const e = extent(r.pts); b = new Box3(new Vector3(e.x0, 0, e.z0), new Vector3(e.x1, r.h, e.z1)); }
     b.getCenter(centre); wide = b.getSize(new Vector3()).length() / 2 + 500;
     glass.length = 0; area = 0;
-    const even = flatLit(st!.show), id = even ? "soft" : st!.set.light, rig = (rig_ = rigs[id]); lens.bounce = !even; rays.uFill.value = r ? 1 : 0;
+    const even = flatLit(st!.show), id = even ? "soft" : st!.set.light, own = r ? [] : st!.items.filter((i) => !i.hidden && !isProp(i)), rig = (rig_ = own.length === 1 && turned(own[0]) ? mirrored(rigs[id]) : rigs[id]); lens.bounce = !even; rays.uFill.value = r ? 1 : 0;
     rays.uRay.value.w = r && !even ? 1 : 0; rays.uBoxMin.value.copy(b.min); rays.uBoxMax.value.copy(b.max);
     if (r && !even) {
       const s = skyOf(r.light.preset), up = MathUtils.degToRad(s.up), a = MathUtils.degToRad(sunTurn(r)), gain = 1;
@@ -290,7 +291,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     } else {
       boxes = softboxes(rig, centre, wide); const key = boxes[0], rest = boxes.slice(1).reduce((n, x) => n + x.e, 0), next = boxes[1] ?? key, air = tintOf(rig.sky[3], rig.white); // while things move: the main softbox, the second one for all the others, and the light around
       sunDir.copy(key.p).sub(centre).normalize(); sun.color.copy(key.tint); sun.intensity = key.e; fill.position.copy(next.p); fill.color.copy(next.tint); fill.intensity = rest * 0.7; hemi.color.copy(air).multiplyScalar(rig.sky[0] * Math.PI); hemi.groundColor.copy(air).multiplyScalar(rig.sky[2] * Math.PI); hemi.intensity = 1;
-      if (even && r) hemi.intensity = 1.6; window_.visible = bounce.visible = false; mood = 1; renderer.toneMappingExposure = rig.expose; filmed(1, 1, 1, lined(st!.show) ? -1 : rig.contrast); scene.environment = env(id); scene.environmentIntensity = even && r ? 0.42 : 1; mirrorsShow(null);
+      if (even && r) hemi.intensity = 1.6; window_.visible = bounce.visible = false; mood = 1; renderer.toneMappingExposure = rig.expose; filmed(1, 1, 1, lined(st!.show) ? -1 : rig.contrast); scene.environment = env(id, rig); scene.environmentIntensity = even && r ? 0.42 : 1; mirrorsShow(null);
     }
     gridAt.value.set(centre.x, centre.z, wide); Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, near: 1, far: wide * 5 }); sun.shadow.camera.updateProjectionMatrix();
     const want = r || lined(st!.show) || !st!.set.back ? "" : `${st!.set.back}|${Math.round(wide / 400)}`; if (want !== papered) { papered = want; if (paper) { scene.remove(paper); paper.geometry.dispose(); paper.material.dispose(); paper = null; } if (want) { paper = sweep(st!.set.back, wide); scene.add(paper); } } paper?.position.set(centre.x, -1, centre.z);

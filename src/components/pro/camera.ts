@@ -30,13 +30,15 @@ export function subject(items: Item[], ids: string[]): Item[] {
   const seen = items.filter((i) => !i.hidden), picked = seen.filter((i) => ids.includes(i.id)); if (picked.length) return picked;
   const own = seen.filter((i) => !isProp(i)), big = (i: Item) => sizeOf(i).reduce((a, b) => a * Math.max(60, b), 1); return own.length ? [own.reduce((a, b) => (big(b) > big(a) ? b : a))] : seen.slice(0, 1);
 }
+/** A corner unit opens to the other side, so it is photographed, and lit, the other way round. */
+export const turned = (i: Item) => i.kind === "piece" && template(i.tpl)?.gen === "elbow";
 /** Nine places to photograph a design from, worked out from its own sizes, fronts and handles. `shape`: width of the picture for a height of 1. */
 export function angles(items: Item[], ids: string[], room: Room | null, shape = 1.6): Angle[] {
   const its = subject(items, ids), main = its[0]; if (!main) return [];
   const one = its.length === 1, box = union(its.map(worldBox)), yaw = one ? main.rot[1] : 0, s: V3 = one ? sizeOf(main) : (box.max.map((v, i) => v - box.min[i]) as V3), mid = box.max.map((v, i) => (v + box.min[i]) / 2) as V3;
   const place = (p: V3): V3 => { const q = turn(p, [0, yaw, 0]); return [mid[0] + q[0], mid[1] + q[1], mid[2] + q[2]]; }; // told from the middle of the piece, its front towards +z
   const from = (to: V3, round: number, tip: number, far: number): V3 => { const a = (round * Math.PI) / 180, b = (tip * Math.PI) / 180; return [to[0] + Math.sin(a) * Math.cos(b) * far, to[1] + Math.sin(b) * far, to[2] + Math.cos(a) * Math.cos(b) * far]; };
-  const low = 40 - box.min[1] - s[1] / 2, all: Record<string, Omit<Angle, "id" | "label">> = {}, hand = one && main.kind === "piece" && template(main.tpl)!.gen === "elbow" ? -1 : 1; // a corner unit opens to the other side
+  const low = 40 - box.min[1] - s[1] / 2, all: Record<string, Omit<Angle, "id" | "label">> = {}, hand = one && turned(main) ? -1 : 1;
   const add = (id: string, to: V3, round: number, tip: number, far: number, mm: number, f = 0, more: { open?: boolean; level?: boolean } = {}) => { const at = from(to, round, tip, far); at[1] = Math.max(at[1], low); all[id] = { at: place(at), to: place(to), fov: fovOf(mm), f, ...more }; };
   /** How far off the whole piece fills this share of the picture. */
   const fit = (round: number, mm: number, share: number) => { const a = Math.abs((round * Math.PI) / 180), w = s[0] * Math.abs(Math.cos(a)) + s[2] * Math.abs(Math.sin(a)), k = 12 / mm; return Math.max(s[1] / 2 / k, w / 2 / (k * shape)) / share + (s[0] * Math.abs(Math.sin(a)) + s[2] * Math.abs(Math.cos(a))) / 2; };
