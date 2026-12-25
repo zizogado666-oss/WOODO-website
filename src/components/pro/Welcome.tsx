@@ -32,7 +32,7 @@ export default function Welcome({ lang, recent, onRoom, onPiece, onRecent, onExa
           {words(t({ en: "Design a room", ar: "صمم غرفة" }), t({ en: "Create your entire room, arrange furniture, explore materials and visualize your complete interior.", ar: "أنشئ غرفتك بالكامل، رتّب الأثاث، استكشف الخامات وشاهد التصميم الداخلي كاملًا." }))}
         </button>
         <button type="button" data-start="piece" className={card} onClick={onPiece} onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); spin(e.clientX - r.left, r.width); }}>
-          <span className="relative grid min-h-0 flex-1 place-items-center overflow-hidden bg-[#e3ded3]"><span ref={strip} aria-hidden className="block aspect-[4/3] max-h-full w-full max-w-[760px] bg-no-repeat" style={{ backgroundImage: "url(/images/studio/turn.webp)", backgroundSize: `${TURNS * 100}% 100%`, backgroundPosition: `${(3 / (TURNS - 1)) * 100}% 0` }} /></span>
+          <span className="relative grid min-h-0 flex-1 place-items-center overflow-hidden bg-[#dedbd5]"><span ref={strip} aria-hidden className="block aspect-[4/3] max-h-full w-full max-w-[760px] bg-no-repeat" style={{ backgroundImage: "url(/images/studio/turn.webp)", backgroundSize: `${TURNS * 100}% 100%`, backgroundPosition: `${(3 / (TURNS - 1)) * 100}% 0` }} /></span>
           {words(t({ en: "Design a furniture piece", ar: "صمم قطعة أثاث" }), t({ en: "Design and customize an individual piece of furniture with complete creative freedom.", ar: "صمم وعدّل قطعة أثاث واحدة بحرية إبداعية كاملة." }))}
         </button>
       </div>

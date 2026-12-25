@@ -101,6 +101,9 @@ export function pair(id: string | null, url: string | null, then: () => void): P
     .catch(() => { waiting.delete(id); pictures.on?.(); }); // the plain colour stays
   return p;
 }
+const FINE = ["oak", "oak-crown", "rosewood", "teak", "walnut", "walnut-rift"];
+/** The same photographs as sharp as they come, for a ray traced picture with few materials: the timbers most often seen close up exist at 4096 dots a side. Worth their memory only there. The caller disposes of them. */
+export const finest = async (ids: string[]) => new Map(await Promise.all(ids.map(async (id) => [id, await Promise.all([FINE.includes(id) ? load(`/scans/${id}-4k.avif`, true, 4096) : null, load(`/scans/${id}-d.avif`, false, 2048)]).catch(() => [null, null])] as const)));
 /** Any other picture the drawing needs, at the size this device can hold. */
 export function picture(url: string, then: (t: Texture) => void) {
   if (waiting.has(url)) return void waiting.get(url)!.push(() => void load(url, true, pictures.side * 2).then(then)); waiting.set(url, []); const end = () => { const l = waiting.get(url) ?? []; waiting.delete(url); l.forEach((x) => x()); pictures.on?.(); };

@@ -127,22 +127,11 @@ export const Section = ({ title, children, aside }: { title: string; children: R
 );
 
 /* ---------- Materials ---------- */
-/** A small patch of grain, drawn from the same colours as the 3D material. */
-const patch = (m: Material) => {
-  if (m.kind === "metal" && m.id !== "steel") return `linear-gradient(115deg, ${m.dark}, #fff8 48%, ${m.light} 52%), ${m.light}`;
-  if (m.tex === "vein") return `linear-gradient(118deg, transparent 38%, ${m.dark} 41%, transparent 45% 66%, ${m.dark} 67%, transparent 69%), ${m.light}`;
-  if (m.tex === "weave" || m.tex === "loop") return `repeating-linear-gradient(0deg, ${m.dark}55 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, ${m.dark}55 0 1px, transparent 1px 3px), ${m.light}`;
-  if (m.tex === "pits" || m.tex === "speck") return `radial-gradient(${m.dark} 0.8px, transparent 1.2px) 0 0/7px 5px, ${m.light}`;
-  if (m.img) return `url("${m.img}") center/cover ${m.light}`;
-  if (m.tex === "chips") return `radial-gradient(${m.dark} 1.6px, transparent 2px) 0 0/9px 7px, radial-gradient(#7778 1.2px, transparent 1.6px) 4px 5px/11px 9px, ${m.light}`;
-  if (!m.grain) return m.light;
-  const ch = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255, row = (i: number) => `<feFunc${"RGB"[i]} type="table" tableValues="${ch(m.dark, i).toFixed(3)} ${((ch(m.dark, i) + ch(m.light, i)) / 2).toFixed(3)} ${ch(m.light, i).toFixed(3)} ${ch(m.light, i).toFixed(3)}"/>`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><filter id="g" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="${(0.55 / m.ring + 0.05).toFixed(3)} .008" numOctaves="3" seed="${m.ring}"/><feColorMatrix values="2.2 0 0 0 -.6 2.2 0 0 0 -.6 2.2 0 0 0 -.6 0 0 0 0 1"/><feComponentTransfer>${[0, 1, 2].map(row).join("")}</feComponentTransfer></filter><rect width="64" height="64" filter="url(#g)"/></svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") center/cover ${m.light}`;
-};
-const patches = new Map<string, string>();
-export const patchOf = (m: Material) => { const k = `${m.id}${m.rev ?? ""}`, had = patches.get(k); if (had) return had; const p = patch(m); patches.set(k, p); return p; };
-export const Swatch = ({ look, className = "h-7 w-7" }: { look: Look; className?: string }) => <span aria-hidden className={`inline-block shrink-0 border border-black/20 ${className}`} style={{ background: look.c && (look.f === "paint" || !takesFinish(material(look.m))) ? look.c : patchOf(material(look.m)) }} />;
+/** What a material looks like: a picture of a real board of it from the 3D studio (scripts/studio-pictures.cjs), or the person's own picture or colour. */
+export const patchOf = (m: Material) => (m.rev !== undefined ? (m.img ? `url("${m.img}") center/cover ${m.light}` : m.light) : m.id === "led" ? m.light : `url("/images/studio/m-${m.id}.webp") center/cover ${m.light}`);
+/** The same with its finish: a stain colours the grain, paint hides it. */
+const wornOf = (l: Look) => { const m = material(l.m); return l.c && (l.f === "paint" || !takesFinish(m)) ? l.c : l.c && l.f === "stain" ? `linear-gradient(${l.c}aa, ${l.c}aa), ${patchOf(m)}` : patchOf(m); };
+export const Swatch = ({ look, className = "h-7 w-7" }: { look: Look; className?: string }) => <span aria-hidden className={`inline-block shrink-0 border border-black/20 ${className}`} style={{ background: wornOf(look) }} />;
 export const useLook = () => { const t = useT(); return (l: Look) => { const m = material(l.m); return !takesFinish(m) || l.f === "raw" ? t(m.label) : `${t(m.label)}${t({ en: ", ", ar: "، " })}${t(finish(l.f).label).toLowerCase()}`; }; };
 
 /** A bar between two panels. Drag it, or focus it and use the arrow keys. */

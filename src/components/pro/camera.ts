@@ -1,5 +1,6 @@
 import type { L } from "@/lib/i18n";
 import type { V3 } from "./kit.ts";
+import { template } from "./furniture.ts";
 import { isProp, make, sizeOf, turn, union, worldBox, type Item } from "./project.ts";
 import type { Room } from "./room.ts";
 import { shots, type Shot } from "./views.ts";
@@ -35,12 +36,12 @@ export function angles(items: Item[], ids: string[], room: Room | null, shape = 
   const one = its.length === 1, box = union(its.map(worldBox)), yaw = one ? main.rot[1] : 0, s: V3 = one ? sizeOf(main) : (box.max.map((v, i) => v - box.min[i]) as V3), mid = box.max.map((v, i) => (v + box.min[i]) / 2) as V3;
   const place = (p: V3): V3 => { const q = turn(p, [0, yaw, 0]); return [mid[0] + q[0], mid[1] + q[1], mid[2] + q[2]]; }; // told from the middle of the piece, its front towards +z
   const from = (to: V3, round: number, tip: number, far: number): V3 => { const a = (round * Math.PI) / 180, b = (tip * Math.PI) / 180; return [to[0] + Math.sin(a) * Math.cos(b) * far, to[1] + Math.sin(b) * far, to[2] + Math.cos(a) * Math.cos(b) * far]; };
-  const low = 40 - box.min[1] - s[1] / 2, all: Record<string, Omit<Angle, "id" | "label">> = {};
+  const low = 40 - box.min[1] - s[1] / 2, all: Record<string, Omit<Angle, "id" | "label">> = {}, hand = one && main.kind === "piece" && template(main.tpl)!.gen === "elbow" ? -1 : 1; // a corner unit opens to the other side
   const add = (id: string, to: V3, round: number, tip: number, far: number, mm: number, f = 0, more: { open?: boolean; level?: boolean } = {}) => { const at = from(to, round, tip, far); at[1] = Math.max(at[1], low); all[id] = { at: place(at), to: place(to), fov: fovOf(mm), f, ...more }; };
   /** How far off the whole piece fills this share of the picture. */
   const fit = (round: number, mm: number, share: number) => { const a = Math.abs((round * Math.PI) / 180), w = s[0] * Math.abs(Math.cos(a)) + s[2] * Math.abs(Math.sin(a)), k = 12 / mm; return Math.max(s[1] / 2 / k, w / 2 / (k * shape)) / share + (s[0] * Math.abs(Math.sin(a)) + s[2] * Math.abs(Math.cos(a))) / 2; };
-  add("full", [0, 0, 0], -26, 6, fit(-26, 50, 0.72), 50, 0, { level: true });
-  add("product", [0, -s[1] * 0.02, 0], -38, 15, fit(-38, 70, 0.8), 70, 11);
+  add("full", [0, 0, 0], -26 * hand, 6, fit(-26, 50, 0.72), 50, 0, { level: true });
+  add("product", [0, -s[1] * 0.02, 0], -38 * hand, 15, fit(-38, 70, 0.8), 70, 11);
   add("front", [0, 0, 0], 0, 0, fit(0, 85, 0.8), 85, 0, { level: true });
   add("side", [0, 0, 0], 90, 0, fit(90, 85, 0.72), 85, 0, { level: true });
   add("inside", [0, s[1] * 0.02, 0], -9, 5, fit(0, 45, 1.05), 45, 11, { open: true });

@@ -38,7 +38,7 @@ export default function Product({ e, cat, onCat, liked, onLike, onAdd, onBack }:
           <label className="grid gap-1" htmlFor="own-group"><span className="text-(--dim)">{t({ en: "Category", ar: "الفئة" })}</span><GroupPick id="own-group" value={e.own.group} onChange={(group) => edit({ group })} /></label>
           <label className="grid gap-1"><span className="text-(--dim)">{t({ en: "Note", ar: "ملاحظة" })}</span><textarea className="pro-in !h-auto py-1.5" rows={3} maxLength={400} defaultValue={e.own.note} onBlur={(ev) => edit({ note: ev.target.value })} /></label>
           <button type="button" className="pro-b pro-line mt-1" onClick={() => { if (confirm(t({ en: `Delete “${e.own!.name}” from your products? Pieces already in a design stay.`, ar: `حذف «${e.own!.name}» من منتجاتك؟ القطع الموجودة في التصاميم تبقى.` }))) { onBack(); onCat(dropOwn(cat, e.own!.id)); } }}><Icon name="bin" />{t({ en: "Delete this product", ar: "احذف هذا المنتج" })}</button></div>
-        : <button type="button" className="pro-b pro-line mt-5 w-full" onClick={() => onCat({ ...cat, off: off ? cat.off.filter((x) => x !== e.id) : [...cat.off, e.id] })}><Icon name={off ? "eye" : "hidden"} />{off ? t({ en: "Show it in the library again", ar: "أظهره في المكتبة مجددًا" }) : t({ en: "Hide it from the library", ar: "أخفه من المكتبة" })}</button>}
+        : <button type="button" className="pro-b pro-line mt-5 w-full" onClick={() => onCat({ ...cat, off: off ? cat.off.filter((x) => x !== e.id) : [...cat.off, e.id], ok: cat.ok.filter((x) => x !== e.id) })}><Icon name={off ? "eye" : "hidden"} />{off ? t({ en: "Show it in the library again", ar: "أظهره في المكتبة مجددًا" }) : t({ en: "Hide it from the library", ar: "أخفه من المكتبة" })}</button>}
       </div>
     </section>
   );

@@ -28,6 +28,7 @@ import { template, templates } from "./furniture";
 import { Advice, AutoDesign, FindingCard } from "./Ideas";
 import { finish, know, material, type Custom } from "./materials";
 import { Library, Scene, type Shelf } from "./Library";
+import LibraryCheck from "./LibraryCheck";
 import Lights from "./Lights";
 import { fresh as spawn, fromCsv, LIMIT, merge, OWN, readCatalogue, saveOwn, toCsv, type Catalogue } from "./catalogue";
 import { KeepProduct } from "./Product";
@@ -75,7 +76,7 @@ const fresh = ({ items, room }: Scene_): History => ({ past: [], items, room, fu
 const together = (all: Finding[]) => { const by = new Map<string, Finding>(); all.forEach((c, i) => { const k = c.items.length === 1 ? c.grade + c.text.en : `${i}`, had = by.get(k); by.set(k, had ? { ...had, items: [...had.items.filter((x) => x !== c.items[0]), c.items[0]] } : c); }); return [...by.values()]; };
 const HERE = "woodo-pro/open", SHARED = /^#d=([\w-]+)/;
 type Left = "lib" | "room" | "light" | "scene";
-type Dialog = "" | "versions" | "details" | "projects" | "picture" | "export" | "find" | "keys" | "auto" | "quote" | "share" | "swap" | "woods" | "first" | "kitchen" | "corner" | "keep" | "brought" | "help" | "swapmat";
+type Dialog = "" | "versions" | "details" | "projects" | "picture" | "export" | "find" | "keys" | "auto" | "quote" | "share" | "swap" | "woods" | "first" | "kitchen" | "corner" | "keep" | "brought" | "help" | "swapmat" | "check";
 const fromLink = (search: string, name: string) => fromSpec(parseSpec(new URLSearchParams(search)), name);
 
 export default function Workspace({ lang }: { lang: Lang }) {
@@ -270,7 +271,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
     if (ui.quality === "performance" || pace?.mode === "performance") n = 3; // a slow machine gets a rougher picture sooner
     const s = stage.current; if (!s) return ""; const back = s.where(), best = next.room ? shots(next.items, next.room)[0] : null;
     s.set({ ...state, items: next.items.filter((i) => i.kind !== "piece" || template(i.tpl)!.group !== "people"), room: next.room, ids: [], part: null, bare: true, walk: false, ajar: [], alone: false, apart: 0, ortho: false, show: "real", upright: false, cut: null, lens: 0, focus: null, grade: undefined });
-    if (best) s.look(best.at, best.to, best.fov, 0); else s.view("iso", true); const url = s.shot(w, h, "#e3ded3", "image/webp", 0.85, n, 2500); s.set(state); s.look(back.at, back.to, back.fov, 0); return url;
+    if (best) s.look(best.at, best.to, best.fov, 0); else s.view("iso", true); const url = s.shot(w, h, "#dedbd5", "image/webp", 0.85, n, 2500); s.set(state); s.look(back.at, back.to, back.fov, 0); return url;
   };
   /** The program has no web address to put in a link, so it sends the same contents as a file. */
   const sendFile = async () => { const copy = await unpack(await pack(project)); if (!copy) return; download(file("woodo.json"), new Blob([JSON.stringify(copy)], { type: "application/json" })); setNote(t({ en: "Send the file by email or WhatsApp. It opens in WOODO Studio under Projects, and carries no prices, notes or customer details.", ar: "أرسل الملف بالبريد أو واتساب. يُفتح في استوديو وودو من «المشاريع»، ولا يحمل أسعارًا أو ملاحظات أو بيانات العميل." })); };
@@ -400,7 +401,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
     }
     if (next !== cat) setCat(next); if (next.own.length >= LIMIT) said.push({ en: `The library holds ${LIMIT} products of your own. The oldest were left out.`, ar: `تتسع المكتبة لـ${LIMIT} منتج خاص. استُبعدت الأقدم.` }); if (said.length) { setBrought(said); setDialog("brought"); }
   };
-  const shelf: Shelf = { liked: ui.liked, recent: ui.recent, onLike: like, cat, onCat: setCat, onFiles: bring, onKeep: one?.kind === "piece" ? () => setDialog("keep") : undefined, onSheet: () => download("WOODO products.csv", new Blob([toCsv(cat)], { type: "text/csv" })), onBackup: cat.own.length || cat.sets.length ? () => download("WOODO my products.json", new Blob([JSON.stringify({ woodo: "catalogue", v: 1, ...cat })], { type: "application/json" })) : undefined };
+  const shelf: Shelf = { liked: ui.liked, recent: ui.recent, onLike: like, cat, onCat: setCat, onFiles: bring, onKeep: one?.kind === "piece" ? () => setDialog("keep") : undefined, onCheck: () => setDialog("check"), onSheet: () => download("WOODO products.csv", new Blob([toCsv(cat)], { type: "text/csv" })), onBackup: cat.own.length || cat.sets.length ? () => download("WOODO my products.json", new Blob([JSON.stringify({ woodo: "catalogue", v: 1, ...cat })], { type: "application/json" })) : undefined };
   const library = <Library {...shelf} onAdd={(id) => { addPiece(id); if (!wide) setSheetOpen(""); }} onBoard={ui.pro ? (s) => { add([newBoard(items, s, t(s === "box" ? { en: "Board", ar: "لوح" } : { en: "Round bar", ar: "عمود دائري" }))]); if (!wide) setSheetOpen("props"); } : undefined} />;
   const scene = <Scene boards={ui.pro} items={items} ids={ids} part={part} onPick={pick} onFlag={(id, k) => flag([id], k)} onPart={partFlag} />;
   const roomTab = room ? <RoomPanel room={room} onRoom={setRoom} chosen={chosen} onChosen={setChosen} ajar={ajar} onSwing={swing} onPlan={(at) => setWizard({ at, room, fresh: false })} onNote={setNote}
@@ -489,7 +490,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
                   </div>
                 </div>}
                 {walk && <WalkBar stage={stage} eye={eye} onEye={setEye} onLeave={() => setWalk(false)} />}
-                {show_ && !dialog && <Present project={project} stage={stage} evening={show_.evening} soft={show_.soft} onEvening={() => setShow({ ...show_, evening: !show_.evening })} onSoft={() => setShow({ ...show_, soft: !show_.soft })} onPicture={() => { const url = stage.current?.shot(2400, 1500, "#e3ded3", "image/png"); if (url) download(file("png"), url); }} onClose={() => setShow(null)} onQuote={() => { setShow(null); quote(); }} />}
+                {show_ && !dialog && <Present project={project} stage={stage} evening={show_.evening} soft={show_.soft} onEvening={() => setShow({ ...show_, evening: !show_.evening })} onSoft={() => setShow({ ...show_, soft: !show_.soft })} onPicture={() => { const url = stage.current?.shot(2400, 1500, "#dedbd5", "image/png"); if (url) download(file("png"), url); }} onClose={() => setShow(null)} onQuote={() => { setShow(null); quote(); }} />}
               </View>
             </div>
             {ui.pro && wide && !showing && !photo && ui.open.dock && <Split across label={t({ en: "Workshop panel height", ar: "ارتفاع لوحة الورشة" })} value={ui.dock} min={140} max={700} sign={-1} onChange={(v) => setUi((u) => ({ ...u, dock: v }))} />}
@@ -518,6 +519,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
         {(dialog === "swap" || dialog === "first") && (() => { const swap = dialog === "swap" && one?.kind === "piece" ? one : null, title = swap ? t({ en: `Replace ${swap.name}`, ar: `استبدل ${swap.name}` }) : t({ en: "Which piece would you like to design?", ar: "أي قطعة تريد تصميمها؟" }); return <Modal label={title} onClose={() => setDialog("")} className="!w-[min(1080px,calc(100vw-24px))]"><Head title={title} onClose={() => setDialog("")} /><div className="pro-wide h-[min(680px,70vh)]"><Library roomy {...shelf} like={swap?.tpl} onAdd={swap ? swapFor : first} /></div></Modal>; })()}
         {dialog === "keep" && one?.kind === "piece" && <Modal label={t({ en: "Save as a product", ar: "احفظ كمنتج" })} onClose={() => setDialog("")} className="!w-[min(460px,calc(100vw-24px))]"><Head title={t({ en: "Save as a product", ar: "احفظ كمنتج" })} onClose={() => setDialog("")} /><KeepProduct piece={one} cat={cat} picture={() => picture({ items: [{ ...one, pos: [0, 0, 0], rot: [0, 0, 0] }], room: null }, 240, 180, 16)} onSave={(c, name) => { setCat(c); setNote(t({ en: `${name} is now one of your products`, ar: `أصبح ${name} من منتجاتك` })); }} onClose={() => setDialog("")} /></Modal>}
         {dialog === "brought" && <Modal label={t({ en: "What was brought in", ar: "ما تمت إضافته" })} onClose={() => setDialog("")} className="!w-[min(560px,calc(100vw-24px))]"><Head title={t({ en: "What was brought in", ar: "ما تمت إضافته" })} onClose={() => setDialog("")} /><ul className="grid max-h-[60vh] gap-2 overflow-y-auto p-5 leading-snug">{brought.map((l, i) => <li key={i}>{t(l)}</li>)}</ul></Modal>}
+        {dialog === "check" && <LibraryCheck cat={cat} onCat={setCat} onClose={() => setDialog("")} />}
         {dialog === "find" && <Ask commands={commands} read={read} onAsk={ask} onClose={() => setDialog("")} />}
         {dialog === "help" && <Help commands={commands} onClose={() => setDialog("")} />}
         {dialog === "swapmat" && <SwapMaterial items={items} room={room} ids={ids} onTry={propose} onClose={() => setDialog("")} />}

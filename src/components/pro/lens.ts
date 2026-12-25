@@ -12,9 +12,9 @@ export function createLens(renderer: WebGLRenderer) {
   const float = renderer.extensions.has("EXT_float_blend") && renderer.extensions.has("EXT_color_buffer_float");
   const make = (type: typeof FloatType | typeof HalfFloatType | typeof UnsignedByteType, depth: boolean) => new WebGLRenderTarget(4, 4, { type, depthBuffer: depth, minFilter: LinearFilter, magFilter: LinearFilter });
   const pair = [0, 1].map(() => { const t = make(HalfFloatType, true); t.depthTexture = new DepthTexture(4, 4, FloatType); return t; }), one = pair[0], sum = make(float ? FloatType : HalfFloatType, false), size = new Vector2();
-  const blend = new ShaderMaterial({ uniforms: { t: { value: one.texture }, k: { value: 1 } }, vertexShader: VS, fragmentShader: "uniform sampler2D t; uniform float k; varying vec2 u; void main(){ vec4 c = texture2D(t, u); gl_FragColor = (c.r >= 0. && c.g >= 0. && c.b >= 0. ? min(c, vec4(12.)) : vec4(0., 0., 0., 1.)) * k; }", depthTest: false, depthWrite: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor, toneMapped: false });
+  const top = { value: 4 }, blend = new ShaderMaterial({ uniforms: { t: { value: one.texture }, k: { value: 1 }, top }, vertexShader: VS, fragmentShader: "uniform sampler2D t; uniform float k, top; varying vec2 u; void main(){ vec4 c = texture2D(t, u); gl_FragColor = (c.r >= 0. && c.g >= 0. && c.b >= 0. ? min(c, vec4(top)) : vec4(0., 0., 0., 1.)) * k; }", depthTest: false, depthWrite: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor, toneMapped: false });
   // Without float blending the average is kept as a running mix instead of a sum
-  const mix = new ShaderMaterial({ uniforms: { t: { value: one.texture }, k: { value: 1 } }, vertexShader: VS, fragmentShader: "uniform sampler2D t; uniform float k; varying vec2 u; void main(){ vec4 c = min(texture2D(t, u), vec4(24.)); gl_FragColor = vec4(c.rgb, k); }", depthTest: false, depthWrite: false, blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor, toneMapped: false });
+  const mix = new ShaderMaterial({ uniforms: { t: { value: one.texture }, k: { value: 1 }, top }, vertexShader: VS, fragmentShader: "uniform sampler2D t; uniform float k, top; varying vec2 u; void main(){ vec4 c = min(texture2D(t, u), vec4(top)); gl_FragColor = vec4(c.rgb, k); }", depthTest: false, depthWrite: false, blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor, toneMapped: false });
   const out = new ShaderMaterial({
     uniforms: { t: { value: sum.texture }, k: { value: 1 }, ev: { value: 1 }, vig: { value: 0 }, halo: { value: null }, soft: { value: 0 }, calm: { value: 0 }, crisp: { value: 0 }, px: { value: new Vector2() }, uFilm: ray.uFilm }, vertexShader: VS, depthTest: false, depthWrite: false, blending: NoBlending, toneMapped: false,
     // Neighbours that differ only by the grain of the light are averaged, less and less as the picture builds up. Then the lens (light that spills, darker corners), the film, and a little sharpening; the last grain of noise keeps soft gradients free of steps.
@@ -41,11 +41,14 @@ export function createLens(renderer: WebGLRenderer) {
   return {
     get count() { return n; }, target: one, /** Bounced light can be switched off, as on a slow device. */ bounce: true,
     reset() { n = 0; },
+    /** The most one exposure may count. A bright line thinner than a pixel would otherwise come out as a row of dots. */
+    cap(v: number) { top.value = v; },
     /** Adds one more exposure. */
     add(scene: Scene, camera: PerspectiveCamera | OrthographicCamera, rise = 0, shift: [number, number] = [0, 0]) { // rise: how far the film is shifted up, to keep walls upright; shift: moved sideways and down, both as shares of the height
+      // Lights take turns, so every tenth exposure, say, must by itself cover the whole pixel. These two steps do that at any interval.
       renderer.getDrawingBufferSize(size); const [W, H] = [size.x, size.y];
       if (one.width !== W || one.height !== H) { for (const t of pair) t.setSize(W, H); sum.setSize(W, H); n = 0; }
-      const [jx, jy] = drops(n), auto = renderer.autoClear, now = pair[n % 2], before = pair[(n + 1) % 2]; camera.setViewOffset(W, H, jx - 0.5 + shift[0] * H, jy - 0.5 + (rise + shift[1]) * H, W, H);
+      const jx = (n * 0.7548776662 + 0.5) % 1, jy = (n * 0.5698402910 + 0.5) % 1, auto = renderer.autoClear, now = pair[n % 2], before = pair[(n + 1) % 2]; camera.setViewOffset(W, H, jx - 0.5 + shift[0] * H, jy - 0.5 + (rise + shift[1]) * H, W, H);
       // The first exposure has nothing to look back at
       ray.uDepth.value = n ? before.depthTexture : null; ray.uPast.value = n ? sum.texture : null; // never bound before it has been drawn at this size
       ray.uProj.value.copy(camera.projectionMatrix); ray.uProjInv.value.copy(camera.projectionMatrixInverse); ray.uRay.value.set(this.bounce && n > 0 ? 1 : 0, n, useSum ? 1 / Math.max(1, n) : 1, ray.uRay.value.w);
@@ -54,7 +57,7 @@ export function createLens(renderer: WebGLRenderer) {
       renderer.setRenderTarget(null); renderer.autoClear = auto; n++;
     },
     /** `glow`: how much bright light spills over, 0 for none. */
-    show(vignette = 0, glow = 0) { const g = out.uniforms; g.t.value = sum.texture; g.k.value = useSum ? 1 / Math.max(1, n) : 1; g.ev.value = renderer.toneMappingExposure; g.calm.value = this.bounce && n > 1 ? Math.min(0.07, 0.24 / Math.sqrt(n)) : 0; g.crisp.value = 0; develop(null, sum.width, sum.height, vignette, glow); },
+    show(vignette = 0, glow = 0) { const g = out.uniforms; g.t.value = sum.texture; g.k.value = useSum ? 1 / Math.max(1, n) : 1; g.ev.value = renderer.toneMappingExposure; g.calm.value = this.bounce && n > 1 ? Math.min(0.07, 0.34 / Math.sqrt(n)) : 0; g.crisp.value = 0; develop(null, sum.width, sum.height, vignette, glow); },
     /** How bright the picture is so far, the way a camera meters: the middle of the tones, leaving out the darkest and the brightest. */
     meter(from?: Texture): [number, number, number] | null {
       copy.uniforms.t.value = from ?? sum.texture; copy.uniforms.k.value = !from && useSum ? 1 / Math.max(1, n) : 1; quad.material = copy; renderer.setRenderTarget(dot); renderer.render(paper, eye); renderer.setRenderTarget(null); copy.uniforms.t.value = sum.texture;

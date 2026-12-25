@@ -111,7 +111,7 @@ const unit: Gen = {
     if (kind === "panel") { k.add("panel", "End panel", "جنب نهائي", "front", [w, h, d], [0, h / 2, 0], 1, ["z+"]); return k; }
     if (kind === "filler") {
       k.add("strip", "Filler strip", "حشوة", "front", [w, h - y0, t], [0, (h + y0) / 2, zf + 2 + t / 2], 1, ["x-", "x+"]); plinth();
-      k.add("batten", "Fixing batten", "عارضة تثبيت", "body", [w, 60, t], [0, h - 30, zb + t / 2], w > 60 ? 0 : 1); if (w > 150) k.warn("A filler this wide wastes space. A narrow unit would fit.", "حشوة بهذا العرض تهدر المساحة. وحدة ضيقة تناسب أكثر."); return k;
+      k.add("batten", "Fixing batten", "عارضة تثبيت", "body", [w, 60, t], [0, h - 30, zb + t / 2], w > 60 ? 0 : 1); k.add("spine", "Fixing batten", "عارضة تثبيت", "body", [Math.min(t, w), h - y0, 60], [0, (h + y0) / 2, zf + 2 - 30], 1); if (w > 150) k.warn("A filler this wide wastes space. A narrow unit would fit.", "حشوة بهذا العرض تهدر المساحة. وحدة ضيقة تناسب أكثر."); return k;
     }
     if (kind === "dish") { // the machine stands between its neighbours: only its door and the plinth are made
       const a = ["dish", "wash"].includes(appliance(str(p.app))?.slot ?? "") ? appliance(str(p.app))! : appliance("dish60")!;
@@ -127,7 +127,7 @@ const unit: Gen = {
       const a = appliance("wine60")!, [bw, bh] = a.body, door_ = bh - 118; bought(k, "machine", a.label.en, a.label.ar, IRON, [bw - 4, bh - 6, d - ft], [0, bh / 2, zf - (d - ft) / 2]); k.need(`app:${a.id}`, a.label.en, a.label.ar, 1); plinth();
       const move = { swing: { x: -bw / 2, z: zf + 2, a: -100 } }; bought(k, "glass", "Glass door", "باب زجاج", { m: "glass-smoke", f: "raw" }, [bw - 90, door_ - 90, 5], [0, 112 + door_ / 2, zf + 12], move);
       for (const s of [-1, 1]) { bought(k, `stile${s}`, "Door frame", "إطار الباب", STEEL, [45, door_, 24], [s * (bw / 2 - 23), 112 + door_ / 2, zf + 12], move); bought(k, `rail${s}`, "Door frame", "إطار الباب", STEEL, [bw - 90, 45, 24], [0, 112 + door_ / 2 + s * (door_ / 2 - 23), zf + 12], move); }
-      bought(k, "bar", "Handle", "مقبض", STEEL, [12, door_ * 0.6, 12], [bw / 2 - 24, 112 + door_ / 2, zf + 48], { ...cyl(), ...move }); bought(k, "inside", "Inside", "الداخل", { m: "led", f: "raw", c: "#cfd8dc" }, [bw - 110, 6, 8], [0, 112 + door_ - 60, zf - 16], { glow: 60 });
+      bought(k, "bar", "Handle", "مقبض", STEEL, [12, door_ * 0.6, 12], [bw / 2 - 24, 112 + door_ / 2, zf + 48], { ...cyl(), ...move }); for (const s of [-1, 1]) bought(k, `stud${s}`, "Handle post", "قاعدة مقبض", STEEL, [9, 9, 20], [bw / 2 - 24, 112 + door_ / 2 + s * (door_ * 0.3 - 30), zf + 34], { ...cyl(2), ...move }); bought(k, "inside", "Inside", "الداخل", { m: "led", f: "raw", c: "#cfd8dc" }, [bw - 110, 6, 8], [0, 112 + door_ - 60, zf - 16], { glow: 60 });
       for (let i = 0; i < 5; i++) { const y = 176 + (i * (door_ - 150)) / 5; bought(k, `tray${i}`, "Shelf", "رف", { m: "beech", f: "matt" }, [bw - 100, 14, 30], [0, y - 10, zf - 20]); for (let j = 0; j < 5; j++) bought(k, `bottle${i}${j}`, "Bottle", "زجاجة", { m: "glass-bronze", f: "raw", c: j % 2 ? "#26301f" : "#3a2a22" }, [74, 74, 240], [((j + 0.5) / 5 - 0.5) * (bw - 110), y + 36, zf - 150], cyl(2)); }
       if (Math.abs(w - a.w[0]) > 4) k.stop(`${a.label.en} needs a bay ${mm(a.w[0])} wide.`, `${a.label.ar} تحتاج مكانًا عرضه ${mmAr(a.w[0])}.`); if (h < a.h[0]) k.stop(`${a.label.en} needs ${mm(a.h[0])} under the worktop. This one has ${mm(h)}.`, `${a.label.ar} تحتاج ${mmAr(a.h[0])} تحت السطح. المتاح ${mmAr(h)}.`); if (d < a.d) k.stop(`${a.label.en} needs ${mm(a.d)} of depth.`, `${a.label.ar} تحتاج عمق ${mmAr(a.d)}.`);
       return k;
@@ -154,7 +154,7 @@ const unit: Gen = {
     if (kind === "larder") { // a tall frame with baskets on both sides that comes out with its front
       body(false); const out = 450, moves = { slide: [0, 0, out] as V3 }, n = Math.max(2, Math.min(6, Math.round((yt - yb) / 340))), bw = inner - 60, bd = Math.min(d - ft - bt - 40, 480), zc = zf - 20 - bd / 2; if (w > 600) k.warn("Pull-out larders are sold for units of 30 to 60 cm. Choose doors with inner drawers for a wider one.", "الخزائن المنزلقة تُباع لوحدات من ٣٠ إلى ٦٠ سم. اختر أدراجًا داخلية لوحدة أعرض.");
       k.add("front0", "Pull-out front", "واجهة منزلقة", "front", [w - gap, h - y0 - gap, t], [0, (h + y0) / 2, zf + 2 + t / 2], 1, ["x-", "x+", "y-", "y+"], { ...face, ...moves }); handle(k, "front0-h", str(p.handle), 0, 1000, d / 2, true, moves);
-      for (const [i, z] of [zc + bd / 2 - 8, zc - bd / 2 + 8].entries()) bought(k, `mast${i}`, "Frame", "إطار", STEEL, [30, yt - yb - 60, 14], [0, (yb + yt) / 2, z], moves);
+      for (const [i, z] of [zc + bd / 2 - 8, zc - bd / 2 + 8].entries()) bought(k, `mast${i}`, "Frame", "إطار", STEEL, [30, yt - yb - 60, 14], [0, (yb + yt) / 2, z], moves); for (const [i, y] of [yb + 60, yt - 60].entries()) bought(k, `clamp${i}`, "Front bracket", "زاوية الواجهة", STEEL, [44, 60, 24], [0, y, zf - 10], moves);
       for (let i = 0; i < n; i++) { const y = yb + 50 + (i * (yt - yb - 100)) / n; bought(k, `basket${i}`, "Basket floor", "قاع السلة", { m: "glass-smoke", f: "raw" }, [bw, 6, bd], [0, y, zc], moves); for (const s of [-1, 1]) { bought(k, `wire${i}a${s}`, "Basket rail", "حافة السلة", STEEL, [7, 7, bd], [(s * bw) / 2, y + 85, zc], { ...cyl(2), ...moves }); bought(k, `wire${i}b${s}`, "Basket rail", "حافة السلة", STEEL, [bw, 7, 7], [0, y + 85, zc + (s * bd) / 2], { ...cyl(0), ...moves }); for (const e of [-1, 1]) bought(k, `wire${i}c${s}${e}`, "Basket post", "قائم السلة", STEEL, [6, 85, 6], [(s * bw) / 2, y + 43, zc + (e * bd) / 2], { ...cyl(), ...moves }); } }
       k.need(`larder-${n}`, `Pull-out larder frame with ${n} baskets`, `هيكل خزانة مؤن منزلق بـ${n} سلال`, 1);
     }
@@ -162,7 +162,7 @@ const unit: Gen = {
       body(!wall && h < 1300); if (sinking || kind === "waste") { /* the bowl and the bins take this space */ } else shelves("shelf", yb, on ? high : yt, p.shelves);
       if (kind === "waste") {
         const out = 400, moves = { slide: [0, 0, out] as V3 }; k.add("front0", "Pull-out front", "واجهة منزلقة", "front", [w - gap, h - y0 - gap, t], [0, (h + y0) / 2, zf + 2 + t / 2], 1, ["x-", "x+", "y-", "y+"], { ...face, ...moves }); handle(k, "front0-h", str(p.handle), 0, h - 60, d / 2, false, moves);
-        const n = inner > 420 ? 2 : 1, bw = (inner - 40) / n; for (let i = 0; i < n; i++) bought(k, `bin${i}`, "Bin", "سلة", { m: "mdf", f: "paint", c: i ? "#5a6258" : "#4a4a48" }, [bw - 14, Math.min(420, high - yb - 60), 380], [((i + 0.5) / n - 0.5) * (inner - 40), yb + 20 + Math.min(420, high - yb - 60) / 2, zf - 210], { shape: "soft", axis: 1, k: 22, ...moves });
+        const n = inner > 420 ? 2 : 1, bw = (inner - 40) / n; bought(k, "bin-tray", "Bin carrier", "حامل السلال", STEEL, [inner - 30, 6, 420], [0, yb + 17, zf - 208], moves); for (let i = 0; i < n; i++) bought(k, `bin${i}`, "Bin", "سلة", { m: "mdf", f: "paint", c: i ? "#5a6258" : "#4a4a48" }, [bw - 14, Math.min(420, high - yb - 60), 380], [((i + 0.5) / n - 0.5) * (inner - 40), yb + 20 + Math.min(420, high - yb - 60) / 2, zf - 210], { shape: "soft", axis: 1, k: 22, ...moves });
         k.need(`bins-${n}`, `Pull-out bin frame, ${n} ${n > 1 ? "bins" : "bin"}`, `نظام سلال مهملات منزلق (${n})`, 1);
       } else door("door", ...ends, p.n);
     }
@@ -174,7 +174,7 @@ const unit: Gen = {
     }
     if (kind === "bottle") {
       body(true); const moves = { slide: [0, 0, 400] as V3 }; k.add("front0", "Pull-out front", "واجهة منزلقة", "front", [w - gap, h - y0 - gap, t], [0, (h + y0) / 2, zf + 2 + t / 2], 1, ["x-", "x+", "y-", "y+"], { ...face, ...moves }); handle(k, "front0-h", str(p.handle), 0, h - 130, d / 2, true, moves);
-      for (const [i, y] of [yb + 40, (yb + yt) / 2 + 20].entries()) { bought(k, `basket${i}`, "Basket", "سلة", STEEL, [inner - 40, 6, 440], [0, y, zf - 240], moves); for (const s of [-1, 1]) for (const e of [60, 110]) bought(k, `wire${i}${s}${e}`, "Wire", "سلك", STEEL, [5, 5, 440], [s * (inner / 2 - 22), y + e, zf - 240], { ...cyl(2), ...moves }); }
+      for (const [i, y] of [yb + 40, (yb + yt) / 2 + 20].entries()) { bought(k, `basket${i}`, "Basket", "سلة", STEEL, [inner - 40, 6, 440], [0, y, zf - 240], moves); for (const s of [-1, 1]) bought(k, `run${i}${s}`, "Basket runner", "مجرى السلة", STEEL, [20, 14, 440], [s * (inner / 2 - 10), y - 2, zf - 240]); for (const s of [-1, 1]) for (const e of [60, 110]) bought(k, `wire${i}${s}${e}`, "Wire", "سلك", STEEL, [5, 5, 440], [s * (inner / 2 - 22), y + e, zf - 240], { ...cyl(2), ...moves }); for (const s of [-1, 1]) { for (const e of [-1, 0, 1]) bought(k, `wire${i}${s}p${e}`, "Wire", "سلك", STEEL, [5, 112, 5], [s * (inner / 2 - 22), y + 56, zf - 240 + e * 217], { ...cyl(), ...moves }); for (const e of [60, 110]) bought(k, `wire${i}${s}b${e}`, "Wire", "سلك", STEEL, [inner - 44, 5, 5], [0, y + e, zf - 240 + s * 219], { ...cyl(0), ...moves }); } }
       k.need("bottle", "Narrow pull-out frame with two baskets", "سلة ضيقة منزلقة بدورين", 1);
     }
     if (kind === "oven") {
@@ -275,7 +275,7 @@ const elbow: Gen = {
     k.add("side-a", "Side", "جنب", role, [t, h - y0, deep - bt], [x1 - t / 2, (h + y0) / 2, z0 + bt + (deep - bt) / 2], 1, ["z+"]); k.add("side-b", "Side", "جنب", role, [deep - bt, h - y0, t], [x0 + bt + (deep - bt) / 2, (h + y0) / 2, z1 - t / 2], 1, ["x+"]);
     k.add("back-a", "Back", "ظهر", "back", [w, h - y0, bt], [0, (h + y0) / 2, z0 + bt / 2], 1); k.add("back-b", "Back", "ظهر", "back", [bt, h - y0, b - bt], [x0 + bt / 2, (h + y0) / 2, bt / 2], 1);
     if (!wall && angled) { const q = (40 - t) * Math.min(...n_), s0 = -(t * L + q * lz) / lx, s1 = L + (t * L + q * lx) / lz, [x, z] = on((s0 + s1) / 2, -q - t / 2); k.add("plinth", "Plinth", "وزرة", "front", [s1 - s0 - 2, y0 - 3, t], [x, (y0 - 3) / 2, z], 0, ["y-"], { tilt: [0, (Math.atan2(n_[0], n_[1]) * 180) / Math.PI, 0] }); k.need("foot", "Adjustable cabinet foot", "رجل وحدة قابلة للضبط", 5); k.need("clip", "Plinth clip", "مشبك وزرة", 2); k.need("tip", "Anti-tip wall bracket", "زاوية تثبيت بالحائط", 2); }
-    else if (!wall) { k.add("plinth-a", "Plinth", "وزرة", "front", [w - D + 40 + t, y0 - 3, t], [x1 - (w - D + 40 + t) / 2, (y0 - 3) / 2, z0 + cd - 40 - t / 2], 0, ["y-"]); k.add("plinth-b", "Plinth", "وزرة", "front", [t, y0 - 3, b - cd + 40], [x0 + cd - 40 - t / 2, (y0 - 3) / 2, z1 - (b - cd + 40) / 2], 2, ["y-"]); k.need("foot", "Adjustable cabinet foot", "رجل وحدة قابلة للضبط", 5); k.need("clip", "Plinth clip", "مشبك وزرة", 4); }
+    else if (!wall) { k.add("plinth-a", "Plinth", "وزرة", "front", [w - D + 40 + t, y0 - 3, t], [x1 - (w - D + 40 + t) / 2, (y0 - 3) / 2, z0 + cd - 40 - t / 2], 0, ["y-"]); k.add("plinth-b", "Plinth", "وزرة", "front", [t, y0 - 3, b - cd + 40], [x0 + cd - 40 - t / 2, (y0 - 3) / 2, z1 - (b - cd + 40) / 2], 2, ["y-"]); k.need("foot", "Adjustable cabinet foot", "رجل وحدة قابلة للضبط", 6); k.need("clip", "Plinth clip", "مشبك وزرة", 4); }
     else k.need("hanger", "Cabinet wall hanger (pair)", "علّاقة حائط (زوج)", 2);
     const yb = y0 + t, yt = h - t, n = p.shelves, inside = str(p.inside);
     if (inside === "carousel") {
@@ -297,7 +297,7 @@ const elbow: Gen = {
       k.add("door0", "Corner door", "باب ركن", "front", [aw, dh, t], [x0 + D + gap / 2 + aw / 2, y, zf], 1, ["x-", "x+", "y-", "y+"], { ...out, ...moves });
       k.add("door1", "Corner door", "باب ركن", "front", [t, dh, bw], [xf, y, z0 + D + gap / 2 + bw / 2], 1, ["z-", "z+", "y-", "y+"], moves);
       k.need("hinge-corner", "Folding corner door hinge set", "طقم مفصلات باب ركن قابل للطي", 1); k.need("hinge", "Soft-close hinge", "مفصلة هادئة", hingesFor(dh));
-      const style = str(p.handle); if (style !== "knob" && style !== "none") { k.add("door1-h", "Bar handle", "مقبض طولي", "metal", [10, 160, 10], [x0 + D + 23, hy, z1 - 40], 0, undefined, moves); k.need("bar", "Bar handle, 160 mm", "مقبض طولي ١٦٠ مم", 1); } else if (style === "knob") { k.add("door1-h", "Knob", "مقبض دائري", "metal", [26, 28, 28], [x0 + D + 13, hy, z1 - 40], 0, undefined, { ...cyl(0), ...moves }); k.need("knob", "Knob, 28 mm", "مقبض دائري ٢٨ مم", 1); } else k.need("push", "Push-to-open catch", "فتح بالضغط", 1);
+      const style = str(p.handle); if (style !== "knob" && style !== "none") { k.add("door1-h", "Bar handle", "مقبض طولي", "metal", [11, 160, 11], [x0 + D + 28, hy, z1 - 40], 0, undefined, { ...cyl(), ...moves }); for (const [n, a] of [["a", -64], ["b", 64]] as const) k.add(`door1-h-${n}`, "Handle post", "قاعدة مقبض", "metal", [24, 8, 8], [x0 + D + 12, hy + a, z1 - 40], 0, undefined, { ...cyl(0), decor: true, ...moves }); k.need("bar", "Bar handle, 160 mm", "مقبض طولي ١٦٠ مم", 1); } else if (style === "knob") { k.add("door1-h", "Knob", "مقبض دائري", "metal", [26, 28, 28], [x0 + D + 13, hy, z1 - 40], 0, undefined, { ...cyl(0), ...moves }); k.need("knob", "Knob, 28 mm", "مقبض دائري ٢٨ مم", 1); } else k.need("push", "Push-to-open catch", "فتح بالضغط", 1);
     }
     fitLights(k, p);
     return k;
@@ -330,7 +330,7 @@ const loose: Gen = {
   defs: [pick("app", "Model", "الموديل", "oven60", appliances.map((a): [string, string, string] => [a.id, a.label.en, a.label.ar]))],
   build(p) {
     const a = appliance(str(p.app))!, k = new Kit(), base = Object.fromEntries(unit.defs.map((d) => [d.key, d.def])), hold = HOLD[a.slot];
-    const made = unit.build({ ...base, w: standing(a.slot) ? a.w[0] : a.w[0] + 40, ...hold, ...(a.slot === "hob" || a.slot === "sink" ? { on: a.id } : { app: a.id }) } as unknown as P, {}).parts.filter((x) => x.fixed && !/^(bin|basket|wire|pole)/.test(x.key));
+    const made = unit.build({ ...base, w: standing(a.slot) ? a.w[0] : a.w[0] + 40, ...hold, ...(a.slot === "hob" || a.slot === "sink" ? { on: a.id } : { app: a.id }) } as unknown as P, {}).parts.filter((x) => x.fixed && !/^(bin|basket|wire|pole)/.test(x.key) && x.shape !== "ware" && !/^drawer/.test(x.key));
     const lo = Math.min(...made.map((x) => x.pos[1] - x.size[1] / 2)), z = made.map((x) => [x.pos[2] - x.size[2] / 2, x.pos[2] + x.size[2] / 2]), mid = (Math.min(...z.map((q) => q[0])) + Math.max(...z.map((q) => q[1]))) / 2;
     for (const x of made) k.parts.push({ ...x, through: false, slide: undefined, swing: undefined, pos: [x.pos[0], x.pos[1] - lo, x.pos[2] - mid] });
     k.need(`app:${a.id}`, a.label.en, a.label.ar, 1);

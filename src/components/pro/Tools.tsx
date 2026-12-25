@@ -129,7 +129,7 @@ export function Compare({ it, picture, onUse, onClose }: { it: Piece; picture: (
       <div role="group" aria-label={t({ en: "What to compare", ar: "ماذا تقارن" })} className="flex gap-2 px-5 pt-4">{([[false, { en: "Six woods", ar: "ستة أخشاب" }], [true, { en: "Any two materials", ar: "أي خامتين" }]] as [boolean, L][]).map(([v, l]) => <button key={l.en} type="button" aria-pressed={two === v} onClick={() => setTwo(v)} className="pro-b pro-line">{t(l)}</button>)}</div>
       {two ? <TwoLooks it={it} picture={picture} onUse={onUse} /> : <ul className="grid grid-cols-2 gap-4 p-5 min-[760px]:grid-cols-3">{all.map(({ l, next, pic }) => <li key={l.en}><button type="button" className="group w-full cursor-pointer text-start" onClick={() => onUse(next, t(l))}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {pic ? <img src={pic} alt="" className="aspect-[4/3] w-full bg-[#e3ded3] object-cover" /> : <span className="block aspect-[4/3] bg-(--lift)" />}<span className="mt-1.5 flex items-center justify-between font-medium">{t(l)}<Icon name="check" className="opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" /></span></button></li>)}</ul>}
+        {pic ? <img src={pic} alt="" className="aspect-[4/3] w-full bg-[#dedbd5] object-cover" /> : <span className="block aspect-[4/3] bg-(--lift)" />}<span className="mt-1.5 flex items-center justify-between font-medium">{t(l)}<Icon name="check" className="opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" /></span></button></li>)}</ul>}
     </Modal>
   );
 }
@@ -145,7 +145,7 @@ function TwoLooks({ it, picture, onUse }: { it: Piece; picture: (i: Item) => str
       {used.length > 1 && <div className="max-w-[340px]"><Choice label={t({ en: "On the", ar: "على" })} value={role} of={used.map((r) => [r, t(roles[r])])} onChange={(r) => { setRole(r); setLooks(pair(r)); }} /></div>}
       <div className="grid gap-4 min-[620px]:grid-cols-2">{([0, 1] as const).map((n) => <section key={n} aria-label={t(n ? { en: "Second material", ar: "الخامة الثانية" } : { en: "First material", ar: "الخامة الأولى" })} className="grid content-start gap-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {pics[n] ? <img src={pics[n]} alt={name(looks[n])} className="aspect-[4/3] w-full bg-[#e3ded3] object-cover" /> : <span className="block aspect-[4/3] bg-(--lift)" />}
+        {pics[n] ? <img src={pics[n]} alt={name(looks[n])} className="aspect-[4/3] w-full bg-[#dedbd5] object-cover" /> : <span className="block aspect-[4/3] bg-(--lift)" />}
         <p className="flex items-center gap-2 font-medium"><Swatch look={looks[n]} className="h-7 w-7" />{name(looks[n])}</p>
         <div className="flex gap-2"><button type="button" className="pro-b pro-go" onClick={() => onUse(wearing(looks[n]), name(looks[n]))}>{t({ en: "Use this one", ar: "استخدم هذه" })}</button><button type="button" className="pro-b pro-line" aria-expanded={open === n} onClick={() => setOpen(open === n ? null : n)}>{t({ en: "Choose another", ar: "اختر غيرها" })}</button></div>
         {open === n && <LookPicker look={looks[n]} only={only} onChange={(l) => setLooks(n ? [looks[0], l] : [l, looks[1]])} />}

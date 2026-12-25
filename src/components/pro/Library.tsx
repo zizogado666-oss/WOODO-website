@@ -11,11 +11,11 @@ import { make, type Item } from "./project";
 export const lifted = { tpl: "" };
 /** The rooms people shop by, and what each one needs. */
 const ROOMS: [string, L, Group[]][] = [["all", { en: "Everything", ar: "الكل" }, []], ["living", groups.living, ["living", "seat"]], ["bedroom", groups.bedroom, ["bedroom"]], ["hall", groups.hall, ["hall"]], ["dining", groups.dining, ["dining"]], ["office", groups.office, ["office"]], ["kids", groups.kids, ["kids"]], ["kitchen", groups.kitchen, ["kitchen", "appliance", "free"]], ["bath", groups.bath, ["bath"]], ["shop", groups.shop, ["shop"]], ["wall", { en: "Doors, walls and trim", ar: "أبواب وحوائط وبراويز" }, ["wall"]], ["light", { en: "Lights and electrical", ar: "إضاءة وكهرباء" }, ["light", "power"]], ["props", { en: "Plants, rugs and people", ar: "نباتات وسجاد وأشخاص" }, ["decor", "people"]], ["build", groups.build, ["build"]]];
-export const Thumb = ({ id, src, className = "" }: { id: string; src?: string; className?: string }) => <img src={src ?? `/images/studio/t-${id}.webp`} alt="" loading="lazy" draggable={false} width={240} height={180} className={`aspect-[4/3] w-full bg-[#e3ded3] object-cover ${className}`} />; // eslint-disable-line @next/next/no-img-element
+export const Thumb = ({ id, src, className = "" }: { id: string; src?: string; className?: string }) => <img src={src ?? `/images/studio/t-${id}.webp`} alt="" loading="lazy" draggable={false} width={240} height={180} className={`aspect-[4/3] w-full bg-[#dedbd5] object-cover ${className}`} />; // eslint-disable-line @next/next/no-img-element
 
-export type Shelf = { liked: string[]; onLike: (id: string) => void; recent: string[]; cat: Catalogue; onCat: (c: Catalogue) => void; onFiles: (files: FileList) => void; onSheet: () => void; onKeep?: () => void; onBackup?: () => void };
+export type Shelf = { liked: string[]; onLike: (id: string) => void; recent: string[]; cat: Catalogue; onCat: (c: Catalogue) => void; onFiles: (files: FileList) => void; onSheet: () => void; onCheck: () => void; onKeep?: () => void; onBackup?: () => void };
 type LibraryProps = Shelf & { onAdd: (id: string) => void; onBoard?: (shape: "box" | "cyl") => void; /** Only pieces of this kind, to put in place of the chosen one. */ like?: string; /** Room for many tiles beside each other. */ roomy?: boolean };
-export function Library({ onAdd, onBoard, liked, onLike, recent, like, cat, onCat, onFiles, onSheet, onKeep, onBackup, roomy }: LibraryProps) {
+export function Library({ onAdd, onBoard, liked, onLike, recent, like, cat, onCat, onFiles, onSheet, onCheck, onKeep, onBackup, roomy }: LibraryProps) {
   const t = useT(), say = useSay(), [q, setQ] = useState(""), [room, setRoom] = useState("all"), [show, setShow] = useState("all"), [max, setMax] = useState(0), [sure, setSure] = useState<"" | Sure>(""), [open, setOpen] = useState<Group[]>([]), [seen, setSeen] = useState(""), file = useRef<HTMLInputElement>(null);
   const old = like ? template(like)! : null, few = roomy ? 12 : 4, words = q.trim(), all = useMemo(() => entries(cat), [cat]);
   const found = useMemo(() => {
@@ -42,6 +42,7 @@ export function Library({ onAdd, onBoard, liked, onLike, recent, like, cat, onCa
           <MenuItem icon="plus" disabled={!onKeep} onClick={() => { shut(); onKeep?.(); }}>{t({ en: "Save the chosen piece as a product", ar: "احفظ القطعة المختارة كمنتج" })}</MenuItem>
           <MenuItem icon="box" onClick={() => { shut(); file.current?.click(); }}>{t({ en: "Bring in a 3D model or a product list", ar: "أضف نموذجًا أو قائمة منتجات" })}</MenuItem>
           <MenuItem icon="table" onClick={() => { shut(); onSheet(); }}>{t({ en: "Save all products as a sheet", ar: "احفظ كل المنتجات كجدول" })}</MenuItem>
+          <MenuItem icon="eye" onClick={() => { shut(); onCheck(); }}>{t({ en: "Check the library: approve or reject", ar: "افحص المكتبة: اعتماد أو رفض" })}</MenuItem>
           <MenuItem icon="out" disabled={!onBackup} onClick={() => { shut(); onBackup?.(); }}>{t({ en: "Save my products for another device", ar: "احفظ منتجاتي لجهاز آخر" })}</MenuItem></>}</Menu>}
         <input ref={file} type="file" hidden multiple accept=".glb,.csv,.json" aria-hidden tabIndex={-1} onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} /></div>
       {!old && <div className="grid grid-cols-2 gap-1.5 border-b border-(--line) px-4 py-2.5">

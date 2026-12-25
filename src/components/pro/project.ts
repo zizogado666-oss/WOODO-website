@@ -42,8 +42,10 @@ const boxOf = (pts: V3[]): Box => ({
 });
 const corners = ({ min, max }: Box): V3[] => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]]);
 const square = (p: Part): Box => ({ min: p.pos.map((v, i) => v - p.size[i] / 2) as V3, max: p.pos.map((v, i) => v + p.size[i] / 2) as V3 });
+/** The room a part really takes, tilted or not. */
+export const trueBox = (p: Part): Box => (p.tilt ? boxOf(corners({ min: p.size.map((v) => -v / 2) as V3, max: p.size.map((v) => v / 2) as V3 }).map((c) => add(turn(c, p.tilt!), p.pos))) : square(p));
 /** A door or plinth set at an angle is measured as it stands. Other tilted parts keep their plain box, which is how their pieces have always been sized. */
-const partBox = (p: Part): Box => (p.tilt?.[1] && (p.swing || p.role === "front") ? boxOf(corners({ min: p.size.map((v) => -v / 2) as V3, max: p.size.map((v) => v / 2) as V3 }).map((c) => add(turn(c, p.tilt!), p.pos))) : square(p));
+export const partBox = (p: Part): Box => (p.tilt?.[1] && (p.swing || p.role === "front") ? trueBox(p) : square(p));
 const placed = (b: Box, it: Common): Box => boxOf(corners(b).map((c) => add(turn(c, it.rot), it.pos)));
 export const union = (bs: Box[]): Box => boxOf(bs.flatMap((b) => [b.min, b.max]));
 
@@ -151,7 +153,7 @@ export function saw(b: Board, axis: 0 | 1 | 2, at: number, name: (n: number) => 
 }
 /** Turns a piece into loose boards that can be edited one by one. The rules that linked them are gone afterwards. */
 export const breakApart = (it: Piece, name: (l: L) => string): Board[] =>
-  make(it).parts.filter((p) => !p.hidden && !(p.decor && p.shape === "ware")).map((p) => ({ id: uid(), kind: "board", name: name(p.name), pos: add(it.pos, turn(p.pos, it.rot)), rot: it.rot, shape: p.shape, axis: p.axis, size: p.size, look: p.look, grain: p.grain, band: p.band ?? [] }));
+  make(it).parts.filter((p) => !p.hidden && !(p.decor && p.shape === "ware" && p.pose !== "channel")).map((p) => ({ id: uid(), kind: "board", name: name(p.name), pos: add(it.pos, turn(p.pos, it.rot)), rot: it.rot, shape: p.pose === "channel" ? "box" : p.shape, axis: p.axis, size: p.size, look: p.look, grain: p.grain, band: p.band ?? [] }));
 
 /* ---------- Undo ---------- */
 export type Scene = { items: Item[]; room: Room | null };

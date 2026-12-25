@@ -97,7 +97,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const window_ = new SpotLight(0xffffff, 0, 0, 1.2, 0.4, 2), bounce = new SpotLight(0xffffff, 0, 0, 1.25, 1, 0), bulbs = Array.from({ length: 6 }, () => new PointLight(0xffdfc0, 0, 0, 2)), leds = Array.from({ length: 3 }, () => new SpotLight(0xffffff, 0, 0, 1.36, 0.6, 2)), shell = createShell(), lens = createLens(renderer), modes = createModes(), section = createSection(); let paper: ReturnType<typeof sweep> | null = null, papered = "";
   for (const l of [window_, bounce]) { l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -0.0008; l.shadow.normalBias = 1.5; l.shadow.radius = 5; l.shadow.camera.near = 40; l.shadow.camera.far = 24000; l.visible = false; scene.add(l, l.target); }
   for (const b of bulbs) { b.visible = false; scene.add(b); }
-  for (const l of leds) { l.castShadow = true; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.0015; l.shadow.normalBias = 1; l.shadow.radius = 3; l.shadow.camera.near = 3; l.shadow.camera.far = 9000; l.visible = false; scene.add(l, l.target); }
+  for (const l of leds) { l.castShadow = true; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.0015; l.shadow.normalBias = 3; l.shadow.radius = 4; l.shadow.camera.near = 3; l.shadow.camera.far = 9000; l.visible = false; scene.add(l, l.target); }
   scene.add(shell.root, section.group);
 
   const under = new Group(); scene.add(under); // lines that furniture can hide
@@ -152,7 +152,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
     if (off()) return; const c = lens.meter(t.picture(0)); if (c) filmed(...balance(c), 1); t.gain((trail.at = c ? (1.2 * EVEN / seen_(c)) * mood : 1));
   }
   /** Every strip and spot must have had the same number of turns when the picture is done. */
-  const lap = () => Math.max(1, Math.ceil(beams.length / leds.length)), goal = () => { const n = EXPOSURES[mode]; return !n ? 0 : lined(st!.show) ? 12 : Math.ceil((st!.bare && mode !== "balanced" ? EXPOSURES.cinematic : n) / lap()) * lap(); };
+  const lap = () => Math.max(1, Math.ceil(beams.length / leds.length)), goal = () => { const n = EXPOSURES[mode]; return !n ? 0 : lined(st!.show) ? 12 : Math.ceil((st!.bare && mode !== "balanced" ? EXPOSURES.cinematic : mode === "studio" ? Math.max(n, Math.min(120, lap() * 8)) : n) / lap()) * lap(); };
   function loop(now: number) {
     raf = 0; if (st?.paused || building || filming) return;
     if (fly && !fly(now)) fly = null;
@@ -190,7 +190,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   function sharp(on: boolean) { const k = Math.min(ratio, mode === "performance" ? (on ? 1 : thin) : on ? 2 : 1.25); if (renderer.getPixelRatio() === k) return false; renderer.setPixelRatio(k); return true; }
   function tune() {
     const low = mode === "performance"; dark = true; sharp(true);
-    for (const [l, n] of [[sun, low ? 2048 : 4096], [window_, low ? 512 : 1024], [bounce, low ? 512 : 1024]] as const) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.set(n, n); l.shadow.map?.dispose(); l.shadow.map = null; }
+    for (const [l, n] of [[sun, low ? 2048 : 4096], [window_, low ? 512 : 1024], [bounce, low ? 512 : 1024], ...leds.map((l) => [l, low ? 512 : 1024] as const)] as const) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.set(n, n); l.shadow.map?.dispose(); l.shadow.map = null; }
     size();
   }
   orbit.addEventListener("change", () => wake(3));
@@ -300,14 +300,14 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     if (on) for (const n of nodes.values()) if (!n.item.hidden) for (const p of make(n.item).parts) if (p.glow) { const low = n.item.kind === "piece" && template(n.item.tpl)!.on === "ceiling"; all.push({ p: v3(p.pos).add(new Vector3(0, low ? -p.size[1] / 2 - 60 : 0, 0)).applyMatrix4(n.group.matrixWorld), k: p.glow }); }
     all.sort((x, y) => y.k - x.k); lampsAt(on ? 1.9 : 0);
     bulbs.forEach((l, i) => { l.visible = on; if (all[i]) { l.position.copy(all[i].p); l.intensity = all[i].k * 190; } else l.intensity = 0; });
-    shining(); for (const l of leds) l.visible = beams.length > 0;
+    shining(); for (const l of leds) l.visible = beams.length > 0; lens.cap(Math.max(4, Math.min(12, lap() * 1.5))); // lights that take turns shine brighter in their own turn
     stale = trail.old = true;
   }
   /** Puts the few lights there are on the strips and spots whose turn it is. */
   function strips(i: number) {
     const K = leds.length, L = lap(), all = [window_, bounce, ...leds].filter((l) => l.visible);
     leds.forEach((l, j) => {
-      const b = beams[i < 0 ? j : (i % L) * K + j], k = i < 0 ? 1 : L, s = i < 0 ? 0 : (((i * 0.618034 + j * 0.37) % 1) * 2 - 1) * 0.96, u = rays.uLine.value[all.indexOf(l)]; if (!b) { l.intensity = 0; u?.set(0, 0, 0, 0); return; }
+      const b = beams[i < 0 ? j : (i % L) * K + j], k = i < 0 ? 1 : L, s = i < 0 ? 0 : (((Math.floor(i / L) * 0.618034 + ((i % L) * K + j) * 0.37) % 1) * 2 - 1) * 0.96, /* counted in turns of this strip, or it would shine from the same few places */ u = rays.uLine.value[all.indexOf(l)]; if (!b) { l.intensity = 0; u?.set(0, 0, 0, 0); return; }
       l.position.copy(b.p); if (b.half) l.position.addScaledVector(b.half, s); l.target.position.copy(l.position).addScaledVector(b.dir, 100); l.color.copy(b.col); l.angle = b.half ? 1.36 : Math.acos(b.cos);
       if (b.half) { l.intensity = (b.lm / (b.half.length() * 2)) * 700 * k; u?.copy(new Vector4(...b.half.toArray(), s + 2)); } else { l.intensity = (b.lm / Math.max(0.15, 1 - b.cos)) * 300 * k; u?.set(0, 0, 0, 0); }
     });

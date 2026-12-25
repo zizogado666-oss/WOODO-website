@@ -11,7 +11,7 @@ import type { Project } from "./project";
 import type { Stage, ViewName } from "./stage";
 import { shots } from "./views";
 
-const GROUNDS: [string, L][] = [["#e3ded3", { en: "Lime plaster", ar: "جير فاتح" }], ["#ffffff", { en: "White", ar: "أبيض" }], ["#b9b2a4", { en: "Stone", ar: "حجري" }], ["#2a211a", { en: "Dark walnut", ar: "جوز داكن" }]];
+const GROUNDS: [string, L][] = [["#dedbd5", { en: "Lime plaster", ar: "جير فاتح" }], ["#ffffff", { en: "White", ar: "أبيض" }], ["#b9b2a4", { en: "Stone", ar: "حجري" }], ["#2a211a", { en: "Dark walnut", ar: "جوز داكن" }]];
 /** What the numbers mean: exposures of the live drawing, or (r) how many times every ray of light is followed. */
 const CARE: [string, L, L][] = [["24", { en: "Draft", ar: "مسودة" }, { en: "A few seconds. To judge the framing.", ar: "ثوانٍ قليلة، للحكم على التكوين." }], ["80", { en: "High", ar: "عالية" }, { en: "The live view with smoother shadows.", ar: "العرض المباشر بظلال أنعم." }], ["r100", { en: "Ultra", ar: "فائقة" }, { en: "Follows real rays of light: true reflections, glass and light strips.", ar: "تتبع أشعة ضوء حقيقية: انعكاسات وزجاج وشرائط إضاءة واقعية." }], ["r420", { en: "Studio Render", ar: "تصوير الاستوديو" }, { en: "The finest there is, for print and catalogues. It keeps drawing while you go on designing.", ar: "أدق جودة، للطباعة والكتالوج. يستمر الرسم بينما تكمل التصميم." }]];
 const TYPES: [string, string][] = [["image/png", "PNG"], ["image/jpeg", "JPG"], ["image/webp", "WebP"]];
@@ -19,7 +19,7 @@ const ANGLES: [ViewName, L][] = [["iso", { en: "Corner", ar: "زاوية" }], ["
 type Props = { project: Project; stage: RefObject<Stage | null>; guide: Guide; size: string; onGuide: (x: { guide?: Guide; shape?: string }) => void; onClose: () => void; studio: ReturnType<typeof useRender>; /** Opened from the camera: starts at the finest quality. */ best: boolean; /** Hands over a finished file: its address, its ending, and what it shows. */ onSave: (url: string | Blob, ext: string, what?: string) => void };
 /** Still pictures and short films of the design, drawn in the browser. */
 export default function Pictures({ project, stage, guide, size, onGuide, onClose, studio, best, onSave }: Props) {
-  const t = useT(), { room, items } = project, [kind, setKind] = useState<"one" | "all" | "film">("one"), [bg, setBg] = useState("#e3ded3"), [care, setCare] = useState(best && stage.current?.traces ? "r420" : "80"), [type, setType] = useState("image/png"), [secs, setSecs] = useState("8"), [look, setLook] = useState(""), [done, setDone] = useState<number | null>(null), [note, setNote] = useState("");
+  const t = useT(), { room, items } = project, [kind, setKind] = useState<"one" | "all" | "film">("one"), [bg, setBg] = useState("#dedbd5"), [care, setCare] = useState(best && stage.current?.traces ? "r420" : "80"), [type, setType] = useState("image/png"), [secs, setSecs] = useState("8"), [look, setLook] = useState(""), [done, setDone] = useState<number | null>(null), [note, setNote] = useState("");
   const [w, h] = size.split("x").map(Number), title = t({ en: "Pictures and film", ar: "صور وفيديو" }), stop = useRef<AbortController | null>(null), views = room ? shots(items, room).slice(0, 6) : [], canFilm = filmType() !== null;
   useEffect(() => setLook(stage.current?.shot(720, Math.round((720 * h) / w), bg, "image/jpeg", 0.9, 20, 2500) ?? ""), [stage, w, h, bg]);
   useEffect(() => () => stop.current?.abort(), []);
@@ -28,7 +28,7 @@ export default function Pictures({ project, stage, guide, size, onGuide, onClose
     try { await job(s, c.signal); } catch { setNote(t({ en: "The browser could not finish this. A smaller size usually works.", ar: "لم يتمكن المتصفح من الإكمال. المقاس الأصغر يعمل غالبًا." })); } finally { s.rest(); s.look(home.at, home.to, home.fov, 0); setDone(null); }
   };
   const ext = TYPES.find(([k]) => k === type)![1].toLowerCase();
-  const backdrop = room ? "#e3ded3" : bg, traced = care[0] === "r", most = stage.current?.most ?? 4096;
+  const backdrop = room ? "#dedbd5" : bg, traced = care[0] === "r", most = stage.current?.most ?? 4096;
   const trace = () => { const base = { w, h, bg: backdrop, type, passes: +care.slice(1) }, s = stage.current; if (!s) return; if (kind === "one") return void studio.start([base]); const home = s.where(); const list: Order[] = room ? views.map((v) => ({ ...base, name: v.label, from: v })) : ANGLES.map(([v, name]) => { s.view(v, true); return { ...base, name, from: s.where() }; }); s.look(home.at, home.to, home.fov, 0); void studio.start(list); };
   const stills = () => run(async (s, sig) => {
     const list: { name?: L; go?: () => void }[] = kind === "one" ? [{}] : room ? views.map((v) => ({ name: v.label, go: () => s.look(v.at, v.to, v.fov, 0) })) : ANGLES.map(([v, name]) => ({ name, go: () => s.view(v, true) }));

@@ -32,10 +32,10 @@ export function surface(look: Look, use: Use = ""): MeshPhysicalMaterial {
       .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 wx = dFdx(vW), wy = dFdy(vW); Skin sk = skin(vW, normalize(vN), vE, wx, wy); diffuseColor.rgb *= sk.col;")
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = sk.rough;")
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${m.id === "glass-flute" ? "sk.bump.x = (fract(vW.x / 12.) * 2. - 1.) * .9 * (1. - smoothstep(4., 12., length(wx) + length(wy)));" : ""}if (dot(sk.bump, sk.bump) > 1e-7) normal = normalize(normal + lay(dFdx(-vViewPosition), dFdy(-vViewPosition), wx, wy) * sk.bump);`);
-    // Glass is seen by what it reflects: the reflection keeps its full strength however clear the pane is, and grows towards the edge of sight
-    if (glass) s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "float F = .04 + .96 * pow(1. - clamp(abs(dot(normal, normalize(vViewPosition))), 0., 1.), 5.), A = clamp(diffuseColor.a + F * (1. - diffuseColor.a), 0., 1.); gl_FragColor = vec4(totalDiffuse * diffuseColor.a + totalSpecular, A);").replace("#include <premultiplied_alpha_fragment>", "");
+    // Glass is seen by what it reflects: the reflection keeps its full strength however clear the pane is, and grows towards the edge of sight. Only frosted glass lights up by itself
+    if (glass) s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", `float F = .04 + .96 * pow(1. - clamp(abs(dot(normal, normalize(vViewPosition))), 0., 1.), 5.), A = clamp(diffuseColor.a + F * (1. - diffuseColor.a), 0., 1.); gl_FragColor = vec4(totalDiffuse * diffuseColor.a * ${m.id === "glass-frost" ? "1." : ".12"} + totalSpecular, A);`).replace("#include <premultiplied_alpha_fragment>", "");
   };
-  mat.customProgramCacheKey = () => (m.id === "glass-flute" ? "reeded" : glass ? "glass" : "skin");
+  mat.customProgramCacheKey = () => (m.id === "glass-flute" ? "reeded" : glass ? (m.id === "glass-frost" ? "frost" : "glass") : "skin");
   mat.shadowSide = DoubleSide; // both faces cast, or light creeps in where two parts touch
   mat.userData = { look, use, ...(m.img ? { photo: id } : {}) }; // read by the ray tracer
   cache.set(key, mat);

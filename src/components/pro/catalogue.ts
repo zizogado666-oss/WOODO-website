@@ -23,8 +23,8 @@ export const skuOf = (t: Template) => `W-${CODE[t.group]}-${t.id.replace(/^(app|
 
 /** A product the person saved: one of ours with their sizes, materials and board changes. */
 export type Own = { id: string; name: string; sku: string; group: Group; note: string; piece: Pick<Piece, "tpl" | "raw" | "looks" | "own">; added: number; /** A small picture of it. */ thumb?: string };
-export type Catalogue = { own: Own[]; /** Lists of products: ours by id, their own as own:id. */ sets: { name: string; ids: string[] }[]; /** Ours that they do not want to see. */ off: string[] };
-export const noCatalogue: Catalogue = { own: [], sets: [], off: [] };
+export type Catalogue = { own: Own[]; /** Lists of products: ours by id, their own as own:id. */ sets: { name: string; ids: string[] }[]; /** Ours that they do not want to see. */ off: string[]; /** Ours that they looked at and approved. */ ok: string[] };
+export const noCatalogue: Catalogue = { own: [], sets: [], off: [], ok: [] };
 export const OWN = "own:", LIMIT = 300;
 
 /** One tile of the library. */
@@ -61,13 +61,13 @@ export const toSet = (c: Catalogue, name: string, id: string): Catalogue => { co
 const text = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : ""), list = (v: unknown, n: number): unknown[] => (Array.isArray(v) ? v.slice(0, n) : []);
 export function readCatalogue(v: unknown): Catalogue {
   const o = (v ?? {}) as Record<string, unknown>, own = list(o.own, LIMIT).flatMap((x): Own[] => { const q = (x ?? {}) as Record<string, unknown>, piece = readSaved(q.piece); return piece ? [{ id: text(q.id, 20).replace(/[^a-z0-9]/gi, "") || uid(), name: text(q.name, 80) || template(piece.tpl)!.label.en, sku: text(q.sku, 40), group: (text(q.group, 20) in groups ? q.group : template(piece.tpl)!.group) as Group, note: text(q.note, 400), piece, added: typeof q.added === "number" ? q.added : 0, ...(typeof q.thumb === "string" && q.thumb.length < 60000 && /^data:image\/(jpeg|webp|png);base64,[\w+/=]+$/.test(q.thumb) ? { thumb: q.thumb } : {}) }] : []; });
-  const known = (id: unknown): id is string => typeof id === "string" && (id.startsWith(OWN) ? own.some((x) => OWN + x.id === id) : !!template(id));
-  return { own: own.filter((x, i) => own.findIndex((y) => y.id === x.id) === i), sets: list(o.sets, 60).flatMap((s) => { const q = (s ?? {}) as Record<string, unknown>, ids = list(q.ids, 500).filter(known); return text(q.name, 60) && ids.length ? [{ name: text(q.name, 60), ids }] : []; }), off: list(o.off, 500).filter((id): id is string => typeof id === "string" && !!template(id)) };
+  const some = (v: unknown) => list(v, 500).filter((id): id is string => typeof id === "string" && !!template(id)), known = (id: unknown): id is string => typeof id === "string" && (id.startsWith(OWN) ? own.some((x) => OWN + x.id === id) : !!template(id));
+  return { own: own.filter((x, i) => own.findIndex((y) => y.id === x.id) === i), sets: list(o.sets, 60).flatMap((s) => { const q = (s ?? {}) as Record<string, unknown>, ids = list(q.ids, 500).filter(known); return text(q.name, 60) && ids.length ? [{ name: text(q.name, 60), ids }] : []; }), off: some(o.off), ok: some(o.ok) };
 }
 /** Adds a catalogue file to the one in use. A product with the same number takes the place of the old one. */
 export function merge(c: Catalogue, more: Catalogue): Catalogue {
   const ids = new Map<string, string>(), added = more.own.map((o) => { const old = c.own.find((x) => (o.sku && x.sku === o.sku) || x.id === o.id), id = old?.id ?? o.id; ids.set(OWN + o.id, OWN + id); return { ...o, id }; }), sets = more.sets.map((s) => ({ ...s, ids: s.ids.map((x) => ids.get(x) ?? x) }));
-  return { own: [...added, ...c.own.filter((x) => !added.some((a) => a.id === x.id))].slice(0, LIMIT), sets: [...c.sets.map((s) => ({ ...s, ids: [...new Set([...s.ids, ...(sets.find((x) => x.name === s.name)?.ids ?? [])])] })), ...sets.filter((x) => !c.sets.some((s) => s.name === x.name))].slice(0, 60), off: [...new Set([...c.off, ...more.off])] };
+  return { own: [...added, ...c.own.filter((x) => !added.some((a) => a.id === x.id))].slice(0, LIMIT), sets: [...c.sets.map((s) => ({ ...s, ids: [...new Set([...s.ids, ...(sets.find((x) => x.name === s.name)?.ids ?? [])])] })), ...sets.filter((x) => !c.sets.some((s) => s.name === x.name))].slice(0, 60), off: [...new Set([...c.off, ...more.off])], ok: [...new Set([...c.ok, ...more.ok])].filter((id) => !c.off.includes(id) && !more.off.includes(id)) };
 }
 
 /* ---------- Many products at once, from a spreadsheet saved as CSV ---------- */
@@ -84,7 +84,7 @@ const cell = (v: string | number) => { const s = String(v), safe = /^[=+@\t\r]|^
 export const toCsv = (c: Catalogue): string => "\uFEFF" + [COLUMNS.join(","), ...entries(c).filter((e) => template(e.tpl)!.gen !== "model").map((e) => { const all = sizeFor(e), open = ranges(e), [w, h, d] = (["w", "h", "d"] as const).map((k, i) => Math.round(open.find((x) => x.key === k)?.now ?? all[i])), looks = e.own?.piece.looks ?? template(e.tpl)!.looks; return [e.sku, e.name.en, e.group, e.tpl, w, h, d, looks.body?.m ?? "", looks.front?.m ?? "", c.sets.filter((s) => s.ids.includes(e.id)).map((s) => s.name)[0] ?? "", e.own?.note ?? ""].map(cell).join(","); })].join("\r\n");
 /** Reads such a sheet. Rows that only repeat one of our own products are passed over; every row that cannot be used is reported with its line number. */
 export function fromCsv(s: string): { c: Catalogue; added: number; same: number; wrong: L[] } {
-  const [head = [], ...rows] = csvRows(s), at = (n: (typeof COLUMNS)[number]) => head.findIndex((x) => x.toLowerCase() === n), wrong: L[] = [], c: Catalogue = { own: [], sets: [], off: [] }; let same = 0;
+  const [head = [], ...rows] = csvRows(s), at = (n: (typeof COLUMNS)[number]) => head.findIndex((x) => x.toLowerCase() === n), wrong: L[] = [], c: Catalogue = { ...noCatalogue, own: [], sets: [] }; let same = 0;
   const miss = (["name", "based on"] as const).filter((n) => at(n) < 0); if (miss.length) return { c, added: 0, same, wrong: [{ en: `The first row must hold the column names. Missing: ${miss.join(", ")}.`, ar: `الصف الأول يجب أن يحتوي على أسماء الأعمدة. ناقص: ${miss.join("، ")}.` }] };
   for (const [i, r] of rows.entries()) {
     const line = i + 2, get = (n: (typeof COLUMNS)[number]) => (at(n) < 0 ? "" : r[at(n)] ?? "").replace(/^'(?=[=+@-])/, ""), no = (en: string, ar: string) => { wrong.push({ en: `Row ${line}: ${en}`, ar: `الصف ${line}: ${ar}` }); }, t = template(get("based on"));

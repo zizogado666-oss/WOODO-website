@@ -97,7 +97,7 @@ materials.push(
   fabric("tweed", "Tweed", "تويد", "#8f8778", "#5e574b", "loop", 350), fabric("chenille", "Chenille", "شانيل", "#b9a78f", "#8f7e67", "pile", 350), fabric("suede", "Suede", "شامواه", "#a98a68", "#866a4c", "pile", 500), fabric("leather-dark", "Dark leather", "جلد داكن", "#3a2a22", "#231813", "hide", 850), fabric("leather-cream", "Cream leather", "جلد كريمي", "#dcccb1", "#bba888", "hide", 850), fabric("canvas", "Canvas", "كانفاس", "#d8cfbc", "#b7ab93", "weave", 350),
   other("cork", "Cork", "فلين", "#c69c68", "#7f5a35", "cork", 200),
 );
-for (const [id, clear] of Object.entries({ glass: 0.13, "glass-smoke": 0.55, "glass-frost": 0.62, "glass-flute": 0.42, "glass-bronze": 0.5 })) more(id, { clear });
+for (const [id, clear] of Object.entries({ glass: 0.05, "glass-smoke": 0.55, "glass-frost": 0.62, "glass-flute": 0.2, "glass-bronze": 0.5 })) more(id, { clear });
 for (const [id, rough] of Object.entries({ steel: 0.55, chrome: 0.08, stainless: 0.38, bronze: 0.46, "brass-bright": 0.12, nickel: 0.36, gunmetal: 0.4, champagne: 0.4, "alu-black": 0.42, "coat-white": 0.6, "glass-frost": 0.55, "glass-flute": 0.12, "glass-white": 0.06, "glass-black": 0.05, concrete: 0.8, travertine: 0.5, tile: 0.36, granite: 0.24, "quartz-white": 0.2, "quartz-grey": 0.2, "quartz-black": 0.16, sintered: 0.55, "sintered-light": 0.55, terrazzo: 0.3, slate: 0.7, solid: 0.42 })) more(id, { rough });
 
 /* ---------- Your own ---------- */

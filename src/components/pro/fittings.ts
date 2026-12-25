@@ -1,4 +1,4 @@
-import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Shape, Vector2 } from "three";
+import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Matrix4, Shape, Vector2, Vector3 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Build, Part, V3 } from "./kit.ts";
@@ -25,7 +25,15 @@ function folded(line: [number, number][], t: number, l: number): BufferGeometry 
 /** Where n hinges sit on a door this high, from its middle. */
 export const spots = (h: number, n: number, end = 100) => { const e = Math.min(end, h / 4); return Array.from({ length: n }, (_, i) => -h / 2 + e + (i * (h - 2 * e)) / Math.max(1, n - 1)); };
 
-export function fitting(p: Pick<Part, "size" | "k" | "pose">): BufferGeometry {
+/** An aluminium profile for a light strip: a shallow tray whose two lips hold the cover, closed at both ends. `run`: the way it lies, `up`: 1, 2 or 3 for the axis it shines along, negative for the other way. */
+function channel(size: V3, run: 0 | 1 | 2, up: number): BufferGeometry {
+  const m = (Math.abs(up) - 1) as 0 | 1 | 2, q = ([0, 1, 2] as const).find((i) => i !== run && i !== m)!, W = size[q] / 2, H = size[m] / 2, L = size[run], e = 0.4, lip = 1.7;
+  const outline = [[-W + e, -H], [W - e, -H], [W, -H + e], [W, H - e], [W - e, H], [W - lip + e, H], [W - lip, H - e], [W - lip, H - 3], [-W + lip, H - 3], [-W + lip, H - e], [-W + lip - e, H], [-W + e, H], [-W, H - e], [-W, -H + e]].map(([x, y]) => new Vector2(x, y));
+  const g = join([toCreasedNormals(new ExtrudeGeometry(new Shape(outline), { depth: L - 3, bevelEnabled: false }).translate(0, 0, -(L - 3) / 2), 0.9), ...[-1, 1].map((a) => box(2 * W, 2 * H, 3, 0, 0, a * (L / 2 - 1.5), 0.5))]);
+  const unit = (i: number, k: number) => { const v = new Vector3(); v.setComponent(i, k); return v; }, y = unit(m, Math.sign(up)), z = unit(run, 1), x = y.clone().cross(z); return g.applyMatrix4(new Matrix4().makeBasis(x, y, z));
+}
+export function fitting(p: Pick<Part, "size" | "k" | "pose" | "axis">): BufferGeometry {
+  if (p.pose === "channel") return channel(p.size, p.axis ?? 0, p.k ?? 2);
   const [w, h, d] = p.size, n = Math.abs(p.k ?? 1), s = (p.k ?? 1) < 0 ? -1 : 1, all: BufferGeometry[] = [];
   if (p.pose === "cups") for (const y of spots(h, n)) { // on the back of a door, the hinge side towards s
     const z = d / 2; // the face of the door
@@ -50,6 +58,7 @@ export function fitting(p: Pick<Part, "size" | "k" | "pose">): BufferGeometry {
   else if (p.pose === "locks") for (const a of [-1, 1]) all.push(box(30, h, d, a * (w / 2 - 15), 0, 0, 2), box(12, h * 0.5, d * 0.5, a * (w / 2 - 34), 0, d * 0.2, 1.5));
   else if (p.pose === "sockets") for (const a of [-1, 1]) { const g = turned([[0, 6], [h * 0.3, 6], [h * 0.32, 6], [h * 0.34, 5.6], [h * 0.36, 2.6], [h * 0.4, 1.9], [h * 0.48, 1.7], [h / 2, 1.2], [h / 2, 0]].reverse() as [number, number][], 36).rotateZ((a * Math.PI) / 2); all.push(g.translate(a * (w / 2), 0, 0)); for (const y of [-1, 1]) all.push(disc(2.6, 1.2, [a * (w / 2 - 2.2), y * h * 0.42, 0], 0, 12)); }
   else if (p.pose === "pins") for (const x of [-1, 1]) for (const z of [-1, 1]) { const Z = z * (d / 2 - Math.min(50, d / 5)); all.push(disc(2.5, 9, [x * (w / 2 - 4.5), -1.2, Z], 0, 14), disc(4.2, 1.4, [x * (w / 2 - 1.4), -1.2, Z], 0, 16), box(9, 1.4, 8, x * (w / 2 - 5.2), h / 2 - 0.7, Z, 0.4)); }
+  else if (p.pose === "feet") for (const x of w < 104 ? [0] : [26 - w / 2, w / 2 - 26]) for (const z of d < 104 ? [0] : [26 - d / 2, d / 2 - 26]) all.push(turned([[0, 0], [23.5, 0], [25, 1.5], [25, 6], [23, 8], [11, 13], [11, h * 0.5], [15.5, h * 0.5 + 1.5], [16.5, h - 9], [25, h - 6], [26, h - 5], [26, h - 0.6], [0, h]], 28).translate(x, -h / 2, z));
   else if (p.pose === "cup") return shell(w, h, d);
   return join(all.length ? all : [box(w, h, d, 0, 0, 0)]);
 }
@@ -69,8 +78,17 @@ function shell(w: number, h: number, d: number): BufferGeometry {
 export function fitOut({ parts, ware }: Pick<Build, "parts" | "ware">, count: (h: number) => number): Part[] {
   const out: Part[] = [], add = (of: Part, tail: string, en: string, ar: string, pose: string, size: V3, pos: V3, x: Partial<Part>) => out.push({ key: `${of.key}-${tail}`, name: { en, ar }, role: "metal", shape: "ware", pose, size, pos, grain: 0, decor: true, through: true, fixed: PLATED, ...x });
   const hinged = ware.some((w) => /^hinge(-inset|-wide|-plain|-corner)?$/.test(w.key)), posts = parts.filter((q) => (q.role === "body" || q.role === "leg") && !q.decor && !q.tilt && !q.slide && !q.swing && q.size[0] <= 60);
+  const footed = ware.some((w) => w.key === "foot");
   for (const p of parts) {
     if (p.tilt || p.decor) continue;
+    const under = p.pos[1] - p.size[1] / 2;
+    if (footed && p.name.en === "Bottom" && !p.slide && under > 45 && under < 260 && Math.min(p.size[0], p.size[2]) > 68) { // behind the plinth, and inside a corner that was cut off
+      const [w, , d] = p.size, put = (n: string, x0: number, x1: number, z0: number, z1: number) => add(p, n, "Adjustable foot", "رجل قابلة للضبط", "feet", [x1 - x0, under, z1 - z0], [p.pos[0] + (x0 + x1) / 2, under / 2, p.pos[2] + (z0 + z1) / 2], { fixed: { m: "mel-black", f: "raw" } });
+      if (p.snip) { const [a, b] = p.snip.cut, e = p.snip.side, on = (n: string, x: number, z: number) => put(n, e * x - 26, e * x + 26, z - 26, z + 26); on("f1", 50 - w / 2, 50 - d / 2); on("f2", w / 2 - 50, 50 - d / 2); on("f3", 50 - w / 2, d / 2 - 110); if (p.snip.round) on("f4", w / 2 - a * 0.3 - 95, d / 2 - b * 0.3 - 95); else { on("f4", w / 2 - 50, d / 2 - b - 60); on("f5", w / 2 - a - 60, d / 2 - 50); } }
+      else if (p.grain === 2) put("feet", 25 - w / 2, w / 2 - 75, d / 2 - 66, d / 2 - 14); // the second side of a corner stands on the first at its other end
+      else put("feet", 8 - w / 2, w / 2 - 8, 25 - d / 2, d / 2 - 75);
+      continue;
+    }
     if (hinged && p.role === "front" && p.swing && !p.swing.up && p.size[2] < 40) {
       const { x } = p.swing, s = Math.sign(x - p.pos[0]) || 1, h = p.size[1], n = count(h), back = p.pos[2] - p.size[2] / 2, off = (q: Part) => Math.abs(q.pos[0] - x), post = posts.filter((q) => q.size[1] > h / 2 && off(q) < 45 && Math.abs(q.pos[1] - p.pos[1]) < q.size[1] / 2).sort((a, b) => off(a) - off(b))[0];
       if (!post || Math.abs(x - p.pos[0]) < 90) continue;
