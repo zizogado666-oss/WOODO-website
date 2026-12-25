@@ -210,7 +210,8 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   /** Whether a strip or spot is on: its circuit, the dimmer, and for a door sensor the doors themselves. */
   const burns = (n: Node, l: Lamp) => { const c = st!.room?.light; return (c?.leds ?? 1) > 0 && !c?.off?.includes(l.fit?.ring ?? 1) && (l.fit?.ctrl !== "door" || st!.ajar.includes(n.item.id) || !n.group.children.some((m) => m.userData.swing || m.userData.slide)); };
   function shining() {
-    beams = []; const dim = st!.room?.light.leds ?? 1; if (dim <= 0) return;
+    beams = []; const dim = st!.room ? st!.room.light.leds ?? 1 : 2.6; // a single piece stands in bright studio light, so its strips are shown brighter
+    if (dim <= 0) return;
     for (const n of nodes.values()) if (n.group.visible) for (const [i, q] of make(n.item).parts.entries()) if (q.lamp && !q.hidden && burns(n, q.lamp)) {
       const m = n.one ? n.group.matrixWorld : (n.group.children[i] as Mesh | undefined)?.matrixWorld ?? n.group.matrixWorld, l = q.lamp, at = n.one ? v3(q.pos) : new Vector3(), dir = v3(l.dir).transformDirection(m); // the light leaves from the face of the part, so it never shades itself
       const reach_ = Math.abs(l.dir[0] * q.size[0]) + Math.abs(l.dir[1] * q.size[1]) + Math.abs(l.dir[2] * q.size[2]), half = l.half ? v3(l.half).applyMatrix4(new Matrix4().extractRotation(m)) : null;

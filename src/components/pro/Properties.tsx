@@ -169,12 +169,13 @@ export default function Properties(props: Props) {
       {lockNote}{top}
       {made.issues.length > 0 && <ul className="grid gap-2 border-b border-(--line) px-4 py-3">{made.issues.map((i) => <li key={i.text.en} className={i.level === "stop" ? "text-(--alert)" : "text-(--dim)"}>{t(i.text)}</li>)}</ul>}
       <Section title={t(W.size)}>{nameField}{defs.filter((d) => ["w", "h", "d"].includes(d.key)).map(field)}</Section>
-      {defs.some((d) => !["w", "h", "d"].includes(d.key) && d.part !== "more" && (!d.when || d.when(p))) && <Section title={t(tpl.prop ? { en: "Details", ar: "التفاصيل" } : { en: "Construction", ar: "التكوين" })}>
-        {defs.filter((d) => !["w", "h", "d"].includes(d.key) && d.part !== "more").map(field)}
+      {defs.some((d) => !["w", "h", "d"].includes(d.key) && !d.part && (!d.when || d.when(p))) && <Section title={t(tpl.prop ? { en: "Details", ar: "التفاصيل" } : { en: "Construction", ar: "التكوين" })}>
+        {defs.filter((d) => !["w", "h", "d"].includes(d.key) && !d.part).map(field)}
         {extra.length > 0 && <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="flex min-h-8 cursor-pointer items-center justify-between text-start">{t({ en: "Thicknesses and details", ar: "السُمك والتفاصيل" })}<Icon name="down" className={more ? "rotate-180" : ""} /></button>}
         {more && extra.map(field)}
         {pro && <p className="text-[13px] text-(--dim)">{t({ en: "Sizes accept sums and links: 2400/3, or w/2 to follow the width.", ar: "المقاسات تقبل العمليات والربط: 2400/3 أو w/2 لتتبع العرض." })}</p>}
       </Section>}
+      {defs.some((d) => d.part === "light" && (!d.when || d.when(p))) && <Section title={t({ en: "Lighting", ar: "الإضاءة" })}>{defs.filter((d) => d.part === "light").map(field)}</Section>}
       <Section title={t(W.mat)}>
         {used.map((r: Role) => { const own = it.looks[r], linked = !own && ["top", "front", "leg"].includes(r) && used.includes("body"); return (
           <Look1 key={r} title={t(roles[r])} look={lookOf(it.looks, r)} from={linked ? `${t({ en: "Same as the body", ar: "مثل الهيكل" })}` : names(lookOf(it.looks, r))} only={ROLE_KINDS[r]} disabled={off}

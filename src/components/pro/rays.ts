@@ -48,7 +48,7 @@ const STRIP = /* glsl */ `
 #if NUM_SPOT_LIGHTS > 0
 void strip(const in SpotLight L, const in vec4 H, const in vec3 P, const in vec3 N, inout IncidentLight o){
   if (H.w < .5) return;
-  vec3 A = L.position - H.xyz * (H.w - 2.) - P; float len = max(1., length(H.xyz)); vec3 u = H.xyz / len; float b = dot(A, u), h = max(dot(A, A) - b * b, 100.), s1 = b + len, s0 = b - len, r1 = sqrt(s1 * s1 + h), r0 = sqrt(s0 * s0 + h), nu = dot(N, u);
+  vec3 hv = (viewMatrix * vec4(H.xyz, 0.)).xyz, A = L.position - hv * (H.w - 2.) - P; float len = max(1., length(hv)); vec3 u = hv / len; float b = dot(A, u), h = max(dot(A, A) - b * b, 100.), s1 = b + len, s0 = b - len, r1 = sqrt(s1 * s1 + h), r0 = sqrt(s0 * s0 + h), nu = dot(N, u);
   float E = (dot(N, A) - b * nu) / h * (s1 / r1 - s0 / r0) - nu * (1. / r1 - 1. / r0); vec3 q = normalize(A + u * clamp(-b, -len, len)); float f = smoothstep(.17, .8, dot(q, L.direction));
   o.visible = E > 0. && f > 0.; o.direction = normalize(q + N * max(0., .1 - dot(N, q))); o.color = o.visible ? L.color * E * f / max(.1, dot(N, o.direction)) : vec3(0.);
 }
@@ -85,7 +85,7 @@ export function lit(s: Src) {
 export function ground(m: Material) {
   m.onBeforeCompile = (q) => { const s = q as unknown as Src & { vertexShader: string }; Object.assign(s.uniforms, ray);
     s.vertexShader = s.vertexShader.replace("void main() {", "varying vec3 vAt;\nvoid main() {").replace("#include <project_vertex>", "#include <project_vertex>\nvAt = mvPosition.xyz;");
-    s.fragmentShader = s.fragmentShader.replace("void main() {", `varying vec3 vAt;\n#define vViewPosition (-vAt)\n${PARS}\nvoid main() {`).replace("gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );", `float dark = 0.; vec3 N = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
+    s.fragmentShader = s.fragmentShader.replace("#include <shadowmask_pars_fragment>", ShaderChunk.shadowmask_pars_fragment.replace("#if NUM_SPOT_LIGHT_SHADOWS > 0", "#if 0 // the strips inside a cabinet must not darken the floor under it")).replace("void main() {", `varying vec3 vAt;\n#define vViewPosition (-vAt)\n${PARS}\nvoid main() {`).replace("gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );", `float dark = 0.; vec3 N = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
       if (uRay.x > .5) for (float i = 0.; i < 2.; i++) { float k = uRay.y * 2. + i, a = 6.2831853 * fract(dice(gl_FragCoord.xy) + k * .8191725), z = 2. * fract(dice(gl_FragCoord.yx + vec2(71., 113.)) + k * .6710436) - 1., r = sqrt(max(0., 1. - z * z)); dark += .5 * follow(vAt + N * 2., N, normalize(N * 1.001 + vec3(r * cos(a), r * sin(a), z)), 900., 10., fract(dice(gl_FragCoord.xy + vec2(23., 47.)) + k * .5497005), 1., 900.).a; }
       gl_FragColor = vec4( color, opacity * ( .8 * ( 1.0 - getShadowMask() ) + 1.5 * dark ) );`); };
   m.customProgramCacheKey = () => "ground";

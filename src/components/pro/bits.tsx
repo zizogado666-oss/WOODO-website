@@ -149,7 +149,7 @@ export function LookPicker({ look, onChange, only, disabled }: { look: Look; onC
         <div key={k} role="group" aria-label={t(l)}>
           <p className="mb-1.5 text-[13px] text-(--dim)">{t(l)}</p>
           <div className="grid grid-cols-7 gap-1.5">
-            {materials.filter((x) => x.kind === k && !["leaf", "screen"].includes(x.id)).map((x) => (
+            {materials.filter((x) => x.kind === k && !["leaf", "screen", "led"].includes(x.id)).map((x) => (
               <button key={x.id} type="button" title={t(x.label)} aria-label={t(x.label)} aria-pressed={x.id === look.m} onClick={() => onChange(takesFinish(x) ? { ...(wood ? look : {}), m: x.id, f: wood ? look.f : "oil" } : { m: x.id, f: "raw", ...(x.kind === m.kind && x.kind === "fabric" && look.c ? { c: look.c } : {}) })}
                 className="aspect-square cursor-pointer border border-black/25 aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-(--mark)" style={{ background: patches.get(x.id) }} />
             ))}

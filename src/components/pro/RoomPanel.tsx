@@ -7,7 +7,7 @@ import type { Look } from "./materials";
 import { styleOf, styles } from "./styles";
 import { useEffect, useRef } from "react";
 
-const Slide = ({ label, value, min, max, step, onChange, ends }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; ends: [string, string] }) => (
+export const Slide = ({ label, value, min, max, step, onChange, ends }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; ends: [string, string] }) => (
   <label className="grid gap-0.5 text-(--dim)">{label}<input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(+e.target.value)} className="h-6 w-full accent-(--go)" /><span className="flex justify-between text-[12px]"><span>{ends[0]}</span><span>{ends[1]}</span></span></label>
 );
 type Props = { room: Room; onRoom: SetRoom; chosen: string | null; onChosen: (id: string | null) => void; ajar: string[]; onSwing: (id: string) => void; onPlan: (step: number) => void; onRestyle: (id: string) => void; onLeave: () => void; onNote: (s: string) => void };

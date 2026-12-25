@@ -127,8 +127,11 @@ const fits = (all: Seen) => all.flatMap((o) => o.parts.filter((p) => p.lamp?.fit
 export function circuits(all: Seen, spare = 20): Circuit[] {
   const by = new Map<number, ReturnType<typeof fits>>(); for (const f of fits(all)) by.set(f.ring, [...(by.get(f.ring) ?? []), f]);
   return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([ring, fs]) => {
-    const lows = fs.filter((f) => (f.volts ?? tape(f.tape).volts) < 50), load = lows.reduce((n, f) => n + f.full, 0) / (1 - Math.min(60, spare) / 100), drivers: Circuit["drivers"] = []; let left = load;
-    while (left > 0.01) { const w = left > 90 ? 90 : DRIVERS.find((d) => d >= left)!, had = drivers.find((d) => d.w === w); if (had) had.qty++; else drivers.push({ w, qty: 1 }); left -= w; }
+    // Whole strips share a driver, the largest first. One that asks for more than a driver gives is fed in parts.
+    const room = 90 * (1 - Math.min(60, spare) / 100), bins: number[] = [], drivers: Circuit["drivers"] = [];
+    const loads = fs.filter((f) => (f.volts ?? tape(f.tape).volts) < 50).flatMap((f) => { const n = Math.ceil(f.full / room - 1e-9) || 1; return Array<number>(n).fill(f.full / n); }).sort((a, b) => b - a);
+    for (const w of loads) { const i = bins.findIndex((b) => b + w <= room + 1e-6); if (i < 0) bins.push(w); else bins[i] += w; }
+    for (const b of bins) if (b > 0) { const w = DRIVERS.find((d) => d * (1 - Math.min(60, spare) / 100) >= b - 1e-6)!, had = drivers.find((d) => d.w === w); if (had) had.qty++; else drivers.push({ w, qty: 1 }); }
     const volts = [...new Set(fs.map((f) => f.volts ?? tape(f.tape).volts))];
     return { ring, ctrl: [...new Set(fs.map((f) => f.ctrl))], mm: fs.reduce((n, f) => n + f.mm, 0), watts: fs.reduce((n, f) => n + f.full, 0), runs: fs.length, volts, drivers, mixed: new Set(fs.map((f) => f.ctrl)).size > 1 };
   });

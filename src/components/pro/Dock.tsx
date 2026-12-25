@@ -54,7 +54,7 @@ export default function Dock({ items, tab, data, unit, active, onRow, sheet, onS
   const t = useT(), say = useSay(), { rows, plan, ware, cost, checks } = data, code = rows.find((r) => active && r.keys.includes(active))?.code;
   const none = <p className="p-4 text-(--dim)">{t({ en: "Add a piece and its boards are listed here.", ar: "أضف قطعة لتظهر ألواحها هنا." })}</p>;
   if (tab === "check") return checks.length ? (
-    <ul className="py-2">{checks.map((c, i) => <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5"><span className={`max-w-[80ch] flex-1 ${c.level === "stop" ? "text-(--alert)" : ""}`}><strong className="font-medium">{c.items.map((x) => x.name).join(t({ en: " and ", ar: " و" }))}</strong>. {t(c.text)}</span><button type="button" className="pro-b pro-line" onClick={() => onShow(c.items)}>{t({ en: "Show", ar: "أظهر" })}</button></li>)}</ul>
+    <ul className="py-2">{checks.map((c, i) => <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5"><span className={`max-w-[80ch] flex-1 ${c.level === "stop" ? "text-(--alert)" : ""}`}><strong className="font-medium">{c.items.length > 3 ? t({ en: `${c.items.length} pieces`, ar: `${c.items.length} قطع` }) : c.items.map((x) => x.name).join(t({ en: " and ", ar: " و" }))}</strong>. {t(c.text)}</span><button type="button" className="pro-b pro-line" onClick={() => onShow(c.items)}>{t({ en: "Show", ar: "أظهر" })}</button></li>)}</ul>
   ) : <p className="p-4 text-(--dim)">{t({ en: "Nothing to fix. The studio looks for overlapping pieces, impossible sizes, shelves that would sag, tipping, and boards larger than a sheet. A maker should still check joints and fixings.", ar: "لا توجد مشاكل. يبحث الاستوديو عن القطع المتداخلة والمقاسات المستحيلة والأرفف التي قد تنحني وخطر الانقلاب والألواح الأكبر من اللوح الخام. وتبقى مراجعة الوصلات والتثبيت على النجار." })}</p>;
   if (tab === "prices") return <PriceList items={items} prices={prices} onPrices={onPrices} />;
   if (!rows.length) return none;
@@ -85,7 +85,7 @@ export default function Dock({ items, tab, data, unit, active, onRow, sheet, onS
   );
 
   if (tab === "ware") return ware.length ? (
-    <table className="max-w-[640px]"><thead><tr><th>{t({ en: "Item", ar: "الصنف" })}</th><th className="n">{t({ en: "Qty", ar: "العدد" })}</th></tr></thead><tbody>{ware.map((w) => <tr key={w.key}><td>{t(w.name)}</td><td className="n">{w.qty}</td></tr>)}</tbody></table>
+    <table className="max-w-[640px]"><thead><tr><th>{t({ en: "Item", ar: "الصنف" })}</th><th className="n">{t({ en: "Qty", ar: "العدد" })}</th></tr></thead><tbody>{ware.map((w) => <tr key={w.key}><td>{t(w.name)}</td><td className="n whitespace-nowrap">{+w.qty.toFixed(2)}{w.per === "m" && ` ${t({ en: "m", ar: "م" })}`}</td></tr>)}</tbody></table>
   ) : <p className="p-4 text-(--dim)">{t({ en: "No hardware in this project.", ar: "لا توجد إكسسوارات في هذا المشروع." })}</p>;
 
   /* Costs */
