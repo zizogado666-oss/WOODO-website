@@ -217,7 +217,7 @@ const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; const i
       await type(p, "العرض", "١٧٠"); ok("Arabic digits are understood", (await field(p, "العرض").inputValue()) === "170");
       const latin = await p.locator(".pro").evaluate((e) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) { const s = w.currentNode.textContent.trim(); if (/[A-Za-z]{3,}/.test(s) && !w.currentNode.parentElement.closest("bdi, kbd, style")) out.push(s); } return out; });
       ok("no English left in the Arabic studio", latin.filter((s) => !/^(English|MDF)$/.test(s)).length === 0, latin.join(" | "));
-      await p.keyboard.press("Escape"); await p.keyboard.press("Control+k"); await p.keyboard.type("Bench"); await p.keyboard.press("Enter"); await p.waitForTimeout(400);
+      await p.keyboard.press("Escape"); await p.keyboard.press("Control+k"); await p.keyboard.type("Bench"); await p.keyboard.press("Enter"); await p.getByRole("tab", { name: /القائمة 2/ }).waitFor({ timeout: 8000 }).catch(() => {});
       ok("the command search adds a piece by name", (await p.getByRole("tab", { name: /القائمة 2/ }).count()) === 1);
       for (const th of ["light", "dark", "warm"]) { await p.getByRole("button", { name: "المزيد" }).first().click(); await p.getByLabel("المظهر").selectOption(th); await p.keyboard.press("Escape"); ok(`theme: ${th}`, (await p.locator(".pro").getAttribute("data-theme")) === th); }
       const sep = p.getByRole("separator").first(), w0 = +(await sep.getAttribute("aria-valuenow")); await sep.focus(); await p.keyboard.press("ArrowLeft");
