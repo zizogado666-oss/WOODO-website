@@ -31,6 +31,7 @@ export type ViewName = "iso" | "front" | "back" | "left" | "right" | "top" | "bo
 export type Mode = "performance" | "balanced" | "studio" | "cinematic";
 export type Quality = "auto" | Mode;
 /** How many exposures a still picture gets. */
+/** The layer of the small bought fittings. */ const SMALL = 1;
 const PASSES = 400, EXPOSURES: Record<Mode, number> = { performance: 0, balanced: 16, studio: 40, cinematic: 200 };
 export type StageState = {
   items: Item[]; ids: string[]; part: string | null; tool: Tool; local: boolean; snap: boolean; step: number; ortho: boolean; fov: number; apart: number; alone: boolean; grid: boolean; dims: boolean;
@@ -83,7 +84,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   host.appendChild(el);
 
   const scene = new Scene(), over = new Scene(), root = new Group(), extras = new Group(), pivot = new Object3D();
-  const persp = new PerspectiveCamera(30, 1, 20, 90000), flatCam = new OrthographicCamera(-1, 1, 1, -1, 1, 90000);
+  const persp = new PerspectiveCamera(30, 1, 20, 90000), flatCam = new OrthographicCamera(-1, 1, 1, -1, 1, 90000); for (const c of [persp, flatCam]) c.layers.enable(SMALL);
   let camera: PerspectiveCamera | OrthographicCamera = persp;
   /** The studio as polished surfaces see it, made once for each set of lights. */
   const envs = new Map<string, WebGLRenderTarget>(), env = (id: LightSet, rig = rigs[id]) => { const key = id + (rig === rigs[id] ? "" : "-"); let e = envs.get(key); if (!e) { const pm = new PMREMGenerator(renderer), s = mirrorBall(rig); e = pm.fromScene(s, 0, 0.1, 100, { size: 512 }); pm.dispose(); s.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry.dispose(); const w = m.material as MeshBasicMaterial; w.map?.dispose(); w.dispose(); } }); envs.set(key, e); } return e.texture; };
@@ -160,7 +161,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
     if (left > 0 || fly) {
       if (stride()) left = Math.max(left, 2);
       if (!st?.walk) orbit.update();
-      sharp(false); pose(-1); paint(); pace(now);
+      sharp(false); pose(-1); paint(left > 1); pace(now);
       if (fly) left = Math.max(left, 2);
       if (--left > 0) { lens.reset(); book(); return; }
       prevFrame = 0; began = now;
@@ -212,7 +213,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
       const form = (p: (typeof parts)[number], i: number) => { const g = geometry(p, n.seed + i * 1.37, n.seed); if (n.one) { if (p.tilt) g.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(...(p.tilt.map(MathUtils.degToRad) as V3)))); g.translate(...p.pos); } return g; };
       const add = (g: BufferGeometry, p: (typeof parts)[number], at: V3, size: V3) => {
         const m = new Mesh(g, surface(p.look, p.glow ? "glow" : "")), clear = !!material(p.look.m).clear;
-        m.castShadow = !clear && !p.glow && !p.lamp; m.receiveShadow = true; m.userData = { id: it.id, part: p.key, lamp: p.lamp, at: v3(at), size, own: m.material, gone: !!p.hidden, swing: p.swing, slide: p.slide, tilt: p.tilt, look: p.look, name: p.name.en };
+        m.castShadow = !clear && !p.glow && !p.lamp; m.receiveShadow = true; m.userData = { id: it.id, part: p.key, lamp: p.lamp, at: v3(at), size, own: m.material, gone: !!p.hidden, swing: p.swing, slide: p.slide, tilt: p.tilt, look: p.look, name: p.name.en }; if (p.shape === "ware" && p.pose !== "cup" && p.pose !== "channel") m.layers.set(SMALL);
         n.group.add(m);
       };
       // Bought things are one body to the hand, so their many small parts are drawn together
@@ -397,8 +398,10 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     if (!on) { if (persp.view?.enabled) { persp.clearViewOffset(); if (!st?.walk) persp.lookAt(orbit.target); persp.updateMatrixWorld(); } return 0; }
     const rise = -Math.tan(tip) / (2 * half()), [W, H] = [host.clientWidth || 1, host.clientHeight || 1]; persp.quaternion.setFromEuler(new Euler(0, Math.atan2(-d.x, -d.z), 0)); persp.updateMatrixWorld(); persp.setViewOffset(W, H, 0, rise * H, W, H); return rise;
   }
-  function paint() {
-    stand(); facing(); if (dark) { dark = false; renderer.shadowMap.needsUpdate = true; } renderer.render(scene, camera); overlay();
+  /** While the picture moves, hinges and pins under a dozen pixels are left out: in a whole kitchen they are half of everything there is to draw. */
+  function paint(moving = false) {
+    const far = moving && camera === persp && !st?.walk && (48 * host.clientHeight) / (2 * half() * persp.position.distanceTo(orbit.target)) < 12;
+    stand(); facing(); if (dark) { dark = false; renderer.shadowMap.needsUpdate = true; } if (far) persp.layers.disable(SMALL); renderer.render(scene, camera); persp.layers.enable(SMALL); overlay();
   }
   function overlay() {
     if (!st?.bare) { renderer.autoClear = false; renderer.render(over, camera); renderer.autoClear = true; }
@@ -533,7 +536,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   });
 
   /* ---------- Picking and the tape measure ---------- */
-  const ray = new Raycaster(), mouse = new Vector2(), ends: Vector3[] = [], tapeAt = new Vector3(), dotAt = new Vector3();
+  const ray = new Raycaster(); ray.layers.enable(SMALL); const mouse = new Vector2(), ends: Vector3[] = [], tapeAt = new Vector3(), dotAt = new Vector3();
   let dotOn = false, down: { x: number; y: number; onGizmo: boolean } | null = null;
   const hit = (e: PointerEvent) => {
     const r = el.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);

@@ -16,7 +16,8 @@ export function bar(r: number, l: number, n: number, ease = Math.min(1.2, r * 0.
   const h = l / 2, e = ease, end: [number, number][] = [[0, -h], [r - e * 1.5, -h], [r - e, -h], [r - e * 0.29, -h + e * 0.29], [r, -h + e], [r, -h + e * 1.5]];
   return turned([...end, ...end.map(([x, y]): [number, number] => [x, -y]).reverse()], n);
 }
-const disc = (r: number, l: number, at: V3, axis: 0 | 1 | 2, n = 20) => { const g = bar(r, l, n, Math.min(0.5, l / 4)); if (axis === 0) g.rotateZ(Math.PI / 2); else if (axis === 2) g.rotateX(Math.PI / 2); return g.translate(...at); };
+/** A screw head or a short pin: one slope at each end is all the eye can see. */
+const disc = (r: number, l: number, at: V3, axis: 0 | 1 | 2, n = 20) => { const h = l / 2, e = Math.min(0.5, l / 4), g = turned([[0, -h], [r - e, -h], [r, e - h], [r, h - e], [r - e, h], [0, h]], n); if (axis === 0) g.rotateZ(Math.PI / 2); else if (axis === 2) g.rotateX(Math.PI / 2); return g.translate(...at); };
 /** A strip of folded steel: a line in the plane of its section, given a thickness, drawn out along z. */
 function folded(line: [number, number][], t: number, l: number): BufferGeometry {
   const side = (s: number) => line.map(([x, y], i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy) || 1, k = i && i < line.length - 1 ? 1.35 : 1; return new Vector2(x - (dy / m) * (t / 2) * s * k, y + (dx / m) * (t / 2) * s * k); });

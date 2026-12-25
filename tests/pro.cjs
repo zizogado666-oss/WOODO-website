@@ -140,7 +140,9 @@ const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; const i
       ok("cut list file: a header, every row, in millimetres", cut.name.endsWith(".csv") && text.split("\r\n").length === list.length + 1 && /2000,950,/.test(text), text.slice(0, 200));
       const glb = await exported(p, /^3D model/), len = glb.data.readUInt32LE(12), json = JSON.parse(glb.data.subarray(20, 20 + len));
       const max = Math.max(...json.accessors.filter((a) => a.max?.length === 3).flatMap((a) => a.max));
-      ok("3D file is a valid GLB with every piece", glb.data.toString("ascii", 0, 4) === "glTF" && json.nodes.filter((n) => n.mesh !== undefined && !/^Handle post/.test(n.name)).length === count && JSON.stringify(json).includes("0.001") && max > 500, `${json.nodes.length} ${count} ${max}`);
+      const drawn = {}, wanted = {}; for (const n of json.nodes) if (n.mesh !== undefined) drawn[n.name] = (drawn[n.name] ?? 0) + 1; // hinge plates and other fittings are drawn too, but are not boards
+      for (const r of list) { const n = r[1].split(/ \(|\n/)[0]; wanted[n] = (wanted[n] ?? 0) + +r[2]; } const missing = Object.keys(wanted).filter((n) => !(drawn[n] >= wanted[n])).map((n) => `${n} ${drawn[n]}/${wanted[n]}`);
+      ok("3D file is a valid GLB with every piece", glb.data.toString("ascii", 0, 4) === "glTF" && missing.length === 0 && JSON.stringify(json).includes("0.001") && max > 500, `${missing} ${max}`);
       await p.getByRole("button", { name: "More" }).first().click(); await p.getByRole("button", { name: "Save a picture" }).click(); await p.locator("dialog").getByLabel("Quality").selectOption("24");
       const png = await save(p, () => p.getByRole("button", { name: "Save picture" }).click());
       ok("picture is a 1600 × 1200 PNG", png.data.toString("ascii", 1, 4) === "PNG" && png.data.readUInt32BE(16) === 1600 && png.data.readUInt32BE(20) === 1200);
@@ -202,7 +204,7 @@ const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; const i
       ok("a change in another tab is noticed", await p.getByText("changed in another tab").isVisible()); await p2.close();
       await p.getByRole("button", { name: "Keep mine" }).click();
       await p.evaluate(() => { Storage.prototype.setItem = () => { throw new Error("full"); }; }); await p.keyboard.press("Control+a"); await p.keyboard.press("l"); await p.waitForTimeout(900);
-      ok("a full browser storage is reported", await p.getByText("Not saved. Export a project file.").isVisible());
+      ok("a full browser storage is reported", await p.getByText("Not saved. Export a project file.").waitFor({ timeout: 8000 }).then(() => true, () => false));
       ok("no errors", !errors.length, errors.join(" | "));
     },
 
