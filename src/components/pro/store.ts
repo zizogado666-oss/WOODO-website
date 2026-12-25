@@ -87,6 +87,9 @@ export function loadUi(): Ui {
 }
 export const saveUi = (u: Ui) => write(UI, { ...u, tools: u.pro });
 
+/** Only there in the desktop program (desktop/preload.cjs): saves the page as a PDF. */
+export const desktop = (globalThis as { woodo?: { pdf: (name: string) => Promise<"saved" | "canceled" | "failed"> } }).woodo;
+
 export function download(name: string, data: Blob | string) {
   const url = typeof data === "string" ? data : URL.createObjectURL(data), a = document.createElement("a");
   a.href = url; a.download = name.replace(/[\\/:*?"<>|]+/g, "-"); a.click();

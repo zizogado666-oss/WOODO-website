@@ -65,6 +65,15 @@ After changing a model, material or style, redraw its pictures: `node scripts/st
 
 Research, sources and the comparison with other programs: `docs/benchmark.md`. What is built, what is missing, what needs an outside service, and the test report: `docs/roadmap.md`. Nothing the studio prints is confirmed for production.
 
+### Desktop program
+The same studio as a program for Mac and Windows: `desktop/`. It contains the owner version **with costs**, so do not hand it to customers.
+
+- **Build all three zips:** `npm ci && npm ci --prefix desktop`, then `node desktop/build.cjs`. They land in `desktop/dist` (not in git). On Linux this also needs `zip`, `wine` with its 32-bit part, and [`rcodesign`](https://github.com/indygreg/apple-platform-rs) to seal the Mac program.
+- **Test it:** `node tests/desktop.cjs`.
+- **How it works:** `DESKTOP=1 next build` writes the studio as plain files, `main.cjs` shows them at the fixed address `woodo://studio`. Changing that address or `productName` would hide the projects already saved.
+- **Where work is kept:** Windows `%APPDATA%\WOODO Studio`, Mac `~/Library/Application Support/WOODO Studio`. Installing a newer version keeps it.
+- **No paid certificate:** both systems warn the first time it is opened. Removing the warning needs an Apple Developer membership and a Windows signing certificate. It does not update itself.
+
 ### Saved versions
 - **Studio one**: commit `c654e1ccdc387ab2a80de3a55804da4f8e5c3658` on `studio-pro` (24 December 2026). To look at it again: `git checkout c654e1c`.
 

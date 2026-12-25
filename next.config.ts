@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/", destination: "/en", permanent: false }];
   },
+  // The desktop program carries the pages as plain files, without a server to shrink images or redirect.
+  ...(process.env.DESKTOP && { output: "export", images: { unoptimized: true }, redirects: undefined }),
 };
 
 export default nextConfig;

@@ -6,6 +6,7 @@ import Logo from "../Logo";
 import { useT } from "./bits";
 import type { Demo } from "./demos";
 import Examples from "./Examples";
+import { desktop } from "./store";
 
 const TURNS = 24; // pictures in the turning strip
 /** The first screen: a whole room, or one piece. Neither is the default. */
@@ -17,7 +18,7 @@ export default function Welcome({ lang, recent, onRoom, onPiece, onRecent, onExa
   return (
     <main className="absolute inset-0 z-30 flex flex-col overflow-y-auto bg-(--bg)">
       <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2 px-6 pt-6 pb-6 min-[900px]:px-10 min-[900px]:pt-8">
-        <div><p className="flex items-center gap-3 text-(--dim)"><Link href={`/${lang}`} aria-label={t({ en: "WOODO home page", ar: "الصفحة الرئيسية لوودو" })} className="text-(--text)"><Logo className="h-[15px]" /></Link>{t({ en: "Welcome to WOODO Studio", ar: "مرحبًا بك في استوديو وودو" })}</p><h2 className="mt-3 font-display text-[clamp(32px,4.6vw,64px)] leading-[1.04]">{t({ en: "Design your perfect space.", ar: "صمم مساحتك المثالية." })}</h2></div>
+        <div><p className="flex items-center gap-3 text-(--dim)">{desktop ? <span className="text-(--text)"><Logo className="h-[15px]" /></span> : <Link href={`/${lang}`} aria-label={t({ en: "WOODO home page", ar: "الصفحة الرئيسية لوودو" })} className="text-(--text)"><Logo className="h-[15px]" /></Link>}{t({ en: "Welcome to WOODO Studio", ar: "مرحبًا بك في استوديو وودو" })}</p><h2 className="mt-3 font-display text-[clamp(32px,4.6vw,64px)] leading-[1.04]">{t({ en: "Design your perfect space.", ar: "صمم مساحتك المثالية." })}</h2></div>
         <nav className="flex flex-wrap items-center gap-2">{recent && <button type="button" className="pro-b pro-line !min-h-11 !px-4" onClick={onRecent}>{t({ en: `Continue ${recent}`, ar: `أكمل ${recent}` })}</button>}<Link href={`/${other(lang)}/studio/pro`} lang={other(lang)} className="pro-b !min-h-11 !px-3">{lang === "ar" ? "English" : "العربية"}</Link></nav>
       </header>
       <div className="flex min-h-[640px] flex-1 flex-col gap-3 px-3 pb-3 min-[900px]:min-h-[420px] min-[900px]:flex-row">

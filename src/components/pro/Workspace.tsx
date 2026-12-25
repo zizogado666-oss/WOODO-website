@@ -5,7 +5,7 @@ import { other, type L, type Lang } from "@/lib/i18n";
 import Logo from "../Logo";
 import { parseSpec } from "../studio/model";
 import { dress, finishRoom, isLittle, restyle, restyleRoom, addSet } from "./auto";
-import { Choice, Env, Icon, IconButton, type IconName, lengthText, Menu, MenuItem, Section, Split, unitName } from "./bits";
+import { Choice, Env, Icon, IconButton, type IconName, lengthText, Menu, MenuItem, Section, Split, unitName, words } from "./bits";
 import { Ask, Help } from "./Ask";
 import { SwapMaterial } from "./Arrange";
 import { distribute, group, styleFrom, ungroup, wear, wholeGroups, type Styled } from "./arrange";
@@ -39,7 +39,7 @@ import { bounds, centreOf, roomType, type Room } from "./room";
 import RoomPanel from "./RoomPanel";
 import { pack, unpack } from "./share";
 import type { Stage, StageState, Tool } from "./stage";
-import { asCopy, download, isKeyOf, lastProject, loadAim, loadCatalogue, loadJob, loadPrices, loadScraps, loadSheet, loadShop, loadUi, removeProject, saveAim, saveCatalogue, saveJob, savePrices, saveProject, saveScraps, saveSheet, saveShop, saveThumb, saveUi, type Mode, type Theme, type Ui } from "./store";
+import { asCopy, desktop, download, isKeyOf, lastProject, loadAim, loadCatalogue, loadJob, loadPrices, loadScraps, loadSheet, loadShop, loadUi, removeProject, saveAim, saveCatalogue, saveJob, savePrices, saveProject, saveScraps, saveSheet, saveShop, saveThumb, saveUi, type Mode, type Theme, type Ui } from "./store";
 import { styleOf } from "./styles";
 import { CameraMenu, Compare, DrawMenu, MODES, PieceBar, Share, StatusBar, TOOLS, WalkBar } from "./Tools";
 import { plainSet, shows, type Show } from "./modes";
@@ -76,7 +76,7 @@ type Dialog = "" | "versions" | "details" | "projects" | "picture" | "export" | 
 const fromLink = (search: string, name: string) => fromSpec(parseSpec(new URLSearchParams(search)), name);
 
 export default function Workspace({ lang }: { lang: Lang }) {
-  const ar = lang === "ar", t = (l: L) => l[lang], wide = useWide();
+  const ar = lang === "ar", t = (l: L) => words(l, lang), wide = useWide();
   const [start] = useState(() => {
     const q = location.search, last = lastProject(), empty = blank(t({ en: "My design", ar: "تصميمي" }), "cm"); let here = false; try { here = sessionStorage.getItem(HERE) === "1"; } catch { /* storage is off */ }
     if (!/[?&]t=/.test(q)) return { p: last ?? empty, arch: false, welcome: !SHARED.test(location.hash) && !(here && last), last };
@@ -255,7 +255,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
     for (const [n, i] of list.entries()) { setNote(t({ en: `Drawing sheet ${n + 1} of ${list.length}`, ar: `رسم الورقة ${n + 1} من ${list.length}` })); await new Promise((r) => setTimeout(r, 30)); pics[i.id] = picture({ items: [{ ...i, pos: [0, 0, 0], rot: [0, 0, 0] }], room: null }, 900, 640, 6); }
     setNote(""); setPaper({ kind: "spec", shot: "", pics, ids: [...ids] });
   };
-  useEffect(() => { if (!paper) return; const id = setTimeout(() => window.print(), 300); return () => clearTimeout(id); }, [paper]); // lets the picture reach the page first
+  useEffect(() => { if (!paper) return; const id = setTimeout(() => { if (!desktop) return window.print(); desktop.pdf(file("pdf", { customer: "summary", spec: "specification sheets", board: "material board", shop: "workshop set", labels: "labels", orders: "orders", cost: "costs", offer: "quotation" }[paper.kind])).then((r) => { if (r !== "canceled") setNote(r === "saved" ? t({ en: "Saved. Print it from the window that opens, at 100%.", ar: "حُفظ. اطبعه من النافذة التي تُفتح، بنسبة 100%." }) : t({ en: "The PDF could not be saved. If it is open in another program, close it and try again.", ar: "تعذر حفظ ملف PDF. إن كان مفتوحًا في برنامج آخر فأغلقه وحاول مرة أخرى." })); }); }, 300); return () => clearTimeout(id); }, [paper]); // lets the picture reach the page first
   useEffect(() => setPaper(null), [items, room]); // the set stays ready until something changes, because some phones print after the page has moved on
   const cutCsv = () => download(file("cut-list.csv"), new Blob([csv([["Code", "Board", "Piece", "Qty", "Length mm", "Width mm", "Thickness mm", "Material", "Finish", "Edge banding", "kg each", "Notes", "Cut length mm", "Cut width mm", "Banded edges", "May be turned"].map((h, i) => (ar ? ["الكود", "اللوح", "القطعة", "العدد", "الطول مم", "العرض مم", "السمك مم", "الخامة", "التشطيب", "شريط الحافة", "كجم للقطعة", "ملاحظات", "طول القص مم", "عرض القص مم", "الحواف المغطاة", "يمكن لفه"][i] : h)),
     ...(data?.cost.rows ?? []).map((r) => [r.code, t(r.name), r.piece, r.qty, r.l, r.w, r.t, t(material(r.look.m).label), `${t(finish(r.look.f).label)}${r.look.c ? ` ${r.look.c}` : ""}`, edgeText(r, t), +r.kg.toFixed(2), r.notes.map(t).join(" / "), r.cl, r.cw, r.edges.join(" "), r.turn ? t({ en: "yes", ar: "نعم" }) : t({ en: "no", ar: "لا" })])])], { type: "text/csv" }));
@@ -268,8 +268,10 @@ export default function Workspace({ lang }: { lang: Lang }) {
     s.set({ ...state, items: next.items.filter((i) => i.kind !== "piece" || template(i.tpl)!.group !== "people"), room: next.room, ids: [], part: null, bare: true, walk: false, ajar: [], alone: false, apart: 0, ortho: false, show: "real", upright: false, cut: null });
     if (best) s.look(best.at, best.to, best.fov, 0); else s.view("iso", true); const url = s.shot(w, h, "#e3ded3", "image/webp", 0.85, n, 2500); s.set(state); s.look(back.at, back.to, back.fov, 0); return url;
   };
-  const share = () => { setLink(""); setDialog("share"); pack(project).then((c) => setLink(`${location.origin}/${lang}/studio/pro#d=${c}`)).catch(() => setNote(t({ en: "This browser cannot make a link. Export a project file instead.", ar: "هذا المتصفح لا يستطيع إنشاء رابط. صدّر ملف المشروع بدلًا منه." }))); };
-  const quote = () => { setLink(""); setDialog("quote"); pack(project).then((c) => setLink(`${location.origin}/${lang}/studio/pro#d=${c}`)).catch(() => {}); };
+  /** The program has no web address to put in a link, so it sends the same contents as a file. */
+  const sendFile = async () => { const copy = await unpack(await pack(project)); if (!copy) return; download(file("woodo.json"), new Blob([JSON.stringify(copy)], { type: "application/json" })); setNote(t({ en: "Send the file by email or WhatsApp. It opens in WOODO Studio under Projects, and carries no prices, notes or customer details.", ar: "أرسل الملف بالبريد أو واتساب. يُفتح في استوديو وودو من «المشاريع»، ولا يحمل أسعارًا أو ملاحظات أو بيانات العميل." })); };
+  const share = () => { if (desktop) return void sendFile(); setLink(""); setDialog("share"); pack(project).then((c) => setLink(`${location.origin}/${lang}/studio/pro#d=${c}`)).catch(() => setNote(t({ en: "This browser cannot make a link. Export a project file instead.", ar: "هذا المتصفح لا يستطيع إنشاء رابط. صدّر ملف المشروع بدلًا منه." }))); };
+  const quote = () => { setLink(""); setDialog("quote"); if (!desktop) pack(project).then((c) => setLink(`${location.origin}/${lang}/studio/pro#d=${c}`)).catch(() => {}); };
   const options = [
     { label: { en: "Summary for you", ar: "ملخص لك" }, about: { en: "A picture, the floor plan and the list of pieces on A4. Print it or save it as a PDF.", ar: "صورة والمسقط الأفقي وقائمة القطع على A4. اطبعها أو احفظها PDF." }, run: () => print("customer") },
     { label: { en: "Specification sheets", ar: "أوراق المواصفات" }, about: { en: "One page for each piece: picture, drawings with sizes, materials and fittings. For the chosen pieces, or all of them.", ar: "صفحة لكل قطعة: صورة ورسومات بالمقاسات والخامات والإكسسوارات. للقطع المختارة أو كلها." }, run: specs },
@@ -320,7 +322,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
     cmd("grid", "Floor grid", "شبكة الأرضية", "G", flip("grid")), cmd("dims", "Measurements", "المقاسات", "D", flip("dims")), cmd("snap", "Snapping", "الالتقاط", "S", flip("snap")), cmd("local", "Move along the piece or the room", "التحريك باتجاه القطعة أو الغرفة", "X", flip("local")),
     cmd("version", "Save a version", "حفظ نسخة", "Ctrl+S", () => saveVersion()), cmd("compare", "Compare versions", "قارن النسخ", undefined, () => setDialog("versions")), cmd("details", "Name, customer and stage", "الاسم والعميل والمرحلة", undefined, () => setDialog("details")), cmd("spec", "Specification sheets", "أوراق المواصفات", undefined, specs, !items.length), cmd("matboard", "Material board", "لوحة الخامات", undefined, () => print("board"), !items.length), cmd("projects", "Projects", "المشاريع", "Ctrl+O", () => { thumb(); setDialog("projects"); }), cmd("picture", "Picture", "صورة", undefined, () => setDialog("picture"), !items.length), cmd("print", ui.pro ? "Workshop drawings" : "Print a summary", ui.pro ? "رسومات الورشة" : "اطبع ملخصًا", "Ctrl+P", () => print(ui.pro ? "shop" : "customer"), !items.length), cmd("export", "Export", "تصدير", undefined, () => setDialog("export"), !items.length),
     cmd("p-left", "Library and scene panel", "لوحة المكتبة والمشهد", undefined, () => panel("left")), cmd("p-right", "Properties panel", "لوحة الخصائص", undefined, () => panel("right")), ...(ui.pro ? tabs : []).map(([v, l]) => cmd(`tab-${v}`, l.en, l.ar, undefined, () => { setTab(v); setUi((u) => ({ ...u, open: { ...u.open, dock: true } })); setSheetOpen("dock"); })),
-    ...THEMES.map(([v, l]) => cmd(`theme-${v}`, `${l.en} theme`, `مظهر ${l.ar}`, undefined, () => setUi((u) => ({ ...u, theme: v })))), cmd("lang", "العربية (Arabic)", "English", undefined, () => location.assign(`/${other(lang)}/studio/pro`)), cmd("site", "Back to the website", "العودة إلى الموقع", undefined, () => location.assign(`/${lang}`)), cmd("full", "Full screen", "ملء الشاشة", "Shift+F", full),
+    ...THEMES.map(([v, l]) => cmd(`theme-${v}`, `${l.en} theme`, `مظهر ${l.ar}`, undefined, () => setUi((u) => ({ ...u, theme: v })))), cmd("lang", "العربية (Arabic)", "English", undefined, () => location.assign(`/${other(lang)}/studio/pro`)), ...(desktop ? [] : [cmd("site", "Back to the website", "العودة إلى الموقع", undefined, () => location.assign(`/${lang}`))]), cmd("full", "Full screen", "ملء الشاشة", "Shift+F", full),
     cmd("find", "Type what you want", "اكتب ما تريد", "Ctrl+K", () => setDialog("find")), cmd("keys", "Keyboard and mouse", "لوحة المفاتيح والماوس", "?", () => setDialog("keys")), cmd("help", "How do I…", "كيف أقوم بـ…", "F1", () => setDialog("help")),
     cmd("group", "Keep together", "اجمعها معًا", "Ctrl+G", () => { change((all) => group(all, ids)); setNote(t({ en: "They now move together. Click one again to change it alone.", ar: "تتحرك الآن معًا. انقر واحدة مرة أخرى لتعديلها وحدها." })); }, sel.length < 2), cmd("ungroup", "Separate", "افصلها", "Ctrl+Shift+G", () => change((all) => ungroup(all, ids)), !sel.some((i) => i.group)),
     cmd("style", "Copy its look", "انسخ مظهرها", "Shift+C", () => { if (one?.kind !== "piece") return; setStyled(styleFrom(one)); setNote(t({ en: `Look of ${one.name} copied. Choose other pieces and press Shift+V.`, ar: `نُسخ مظهر ${one.name}. اختر قطعًا أخرى واضغط Shift+V.` })); }, one?.kind !== "piece" || isProp(one)),
@@ -414,12 +416,13 @@ export default function Workspace({ lang }: { lang: Lang }) {
   const editPiece = () => { if (wide) setUi((u) => ({ ...u, open: { ...u.open, right: true } })); else setSheetOpen("props"); };
   const on = { open: swing, fitted: (v: Verdict) => { fitted(v); }, opening: (id: string) => { pickIds([]); setChosen(id); setLeft("room"); if (wide) setUi((u) => ({ ...u, open: { ...u.open, left: true } })); else setSheetOpen("room"); }, twice: (id: string) => { pickIds([id]); stage.current?.focus([id]); editPiece(); }, pace: (p: { fps: number; mode: string }) => setPace((o) => (p.fps ? { fps: p.fps, mode: p.mode } : o)) };
   const bar = sel.length > 0 && <PieceBar one={one} many={sel.length > 1} room={!!room} ajar={!!one && ajar.includes(one.id)} act={{ edit: editPiece, turn: () => one && change((all) => all.map((i) => (i.id === one.id ? { ...i, rot: [i.rot[0], (i.rot[1] + 90) % 360, i.rot[2]] as Item["rot"] } : i))), open: () => one && swing(one.id), fit: fitWall, looks: () => setDialog("woods"), duplicate: act.duplicate, replace: () => setDialog("swap"), lock: () => flag(ids, "locked"), hide: () => flag(ids, "hidden"), remove: act.remove, focus: () => stage.current?.focus(ids) }} more={(["group", "ungroup", "style", "wear", "swapmat"] as const).flatMap((id) => { const c = commands.find((x) => x.id === id)!; return c.off ? [] : [c]; })} />;
+  const brand = <><Logo className="h-[15px]" /><span className="font-display text-[15px] max-[1240px]:hidden">{t({ en: "Studio", ar: "استوديو" })}</span></>;
 
   return (
     <Env value={env}>
-      <div ref={root} className="pro no-print flex h-dvh flex-col overflow-hidden" data-theme={ui.theme}>
+      <div ref={root} className="pro no-print relative flex h-dvh flex-col overflow-hidden" data-theme={ui.theme}>
         {!showing && <header className="flex items-center gap-1 border-b border-(--line) bg-(--panel) px-2">
-          <Link href={`/${lang}`} className="flex min-h-12 items-center gap-2.5 px-2 max-[640px]:hidden" aria-label={t({ en: "WOODO studio. Back to the website", ar: "استوديو وودو. العودة للموقع" })}><Logo className="h-[15px]" /><span className="font-display text-[15px] max-[1240px]:hidden">{t({ en: "Studio", ar: "استوديو" })}</span></Link>
+          {desktop ? <span className="flex min-h-12 items-center gap-2.5 px-2">{brand}</span> : <Link href={`/${lang}`} className="flex min-h-12 items-center gap-2.5 px-2 max-[640px]:hidden" aria-label={t({ en: "WOODO studio. Back to the website", ar: "استوديو وودو. العودة للموقع" })}>{brand}</Link>}
           <button type="button" className="pro-b min-w-0 border-(--line) min-[641px]:border-s min-[641px]:!ps-4" onClick={() => run("projects")} title={`${t({ en: "Projects", ar: "المشاريع" })} (Ctrl+O)`}><span className="truncate font-medium">{meta.name}</span><Icon name="down" /></button>
           <span role="status" className={`truncate px-2 max-[1240px]:sr-only ${saved === "no" ? "!not-sr-only text-(--alert)" : "text-(--dim)"}`}>{status}</span>
           {wide && <Menu label={t({ en: `Work as: ${t(MODES.find((m) => m.id === ui.mode)!.label)}`, ar: `وضع العمل: ${t(MODES.find((m) => m.id === ui.mode)!.label)}` })} icon="tune" text={t(MODES.find((m) => m.id === ui.mode)!.label)}>{(close) => <div className="w-[300px] max-w-full">{MODES.map((m) => <MenuItem key={m.id} icon={m.icon} data-mode={m.id} aria-pressed={m.id === ui.mode} onClick={() => { close(); setMode(m.id); }}><span className="block py-1.5 leading-snug"><span className="block">{t(m.label)}</span><span className="block text-[13px] text-(--dim)">{t(m.about)}</span></span></MenuItem>)}</div>}</Menu>}

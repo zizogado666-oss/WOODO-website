@@ -3,10 +3,14 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Rea
 import type { L, Lang } from "@/lib/i18n";
 import type { Formula } from "./furniture";
 import { finish, material, takesFinish, type Custom, type Look, type Material } from "./materials";
+import { desktop } from "./store";
 import { evaluate, show, type Unit } from "./units";
 
 export const Env = createContext<{ lang: Lang; unit: Unit; /** What the open design is made of already. */ used?: Look[]; /** Keeps one of the person's own materials with the design, or takes it out. */ onMat?: (c: Custom, gone?: boolean) => void }>({ lang: "en", unit: "mm" });
-export const useT = () => { const { lang } = useContext(Env); return (l: L) => l[lang]; };
+/** The desktop program has no browser to speak of: the same sentences, about the computer. */
+export const onComputer = (s: string) => s.replace(/in this browser( on this device)?/g, "on this computer").replace(/(t)his browser/gi, "$1his computer").replace(/The browser/g, "The program").replace(/في هذا المتصفح( على هذا الجهاز)?/g, "على هذا الكمبيوتر").replace(/هذا المتصفح/g, "هذا الكمبيوتر").replace(/في المتصفح/g, "على الكمبيوتر").replace(/مساحة المتصفح/g, "مساحة الكمبيوتر").replace(/المتصفح/g, "البرنامج");
+export const words = (l: L, lang: Lang) => (desktop ? onComputer(l[lang]) : l[lang]);
+export const useT = () => { const { lang } = useContext(Env); return (l: L) => words(l, lang); };
 export const unitName: Record<Unit, L> = { mm: { en: "mm", ar: "مم" }, cm: { en: "cm", ar: "سم" }, m: { en: "m", ar: "م" }, ft: { en: "ft and in", ar: "قدم وبوصة" }, in: { en: "in", ar: "بوصة" } };
 export const lengthText = (mm: number, unit: Unit, lang: Lang) => (unit === "ft" ? show(mm, unit) : `${show(mm, unit)} ${unitName[unit][lang]}`);
 export const useSay = () => { const { lang, unit } = useContext(Env); return (mm: number) => lengthText(mm, unit, lang); };

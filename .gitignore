@@ -40,3 +40,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 /raw
+
+# desktop program
+/desktop/node_modules
+/desktop/site
+/desktop/dist
+/desktop/build

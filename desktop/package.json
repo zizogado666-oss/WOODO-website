@@ -1,0 +1,27 @@
+{
+  "name": "woodo-studio",
+  "productName": "WOODO Studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WOODO Studio",
+  "author": "WOODO",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build": "node build.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "woodo.studio",
+    "files": ["main.cjs", "preload.cjs", "site/**"],
+    "electronLanguages": ["en", "en-US", "ar"],
+    "afterPack": "./sign.cjs",
+    "mac": { "target": "dir", "identity": null, "icon": "build/mac.png", "category": "public.app-category.graphics-design" },
+    "win": { "target": "nsis" },
+    "nsis": { "artifactName": "${productName} Setup.${ext}", "differentialPackage": false },
+    "publish": null
+  }
+}
