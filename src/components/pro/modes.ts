@@ -86,5 +86,5 @@ export function mirrorBall(rig: Rig): Scene {
 /** A sheet of paper that curves up behind the piece, whichever side it is seen from. */
 export function sweep(colour: string, wide: number): Mesh<LatheGeometry, MeshStandardMaterial> {
   const R = Math.max(4200, wide * 4), bend = R * 0.34, high = R * 1.1, pts: Vector2[] = [new Vector2(0.01, 0)]; for (let i = 0; i <= 24; i++) { const a = (i / 24) * Math.PI * 0.5; pts.push(new Vector2(R - bend + Math.sin(a) * bend, bend - Math.cos(a) * bend)); } pts.push(new Vector2(R, high));
-  const m = new Mesh(new LatheGeometry(pts, 128), new MeshStandardMaterial({ color: colour, roughness: 0.82, side: BackSide })); plainly(m.material, "paper"); m.receiveShadow = true; m.position.copy(new Vector3(0, -1, 0)); return m;
+  const m = new Mesh(new LatheGeometry(pts, 128), new MeshStandardMaterial({ color: colour, roughness: 0.82, side: BackSide })); m.material.defines = { ...m.material.defines, GROUND: "" }; plainly(m.material, "paper"); m.receiveShadow = true; m.position.copy(new Vector3(0, -1, 0)); return m;
 }

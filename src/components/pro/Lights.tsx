@@ -2,7 +2,8 @@
 import { Check, Choice, Icon, Num, Section, useT } from "./bits";
 import { allLights, controls, hasLight, lit, place, places, TINTS, WHITES } from "./glow";
 import { circuits, tapes } from "./lights";
-import { backs, rigs, type LightSet, type Set_ } from "./modes";
+import LightSets from "./LightSets";
+import type { Set_ } from "./modes";
 import { isProp, make, type Item, type Scene } from "./project";
 import { Slide } from "./RoomPanel";
 import type { Room } from "./room";
@@ -16,6 +17,7 @@ export default function Lights({ items, ids, room, onTry, onRoom, onNote, spare,
   const of = places.map((q) => ({ q, its: shown.filter((i) => (!only || only.includes(i.id)) && q.of(i)) })).filter((x) => x.its.length);
   return (
     <div className="h-full overflow-y-auto">
+      <Section title={t({ en: "Light set-up", ar: "إعداد الإضاءة" })}><LightSets room={room} onRoom={onRoom} set={set} onSet={onSet} /></Section>
       <Section title={t({ en: "Add light in one press", ar: "أضف إضاءة بضغطة" })}>
         <p className="text-(--dim)">{only ? t({ en: "Only for the pieces you have chosen.", ar: "للقطع المختارة فقط." }) : t({ en: "For the whole design. Choose pieces first to light only those.", ar: "للتصميم كله. اختر قطعًا أولًا لإضاءتها وحدها." })}</p>
         {!of.length && <p>{t({ en: "Add a cabinet, a wardrobe, shelves, a mirror or a bed, and the places it can carry light appear here.", ar: "أضف وحدة أو دولابًا أو أرففًا أو مرآة أو سريرًا لتظهر هنا أماكن الإضاءة الممكنة." })}</p>}
@@ -30,12 +32,6 @@ export default function Lights({ items, ids, room, onTry, onRoom, onNote, spare,
         <Check label={t({ en: "Doors and drawers open", ar: "الأبواب والأدراج مفتوحة" })} value={open} onChange={onDoors} />
         {room && l && <Slide label={t({ en: "Dimmer", ar: "شدة الإضاءة" })} value={l.leds ?? 1} min={0} max={1} step={0.05} onChange={(leds) => onRoom({ ...room, light: { ...l, leds } }, "leds")} ends={[t({ en: "Off", ar: "مطفأة" }), t({ en: "Full", ar: "كاملة" })]} />}
         {room && l && <div className="grid grid-cols-2 gap-1.5"><button type="button" className="pro-b pro-line" aria-pressed={l.preset !== "evening"} onClick={() => onRoom({ ...room, light: { ...l, preset: "morning", lamps: false } })}>{t({ en: "See it by day", ar: "شاهدها نهارًا" })}</button><button type="button" className="pro-b pro-line" aria-pressed={l.preset === "evening"} onClick={() => onRoom({ ...room, light: { ...l, preset: "evening", lamps: true } })}>{t({ en: "See it at night", ar: "شاهدها ليلًا" })}</button></div>}
-      </Section>}
-      {!room && <Section title={t({ en: "Photo studio", ar: "استوديو التصوير" })}>
-        <p className="text-(--dim)">{t({ en: "How a single piece is lit for its picture.", ar: "إضاءة القطعة المفردة عند تصويرها." })}</p>
-        <div className="grid grid-cols-2 gap-1.5">{(Object.keys(rigs) as LightSet[]).map((k) => <button key={k} type="button" data-rig={k} className="pro-b pro-line !whitespace-normal leading-tight" aria-pressed={set.light === k} onClick={() => onSet({ ...set, light: k })}>{t(rigs[k].label)}</button>)}</div>
-        <p className="mt-1 text-(--dim)">{t({ en: "Paper behind it", ar: "الورق خلفها" })}</p>
-        <div className="flex flex-wrap gap-1.5">{backs.map(([c, name]) => <button key={c || "none"} type="button" title={t(name)} aria-label={t(name)} aria-pressed={set.back === c} data-back={c || "none"} onClick={() => onSet({ ...set, back: c })} className="grid h-9 w-9 cursor-pointer place-items-center border border-black/25 aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-(--mark)" style={{ background: c || undefined }}>{!c && <Icon name="close" />}</button>)}</div>
       </Section>}
       {rings.length > 0 && <Section title={t({ en: "Circuits and drivers", ar: "الدوائر والمحولات" })}>
         <ul className="grid gap-3">{rings.map((c) => <li key={c.ring} data-ring={c.ring} className="grid gap-0.5 border-s-2 border-(--line) ps-3">

@@ -64,6 +64,9 @@ if (uRay.x > .5) {
     vec4 m = follow(from, geometryNormal, D, 2600., 9., fract(d2 + s * .5497005), 1.1, 1100.); near += m.rgb * m.a; open += 1. - m.a;
   }
   open *= .5; irradiance = irradiance * open + near * .5 * PI;
+  #ifdef GROUND // the studio floor: it hardly takes light back from the piece, and darkens towards the line where the piece stands
+  irradiance *= .35; reflectedLight.directDiffuse *= mix(.45, 1., open);
+  #endif
   float s = uRay.y, a = 6.2831853 * fract(d1 + s * .8191725), e = fract(d0 + s * .6710436), j = fract(d2 + s * .5497005); vec3 up = abs(geometryNormal.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.);
   #define SPREAD( N_, rough_, out_ ) { float al = (rough_) * (rough_), ct = sqrt((1. - e) / (1. + (al * al - 1.) * e)), sn = sqrt(max(0., 1. - ct * ct)); vec3 T = normalize(cross(up, N_)), B = cross(N_, T), R = reflect(-geometryViewDir, normalize(T * (sn * cos(a)) + B * (sn * sin(a)) + (N_) * ct)); if (dot(R, N_) > 0.) { vec4 m = follow(from, N_, R, 7000., 14., j, 6., 0.); out_ = mix(out_, m.rgb, m.a); } }
   if (material.roughness < .6) SPREAD( geometryNormal, material.roughness, radiance ) else radiance *= .3 + .7 * open;

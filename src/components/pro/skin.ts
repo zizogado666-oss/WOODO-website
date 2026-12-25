@@ -101,6 +101,11 @@ export function pair(id: string | null, url: string | null, then: () => void): P
     .catch(() => { waiting.delete(id); pictures.on?.(); }); // the plain colour stays
   return p;
 }
+/** Any other picture the drawing needs, at the size this device can hold. */
+export function picture(url: string, then: (t: Texture) => void) {
+  if (waiting.has(url)) return void waiting.get(url)!.push(() => void load(url, true, pictures.side * 2).then(then)); waiting.set(url, []); const end = () => { const l = waiting.get(url) ?? []; waiting.delete(url); l.forEach((x) => x()); pictures.on?.(); };
+  load(url, true, pictures.side * 2).then((t) => { then(t); end(); }).catch(end);
+}
 /** Resolves when every photograph asked for so far has arrived or failed. */
 export async function pictured(limit = 20000) { const t = Date.now(); while (waiting.size && Date.now() - t < limit) await new Promise((r) => setTimeout(r, 40)); }
 

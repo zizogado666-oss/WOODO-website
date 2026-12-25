@@ -19,3 +19,7 @@ export const SCREEN = "vec3 screen(vec3 c){ return mix(12.92 * c, 1.055 * pow(ma
 export function balance([r, g, b]: readonly number[], pull = 0.5): [number, number, number] {
   const y = r * 0.2126 + g * 0.7152 + b * 0.0722, w = [r, g, b].map((v) => Math.min(1.6, Math.max(0.7, (y / Math.max(1e-6, v)) ** pull))), k = y / Math.max(1e-6, r * w[0] * 0.2126 + g * w[1] * 0.7152 + b * w[2] * 0.0722); return w.map((v) => v * k) as [number, number, number];
 }
+/** The photographer's own wishes on top of what the light asked for: exposure in stops, warmer or cooler, softer or harder. Drawings made of lines are left alone. */
+export function graded([r, g, b, w]: readonly number[], [ev, warm, punch]: readonly number[]): [number, number, number, number] {
+  if (w < 0) return [r, g, b, w]; const m = [1 + 0.16 * warm, 1, 1 - 0.24 * warm], k = 2 ** ev / (m[0] * 0.2126 + 0.7152 + m[2] * 0.0722); return [r * m[0] * k, g * k, b * m[2] * k, (w || 1) * (1 + 0.28 * punch)];
+}

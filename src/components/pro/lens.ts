@@ -42,10 +42,10 @@ export function createLens(renderer: WebGLRenderer) {
     get count() { return n; }, target: one, /** Bounced light can be switched off, as on a slow device. */ bounce: true,
     reset() { n = 0; },
     /** Adds one more exposure. */
-    add(scene: Scene, camera: PerspectiveCamera | OrthographicCamera, rise = 0) { // rise: how far the film is shifted up, to keep walls upright
+    add(scene: Scene, camera: PerspectiveCamera | OrthographicCamera, rise = 0, shift: [number, number] = [0, 0]) { // rise: how far the film is shifted up, to keep walls upright; shift: moved sideways and down, both as shares of the height
       renderer.getDrawingBufferSize(size); const [W, H] = [size.x, size.y];
       if (one.width !== W || one.height !== H) { for (const t of pair) t.setSize(W, H); sum.setSize(W, H); n = 0; }
-      const [jx, jy] = drops(n), auto = renderer.autoClear, now = pair[n % 2], before = pair[(n + 1) % 2]; camera.setViewOffset(W, H, jx - 0.5, jy - 0.5 + rise * H, W, H);
+      const [jx, jy] = drops(n), auto = renderer.autoClear, now = pair[n % 2], before = pair[(n + 1) % 2]; camera.setViewOffset(W, H, jx - 0.5 + shift[0] * H, jy - 0.5 + (rise + shift[1]) * H, W, H);
       // The first exposure has nothing to look back at
       ray.uDepth.value = n ? before.depthTexture : null; ray.uPast.value = n ? sum.texture : null; // never bound before it has been drawn at this size
       ray.uProj.value.copy(camera.projectionMatrix); ray.uProjInv.value.copy(camera.projectionMatrixInverse); ray.uRay.value.set(this.bounce && n > 0 ? 1 : 0, n, useSum ? 1 / Math.max(1, n) : 1, ray.uRay.value.w);

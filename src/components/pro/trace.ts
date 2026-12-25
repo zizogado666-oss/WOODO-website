@@ -127,7 +127,8 @@ vec4 follow(vec3 o, vec3 d, out vec3 alb, out vec4 shape){
   for (int step_ = 0; step_ < uDeep + 14; step_++) {
     Hit h; vec3 none = vec3(1.); bool met = walk(o, d, 1e7, false, eye, h, none);
     if (!eye) { vec3 e; if (sheet(o, d, met && mod(h.tag, 4.) < 2.5 ? h.t : 1e7, sharp, pb, e)) { L += T * (deep > 0 ? min(e, vec3(uFlat / uGain)) : e); break; } }
-    if (!met) { if (eye && !told) { cover = uBack.a; L += T * (uBack.a > .5 ? uBack.rgb : vec3(0.)); alb = vec3(1.); if (uBack.a > 1.5) L = T * sky(d); } else L += T * sky(d); break; }
+    // The garden seen through a window is shown darker than it is, as photographers do, or it would only be white
+    if (!met) { if (eye && !told) { cover = uBack.a; L += T * (uBack.a > .5 ? uBack.rgb : vec3(0.)); alb = vec3(1.); if (uBack.a > 1.5) L = T * sky(d); } else { vec3 far_ = sky(d) * (deep == 0 ? .35 : 1.); L += T * far_; if (!told && deep == 0) alb = clamp(far_ * uGain, vec3(.02), vec3(8.)); } break; }
     gM = int(h.tag / 8.); far += h.t; wide += cone * h.t; vec3 P = o + d * h.t, V = -d; float kind = K(6).x;
     vec4 a0 = at1(uV0, h.i.x), a1 = at1(uV0, h.i.y), a2 = at1(uV0, h.i.z), w0 = at1(uV1, h.i.x), w1 = at1(uV1, h.i.y), w2 = at1(uV1, h.i.z); vec3 G = h.n;
     vec3 N = h.b.x * vec3(a0.xy, 0.) + h.b.y * vec3(a1.xy, 0.) + h.b.z * vec3(a2.xy, 0.); { vec3 n0 = vec3(a0.xy, 1. - abs(a0.x) - abs(a0.y)), n1 = vec3(a1.xy, 1. - abs(a1.x) - abs(a1.y)), n2 = vec3(a2.xy, 1. - abs(a2.x) - abs(a2.y));
@@ -173,13 +174,14 @@ void main(){ ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(tL, 0) - 1; vec4 
   if (uFirst > .5) { l0 /= uN; float v = max(0., l0.a - lum(l0.rgb) * lum(l0.rgb)) / uN; // how sure we are of this point, helped by its neighbours while there are few passes
       float vs = 0.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 q = texelFetch(tL, clamp(p + ivec2(x, y), ivec2(0), m), 0) / uN; vs += max(0., q.a - lum(q.rgb) * lum(q.rgb)) / uN / 9.; } l0 = vec4(l0.rgb / a0, max(v, vs) / max(.0004, lum(a0) * lum(a0))); }
   if (uForce <= 0.) { o = uLast > .5 ? vec4(l0.rgb * a0, c0.a) : l0; return; }
-  vec3 sum = l0.rgb; float n = 1., var = l0.a, sd = sqrt(max(l0.a, 0.)) * uForce + 1e-4, L0 = lum(l0.rgb); int hop = int(uHop); vec4 cx, sx, sy; known(clamp(p + ivec2(1, 0), ivec2(0), m), cx, sx); known(clamp(p + ivec2(0, 1), ivec2(0), m), cx, sy); float slope = abs(sx.w - s0.w) + abs(sy.w - s0.w) + s0.w * .0012 + .0002;
+  vec3 sum = l0.rgb, near = l0.rgb * .5; float n = 1., nn = .5, var = l0.a, sd = sqrt(max(l0.a, 0.)) * uForce + 1e-4, L0 = lum(l0.rgb); int hop = int(uHop); vec4 cx, sx, sy; known(clamp(p + ivec2(1, 0), ivec2(0), m), cx, sx); known(clamp(p + ivec2(0, 1), ivec2(0), m), cx, sy); float slope = abs(sx.w - s0.w) + abs(sy.w - s0.w) + s0.w * .0012 + .0002;
   for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { if (x == 0 && y == 0) continue; ivec2 q = p + ivec2(x, y) * hop; if (any(lessThan(q, ivec2(0))) || any(greaterThan(q, m))) continue;
     vec4 l = texelFetch(tL, q, 0), c, s; known(q, c, s); vec3 a = max(c.rgb, .02); if (uFirst > .5) { l /= uN; l.a = max(0., l.a - lum(l.rgb) * lum(l.rgb)) / uN / max(.0004, lum(a) * lum(a)); l.rgb /= a; }
     float k = (abs(x) == 2 ? .0625 : abs(x) == 1 ? .25 : .375) * (abs(y) == 2 ? .0625 : abs(y) == 1 ? .25 : .375) / .1406; vec3 da = (a - a0) / (a0 + .03);
     float w = k * pow(max(0., dot(normalize(s.xyz + 1e-6), n0)), 90.) * exp(-abs(s.w - s0.w) / (slope * uHop * length(vec2(x, y)) + .00001)) * exp(-abs(lum(l.rgb) - L0) / sd) * exp(-dot(da, da) * 1.6) * step(abs(c.a - c0.a), .1);
-    sum += l.rgb * w; var += l.a * w * w; n += w; }
-  vec3 r = sum / n; o = uLast > .5 ? vec4(r * a0, c0.a) : vec4(r, var / (n * n)); }`;
+    sum += l.rgb * w; var += l.a * w * w; n += w; if (abs(x) < 2 && abs(y) < 2) { float e = k * exp(-abs(lum(l.rgb) - L0) / (sd * 2. + L0 * .5)) * exp(-dot(da, da) * .3); near += l.rgb * e; nn += e; } }
+  // A point on an edge sees two surfaces and matches neither, so nothing like it is near: it takes the light of whatever is beside it
+  vec3 r = mix(sum / n, near / nn, hop < 3 ? 1. - smoothstep(1.5, 2.8, n) : 0.); o = uLast > .5 ? vec4(r * a0, c0.a) : vec4(r, var / (n * n)); }`;
 
 const pass = (fragmentShader: string, uniforms: Record<string, { value: unknown }>, add = false) => new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: VS, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...(add ? { blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor, transparent: true } : { blending: NoBlending }) });
 const table = (data: Float32Array, w: number, h: number) => { const t = new DataTexture(data, w, h, RGBAFormat, FloatType); t.minFilter = t.magFilter = NearestFilter; t.needsUpdate = true; return t; };

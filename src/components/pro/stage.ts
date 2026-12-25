@@ -12,7 +12,7 @@ import { template, type Part, type V3 } from "./furniture.ts";
 import { drop, faults, footOf, meet, nearestWall, riders } from "./fit.ts";
 import { openSide } from "./views.ts";
 import { createLens, drops } from "./lens.ts";
-import { balance } from "./tone.ts";
+import { balance, graded } from "./tone.ts";
 import { ground, kelvin, LINES, ray as rays } from "./rays.ts";
 import { material, takesFinish } from "./materials.ts";
 import { fetchModel, modelNow } from "./models.ts";
@@ -33,7 +33,8 @@ export type Quality = "auto" | Mode;
 const PASSES = 400, EXPOSURES: Record<Mode, number> = { performance: 0, balanced: 16, studio: 40, cinematic: 200 };
 export type StageState = {
   items: Item[]; ids: string[]; part: string | null; tool: Tool; local: boolean; snap: boolean; step: number; ortho: boolean; fov: number; apart: number; alone: boolean; grid: boolean; dims: boolean;
-  room: Room | null; ajar: string[]; quality: Quality; walk: boolean; eye: number; /** Presentation: nothing but the picture. */ bare: boolean; /** Lens opening in mm; 0 keeps everything sharp. */ lens: number;
+  room: Room | null; ajar: string[]; quality: Quality; walk: boolean; eye: number; /** Presentation: nothing but the picture. */ bare: boolean; /** Still editing, but without grid, measurements and cube. */ clean?: boolean; /** Lens opening in mm; 0 keeps everything sharp. */ lens: number;
+  /** The point that is sharp; the middle of the view when there is none. */ focus?: V3 | null; /** The next click chooses that point. */ aiming?: boolean; /** How the picture is developed: exposure in stops, warmth, contrast. */ grade?: readonly [number, number, number];
   /** The way it is drawn. */ show: Show; /** Upright lines stay upright, as an architect's camera draws them. */ upright: boolean; /** Cut open to show the inside. */ cut: Cut_ | null; /** The photo studio round a single piece. */ set: Set_;
   ink: { line: string; grid: string; major: string; shadow: number };
   /** Covered by another screen: nothing is drawn until it is seen again. */ paused?: boolean;
@@ -52,6 +53,7 @@ export type Hooks = {
   /** The end of a drag: everything that moved, turned or changed size. */
   commit(next: Item[]): void;
   say(mm: number): string;
+  /** The point that is to be sharp was clicked. */ aimed?(p: V3): void;
   /** A door, drawer or room door was asked to open or shut. */
   open(id: string): void;
   /** A door or window in a wall was clicked. */
@@ -104,7 +106,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const draw = (l: LineSegments, pts: number[]) => { l.geometry.dispose(); l.geometry = new BufferGeometry().setAttribute("position", new Float32BufferAttribute(pts, 3)); };
   const gridAt = { value: new Vector3(0, 0, 2000) }; // its middle and how far it reaches: it fades out round the piece
   const gridMinor = lines(lineMat(0.28, false), 0), gridMajor = lines(lineMat(0.5, false), 0), outline = lines(lineMat(0.55, false)), chosen = lines(lineMat(1)), aim_ = lines(lineMat(1)), rule = lines(lineMat(1)), guide = lines(lineMat(1)), tapeLine = lines(lineMat(1));
-  for (const l of [gridMinor, gridMajor]) { const m = l.material as LineBasicMaterial; m.toneMapped = false; m.onBeforeCompile = (q) => { q.uniforms.uMid = gridAt; q.vertexShader = q.vertexShader.replace("void main() {", "varying vec2 vAt;\nvoid main() { vAt = position.xz;"); q.fragmentShader = q.fragmentShader.replace("void main() {", "varying vec2 vAt; uniform vec3 uMid;\nvoid main() {").replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.a *= 1. - smoothstep(uMid.z * .55, uMid.z * 1.6, distance(vAt, uMid.xy));"); }; }
+  for (const l of [gridMinor, gridMajor]) { const m = l.material as LineBasicMaterial; m.toneMapped = false; m.onBeforeCompile = (q) => { q.uniforms.uMid = gridAt; q.vertexShader = q.vertexShader.replace("void main() {", "varying vec2 vAt;\nvoid main() { vAt = position.xz;"); q.fragmentShader = q.fragmentShader.replace("void main() {", "varying vec2 vAt; uniform vec3 uMid;\nvoid main() {").replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.rgb *= .3; gl_FragColor.a *= .5 * (1. - smoothstep(uMid.z * .55, uMid.z * 1.6, distance(vAt, uMid.xy))); // dark and thin, so that it never glows in a shadow"); }; }
   { // floor grid: 10 cm squares, stronger every metre
     const a: number[] = [], b: number[] = [];
     for (let i = -50; i <= 50; i++) { const p = i * 100, to = i % 10 ? a : b; to.push(p, 0.4, -5000, p, 0.4, 5000, -5000, 0.4, p, 5000, 0.4, p); }
@@ -121,7 +123,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   // The only place that books a frame: moving the camera inside the loop also asks for one, and two bookings would double at every frame
   const book = () => { if (!raf && !dead) raf = requestAnimationFrame(loop); };
   const wake = (n = 2) => { left = Math.max(left, n); if (filming) return; lens.reset(); trail.on = false; trail.turn++; book(); };
-  let building = 0, built = "", filming = false, steady = false;
+  let building = 0, built = "", jobs = 0, filming = false, steady = false;
   /** Has the graphics card prepare new materials in the background, so the page does not freeze; the last picture stays until they are ready. */
   function prepare() {
     const key = `${surfaces()}|${!!st?.room}|${!!st?.room?.light.lamps}|${window_.visible}`; if (key === built) return; built = key;
@@ -131,7 +133,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   }
   let turn_ = 0;
   /** The best quality follows rays of light on the screen too, once the view has rested a moment. `old`: the scene has changed since the tracer last saw it. */
-  const trail = { on: false, busy: false, old: true, turn: 0, shown: 0, at: 0 }, traced = () => mode === "cinematic" && canTrace_ && !!st && !flatLit(st.show) && st.show === "real";
+  const trail = { on: false, busy: false, old: true, turn: 0, shown: 0, at: 0 }, traced = () => mode === "cinematic" && !jobs && canTrace_ && !!st && !flatLit(st.show) && st.show === "real";
   async function begin() {
     if (trail.busy) return; trail.busy = true; const mine = trail.turn, t = (tracer ??= createTracer(renderer)), off = () => dead || filming || mine !== trail.turn;
     try {
@@ -140,12 +142,14 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
       persp.clearViewOffset(); t.look(sight(rise), W, H); stand(); await t.ready(); if (off()) return; trail.shown = 0; trail.on = true;
     } finally { trail.busy = false; if (!dead) book(); }
   }
-  const sight = (rise: number) => ({ camera, lens: st!.lens, focus: camera.position.distanceTo(orbit.target), rise });
+  const sight = (rise: number) => ({ camera, lens: st!.lens, focus: depth(), rise });
+  /** How far off the picture is sharp, straight ahead of the lens. */
+  const depth = () => { const f = st?.focus; if (!f) return camera.position.distanceTo(orbit.target); const d = camera.getWorldDirection(new Vector3()); return Math.max(60, d.dot(v3(f).sub(camera.position))); };
   /** Sets the exposure: a studio has its own; in a room a small test shot decides, as a photographer would. */
   async function level(t: Tracer, rise: number, W: number, H: number, off: () => boolean) {
     if (!st!.room) return t.gain(rig_.expose); if (trail.at) return t.gain(trail.at);
     persp.clearViewOffset(); t.gain(1); t.look(sight(rise), 96, Math.max(24, Math.round((96 * H) / W))); stand(); await t.ready(); while (t.count < 12 && !off()) { t.step(40); await new Promise((r) => setTimeout(r)); }
-    if (off()) return; const c = lens.meter(t.picture(0)); if (c) film.set(...balance(c), 1); t.gain((trail.at = c ? (EVEN / seen_(c)) * mood : 1));
+    if (off()) return; const c = lens.meter(t.picture(0)); if (c) filmed(...balance(c), 1); t.gain((trail.at = c ? (1.2 * EVEN / seen_(c)) * mood : 1));
   }
   /** Every strip and spot must have had the same number of turns when the picture is done. */
   const lap = () => Math.max(1, Math.ceil(beams.length / leds.length)), goal = () => { const n = EXPOSURES[mode]; return !n ? 0 : lined(st!.show) ? 12 : Math.ceil((st!.bare && mode !== "balanced" ? EXPOSURES.cinematic : n) / lap()) * lap(); };
@@ -248,7 +252,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   const visible = () => [...nodes.values()].filter((n) => n.group.visible);
   const bounds = () => { const b = new Box3(); for (const n of visible()) { const w = worldBox(n.item); b.expandByPoint(v3(w.min)); b.expandByPoint(v3(w.max)); } return b.isEmpty() ? new Box3(new Vector3(-600, 0, -400), new Vector3(600, 800, 400)) : b; };
 /* ---------- Light ---------- */
-  const warm = new Color(), sunDir = new Vector3(), glass: { at: Vector3; w: number; h: number; dir: Vector3; side: Vector3; share: number }[] = [], centre = new Vector3(); let metered = false, area = 0, wide = 1000, sunAt = 0, meter = 1.2, mood = 1;
+  const warm = new Color(), sunDir = new Vector3(), glass: { at: Vector3; w: number; h: number; dir: Vector3; side: Vector3; share: number }[] = [], centre = new Vector3(); let raw: [number, number, number, number] = [1, 1, 1, 0], metered = false, area = 0, wide = 1000, sunAt = 0, meter = 1.2, mood = 1;
   /** Everything that shines from a known place: strips (with half their length) and spots. */
   let boxes: Box_[] = [], rig_ = rigs.photo;
   let beams: { p: Vector3; dir: Vector3; half: Vector3 | null; lm: number; col: Color; cos: number }[] = [];
@@ -265,7 +269,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     // Strips that run on from one cabinet to the next are one strip to the eye
     for (let go_ = true; go_; ) { go_ = false; outer: for (let i = 0; i < beams.length; i++) for (let j = i + 1; j < beams.length; j++) { const a = beams[i], b = beams[j]; if (!a.half || !b.half || !a.col.equals(b.col) || a.dir.dot(b.dir) < 0.999) continue; const u = a.half.clone().normalize(), d = b.p.clone().sub(a.p), t = d.dot(u), la = a.half.length(), lb = b.half.length(); if (Math.abs(b.half.dot(u)) < lb * 0.999 || d.addScaledVector(u, -t).length() > 6 || Math.abs(t) > la + lb + 45) continue; const lo = Math.min(-la, t - lb), hi = Math.max(la, t + lb); a.p.addScaledVector(u, (lo + hi) / 2); a.half = u.multiplyScalar((hi - lo) / 2); a.lm += b.lm; beams.splice(j, 1); go_ = true; break outer; } }
     beams.sort((a, b) => b.lm - a.lm);
-  } const film = rays.uFilm.value, EVEN = 0.34, seen_ = (c: readonly number[]) => c[0] * 0.25 + c[1] * 0.65 + c[2] * 0.1;
+  } const film = rays.uFilm.value, regrade = () => { film.set(...graded(raw, st?.grade ?? [0, 0, 0])); }, filmed = (...c: [number, number, number, number]) => { raw = c; regrade(); }, EVEN = 0.34, seen_ = (c: readonly number[]) => c[0] * 0.25 + c[1] * 0.65 + c[2] * 0.1;
   function light() {
     const r = st!.room; let b = bounds();
     if (r) { const e = extent(r.pts); b = new Box3(new Vector3(e.x0, 0, e.z0), new Vector3(e.x1, r.h, e.z1)); }
@@ -281,12 +285,12 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
       for (const o of r.open) if (o.kind !== "door" && o.kind !== "double") { const w = wallsOf(r)[o.wall], p = along(w, o.at, -r.wall - 450); glass.push({ at: new Vector3(p[0], o.sill + o.h / 2, p[1]), w: o.w, h: o.h, dir: new Vector3(w.in[0], 0, w.in[1]), side: new Vector3(w.dir[0], 0, w.dir[1]), share: o.w * o.h }); area += o.w * o.h; }
       const floorArea = Math.max(4e6, (b.max.x - b.min.x) * (b.max.z - b.min.z)), day = Math.min(1, s.power / 2 + (s.id === "cloudy" ? 1 : 0));
       window_.color.copy(tint(s.power > 0.3 ? "#e9f0f7" : "#a9b9e0")); window_.intensity = glass.length ? area * 4.4 * Math.max(0.05, day) * gain : 0; bounce.color.copy(tint(s.fill)); bounce.intensity = 1.5 * s.ambient * gain * Math.min(1.25, 0.75 + area / floorArea);
-      window_.visible = glass.length > 0; bounce.visible = true; if (film.w <= 0) film.set(1, 1, 1, 1); mood = s.expose * 2 ** r.light.bright; renderer.toneMappingExposure = meter * mood; scene.environmentIntensity = 0.55;
+      window_.visible = glass.length > 0; bounce.visible = true; if (raw[3] <= 0) filmed(1, 1, 1, 1); mood = s.expose * 2 ** r.light.bright; renderer.toneMappingExposure = meter * mood; scene.environmentIntensity = 0.55;
       if (room_) scene.environment = room_.texture;
     } else {
       boxes = softboxes(rig, centre, wide); const key = boxes[0], rest = boxes.slice(1).reduce((n, x) => n + x.e, 0), next = boxes[1] ?? key, air = tintOf(rig.sky[3], rig.white); // while things move: the main softbox, the second one for all the others, and the light around
       sunDir.copy(key.p).sub(centre).normalize(); sun.color.copy(key.tint); sun.intensity = key.e; fill.position.copy(next.p); fill.color.copy(next.tint); fill.intensity = rest * 0.7; hemi.color.copy(air).multiplyScalar(rig.sky[0] * Math.PI); hemi.groundColor.copy(air).multiplyScalar(rig.sky[2] * Math.PI); hemi.intensity = 1;
-      if (even && r) hemi.intensity = 1.6; window_.visible = bounce.visible = false; mood = 1; renderer.toneMappingExposure = rig.expose; film.set(1, 1, 1, lined(st!.show) ? -1 : rig.contrast); scene.environment = env(id); scene.environmentIntensity = even && r ? 0.42 : 1; mirrorsShow(null);
+      if (even && r) hemi.intensity = 1.6; window_.visible = bounce.visible = false; mood = 1; renderer.toneMappingExposure = rig.expose; filmed(1, 1, 1, lined(st!.show) ? -1 : rig.contrast); scene.environment = env(id); scene.environmentIntensity = even && r ? 0.42 : 1; mirrorsShow(null);
     }
     gridAt.value.set(centre.x, centre.z, wide); Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, near: 1, far: wide * 5 }); sun.shadow.camera.updateProjectionMatrix();
     const want = r || lined(st!.show) || !st!.set.back ? "" : `${st!.set.back}|${Math.round(wide / 400)}`; if (want !== papered) { papered = want; if (paper) { scene.remove(paper); paper.geometry.dispose(); paper.material.dispose(); paper = null; } if (want) { paper = sweep(st!.set.back, wide); scene.add(paper); } } paper?.position.set(centre.x, -1, centre.z);
@@ -345,7 +349,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     const w = rt.width, px = new Uint16Array(w * w * 4), sum = [0, 0, 0]; let n = 0;
     for (let f = 0; f < 6; f++) { renderer.readRenderTargetPixels(rt, 0, 0, w, w, px, f); for (let i = 0; i < px.length; i += 116) { const c = [0, 1, 2].map((k) => Math.min(3, DataUtils.fromHalfFloat(px[i + k]))); if (c.every(Number.isFinite)) { sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]; n++; } } }
     const c = sum.map((v) => Math.max(1e-3, v / Math.max(1, n))), y = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1, next = Math.min(3.2, Math.max(0.75, (0.6 / y) ** 0.75)); if (!metered) meter = next; metered = true; renderer.toneMappingExposure = meter * mood;
-    film.set(...balance(c), 1);
+    filmed(...balance(c), 1);
   }
   const facing = () => { const now = shell.face(camera, false); if (now) { away = now; arrange(); } };
 
@@ -364,7 +368,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     draw(outline, all); draw(chosen, one);
     held = sel.length > 0 && !st.bare && !st.walk; if (held) { const b = union(sel.map((n) => worldBox(n.item))); barAt.set((b.min[0] + b.max[0]) / 2, b.max[1], (b.min[2] + b.max[2]) / 2); const f = sel.length === 1 ? make(sel[0].item).box : null; if (f) spinAt.set((f.min[0] + f.max[0]) / 2, f.min[1], f.max[2] + 260).applyMatrix4(sel[0].group.matrixWorld); spins = !!f && !!st.room && !sel[0].item.locked && !(sel[0].item.kind === "piece" && ["wall", "ceiling"].includes(template(sel[0].item.tpl)!.on ?? "")); } else spins = false;
     const pts: number[] = [];
-    ruled = st.dims && !st.bare && !st.walk && sel.length > 0 && !(st.apart > 0);
+    ruled = st.dims && !st.bare && !st.clean && !st.walk && sel.length > 0 && !(st.apart > 0);
     if (ruled) {
       const lone = sel.length === 1 ? sel[0] : null, m = new Matrix4();
       let b: Box;
@@ -406,11 +410,12 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   /** One exposure, with the camera moved across an open lens when the picture should have depth. */
   function expose() {
     const i = lens.count, rise = stand(), at = camera.position.clone(), q = camera.quaternion.clone(); pose(i);
-    if (st!.lens > 0 && camera === persp) { const [a, b] = drops(i, 0), r = Math.sqrt(a) * st!.lens, t = b * Math.PI * 2; camera.translateX(Math.cos(t) * r); camera.translateY(Math.sin(t) * r); if (!rise) camera.lookAt(orbit.target); camera.updateMatrixWorld(); }
-    renderer.shadowMap.needsUpdate = dark = true; lens.add(scene, camera, rise); camera.position.copy(at); camera.quaternion.copy(q); camera.updateMatrixWorld(); stand(); metering();
+    // A thin lens: the camera moves within its opening while the film moves the other way, so whatever lies at the sharp distance stays where it is
+    const shift: [number, number] = [0, 0]; if (st!.lens > 0 && camera === persp) { const far = depth(), [a, b] = drops(i, 0), r = Math.sqrt(a) * st!.lens, t = b * Math.PI * 2, x = Math.cos(t) * r, y = Math.sin(t) * r; camera.translateX(x); camera.translateY(y); shift[0] = -x / (2 * far * half()); shift[1] = y / (2 * far * half()); camera.updateMatrixWorld(); }
+    renderer.shadowMap.needsUpdate = dark = true; lens.add(scene, camera, rise, shift); camera.position.copy(at); camera.quaternion.copy(q); camera.updateMatrixWorld(); stand(); metering();
   }
   /** Sets the exposure from the picture itself, once it has settled a little. Lamps and strips then look as they would through a camera. */
-  function metering(at = 6) { if (steady || !st?.room || flatLit(st.show) || lens.count !== at) return; const c = lens.meter(); if (c) { film.set(...balance(c), 1); const next = Math.min(9, Math.max(0.35, EVEN / seen_(c))); if (Math.abs(next / meter - 1) > 0.03) meter = next; renderer.toneMappingExposure = meter * mood; } }
+  function metering(at = 6) { if (steady || !st?.room || flatLit(st.show) || lens.count !== at) return; const c = lens.meter(); if (c) { filmed(...balance(c), 1); const next = Math.min(9, Math.max(0.35, EVEN / seen_(c))); if (Math.abs(next / meter - 1) > 0.03) meter = next; renderer.toneMappingExposure = meter * mood; } }
   const spill = () => (st && !flatLit(st.show) && (beams.length > 0 || st.room?.light.lamps) ? 0.4 : 0);
   function develop() { lens.show(st?.bare ? 0.35 : 0, spill()); overlay(); }
 
@@ -644,6 +649,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     const d = down; down = null; look_ = null; if (net) { const n = net, p = screen(e); net = null; orbit.enabled = true; hooks.box.style.visibility = "hidden"; if (e.type === "pointerup" && Math.hypot(p.x - n.x, p.y - n.y) > 5) hooks.pickAll(caught(n, p), true); return; } if (let_go()) return;
     if (!d || !st || d.onGizmo || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;
     const h = hit(e);
+    if (st.aiming) { const w = ray.intersectObjects(shell.targets(), false)[0], p = h && (!w || h.distance <= w.distance) ? h.point : w?.point; if (p) hooks.aimed?.(p.toArray() as V3); return; }
     if (st.tool === "measure") { if (!h) return; if (ends.length === 2) ends.length = 0; ends.push(snapPoint(h, e)); return tape(); }
     if (st.walk || st.bare) { if (h && (h.object.userData.swing || h.object.userData.slide)) return hooks.open(h.object.userData.id); const w = ray.intersectObjects(shell.targets(), false)[0]; if (w?.object.userData.open) hooks.open(w.object.userData.open); return; }
     if (st.room) { const w = ray.intersectObjects(shell.targets(), false)[0]; if (w?.object.userData.open && (!h || w.distance < h.distance)) return hooks.opening(w.object.userData.open); }
@@ -696,28 +702,35 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     for (const n of visible()) if (!person(n.item)) for (const m of n.group.children as Mesh[]) if (m.visible) things.push({ mesh: m });
     if (r) things.push(...shell.solid()); else { ground_ = paper ?? sweep(bg, wide); ground_.position.set(centre.x, -1, centre.z); ground_.updateMatrixWorld(true); things.push({ mesh: ground_, sheet: true }); }
     const lamps: Lamp_[] = [], mul = (c: Color, k: number): [number, number, number] => [c.r * k, c.g * k, c.b * k];
-    for (const b of beams) { const I = b.half ? (b.lm / (b.half.length() * 2)) * 700 : 0; if (b.half) { const v = b.dir.clone().cross(b.half).normalize().multiplyScalar(5); lamps.push({ kind: 1, p: b.p, u: b.half, v, n: b.dir, rgb: mul(b.col, I / 10), seen: 0 }); } else lamps.push({ kind: 2, p: b.p, n: b.dir, rgb: mul(b.col, ((b.lm / Math.max(0.15, 1 - b.cos)) * 300) / 1e6), cos: b.cos }); }
+    for (const b of beams) { const I = b.half ? (b.lm / (b.half.length() * 2)) * (r ? 300 : 700) : 0; // in a room strips are dimmed, as for a photograph
+      if (b.half) { const v = b.dir.clone().cross(b.half).normalize().multiplyScalar(5); lamps.push({ kind: 1, p: b.p, u: b.half, v, n: b.dir, rgb: mul(b.col, I / 10), seen: 0 }); } else lamps.push({ kind: 2, p: b.p, n: b.dir, rgb: mul(b.col, ((b.lm / Math.max(0.15, 1 - b.cos)) * 300) / 1e6), cos: b.cos }); }
     if (r) {
       const s = skyOf(r.light.preset); if (s.power > 0.3) lamps.push({ kind: 4, p: new Vector3(), n: sunDir.clone(), rgb: mul(sun.color, s.power * 5), cos: 0.009 });
       for (const g of glass) { const p = g.at.clone().addScaledVector(g.dir, 450 + r.wall + 4); lamps.push({ kind: 1, p, u: g.side.clone().multiplyScalar(g.w / 2), v: new Vector3(0, g.h / 2, 0), n: g.dir.clone(), rgb: [0.92, 0.94, 0.93], seen: 2 }); }
       for (const b of bulbs) if (b.visible && b.intensity > 0) lamps.push({ kind: 3, p: b.position.clone(), n: new Vector3(0, 1, 0), rgb: mul(b.color, b.intensity / 1e6), cos: 45 });
-      const day = Math.min(1, s.power / 2 + (s.id === "cloudy" ? 1 : 0)); t.around(shell.view(), mul(window_.color, 4.4 * Math.max(0.05, day)));
+      const day = Math.min(1, s.power / 2 + (s.id === "cloudy" ? 1 : 0)); const v = shell.view(), k = mul(window_.color, 4.4 * Math.max(0.05, day)); t.around(v?.map ?? null, v ? (k.map((c, i) => c * v.gain[i]) as [number, number, number]) : k, v?.turn);
     } else {
       for (const b of boxes) lamps.push({ kind: 1, p: b.p, u: b.u, v: b.v, n: b.n, rgb: mul(b.tint, b.bright), seen: 1 });
       if (gradient?.id !== st!.set.light) { gradient?.t.dispose(); gradient = { id: st!.set.light, t: shade(rig_) }; } t.around(gradient.t, [1, 1, 1], 0, null);
     }
     const p = section.plane(); t.cut(p ? [p] : []); const info = await t.build(things); if (ground_ && ground_ !== paper) { ground_.geometry.dispose(); ground_.material.dispose(); } t.light(lamps); return info;
   }
-  /** The finished picture: every ray of light followed, for as many passes as asked. The page keeps answering while it is drawn. Null when it was stopped. */
-  async function render(W: number, H: number, bg: string, type: string, passes: number, tell: (k: number, look?: () => string) => void, stop: AbortSignal): Promise<string | null> {
-    const max = renderer.capabilities.maxTextureSize, k = Math.min(1, max / W, max / H), w = Math.round(W * k), h = Math.round(H * k), a0 = persp.aspect, was = filming; filming = true; const t = (tracer ??= createTracer(renderer));
+  /** The finished picture: every ray of light followed, for as many passes as asked. It works from its own copy of the scene, so the design can go on being changed meanwhile; `gentle` says when that is so, and it then takes less of the graphics card.
+      Null when it was stopped; stopped with the reason "keep", it hands over the picture as far as it got. */
+  async function render(o: { w: number; h: number; bg: string; type: string; passes: number; from?: { at: V3; to: V3; fov: number } }, tell: (k: number, look?: () => string) => void, stop: AbortSignal, gentle: () => boolean = () => false): Promise<string | null> {
+    const max = renderer.capabilities.maxTextureSize, k = Math.min(1, max / o.w, max / o.h), w = Math.round(o.w * k), h = Math.round(o.h * k), t = createTracer(renderer); let kept = film.clone(), haze = 0; jobs++;
     try {
-      arrange(); light(); await pictured(); await gather(t, bg); persp.aspect = w / h; persp.updateProjectionMatrix(); const rise = stand(); trail.at = 0; await level(t, rise, w, h, () => stop.aborted);
-      persp.clearViewOffset(); t.look(sight(rise), w, h); await t.ready();
-      const show = () => lens.print(t.picture(), w, h, { vignette: 0.18, glow: spill() }).toDataURL(type, 0.95);
-      while (t.count < passes && !stop.aborted) { t.step(50); tell(Math.min(1, (t.count + t.part) / passes), show); await new Promise((r) => setTimeout(r)); }
-      return stop.aborted ? null : show();
-    } finally { filming = was; trail.old = true; persp.aspect = a0; persp.updateProjectionMatrix(); size(); wake(3); }
+      { const was = filming, home = { at: camera.position.clone(), to: orbit.target.clone(), fov: persp.fov, aspect: persp.aspect, cam: camera, meter: trail.at, raw }, d = reach(), dir = heading(); filming = true;
+        try {
+          arrange(); light(); await pictured(); if (o.from) look(o.from.at, o.from.to, o.from.fov, 0); persp.aspect = w / h; persp.updateProjectionMatrix(); if (camera === flatCam) { const q = d * half(); Object.assign(flatCam, { top: q, bottom: -q, left: (-q * w) / h, right: (q * w) / h, zoom: 1 }); flatCam.updateProjectionMatrix(); }
+          await gather(t, o.bg); const rise = stand(); trail.at = 0; await level(t, rise, w, h, () => stop.aborted || dead); persp.clearViewOffset(); t.look(sight(rise), w, h); await t.ready(); kept = film.clone(); haze = spill();
+        } finally {
+          if (!dead) { filming = was; trail.at = home.meter; filmed(...home.raw); if (camera !== home.cam) { camera = home.cam; orbit.object = camera; gizmo.camera = camera; } persp.fov = home.fov; persp.aspect = home.aspect; persp.updateProjectionMatrix(); if (home.cam === flatCam) aim(dir, d); else { persp.position.copy(home.at); orbit.target.copy(home.to); persp.lookAt(home.to); } size(); wake(3); }
+        } }
+      const show = (side: number, type: string) => { const now = film.clone(), q = Math.min(1, side / Math.max(w, h)); film.copy(kept); try { return lens.print(t.picture(), Math.round(w * q), Math.round(h * q), { vignette: 0.18, glow: haze }).toDataURL(type, 0.95); } finally { film.copy(now); } }, peek = () => show(960, "image/jpeg");
+      while (t.count < o.passes && !stop.aborted && !dead) { t.step(gentle() ? 12 : 45); tell(Math.min(1, (t.count + t.part) / o.passes), t.count ? peek : undefined); await new Promise((r) => setTimeout(r, gentle() ? 8 : 0)); }
+      return dead || (stop.aborted && (stop.reason !== "keep" || !t.count)) ? null : show(Infinity, o.type);
+    } finally { jobs--; t.dispose(); if (!dead) wake(3); }
   }
   const laps = (n: number) => Math.max(1, Math.ceil(n / lap()) * lap());
   /** Returns once the exposures so far are really drawn: finish() alone does not wait in every browser, reading one point does. */
@@ -754,6 +767,8 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   return {
     set(next: StageState) {
       const prev = st; st = next;
+      // Only the development of the picture changed: the light that was gathered stays
+      if (prev && prev.grade !== next.grade && (Object.keys(next) as (keyof StageState)[]).every((q) => q === "grade" || prev[q] === next[q])) { regrade(); if (traced() && trail.on && tracer!.count) { lens.cast(tracer!.picture(), next.room ? 0.18 : 0.12, spill()); overlay(); } else if (lens.count) develop(); else wake(1); return; }
       if (prev?.quality !== next.quality) { mode = next.quality === "auto" ? "studio" : next.quality; slow = 0; thin = 1; tune(); }
       if (prev?.room !== next.room) { shell.set(next.room); away = []; if (prev?.room?.light.preset !== next.room?.light.preset) metered = false; }
       if (prev?.ajar !== next.ajar) shell.swing(next.ajar);
@@ -765,7 +780,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
         (gridMinor.material as LineBasicMaterial).color = new Color(next.ink.grid); (gridMajor.material as LineBasicMaterial).color = new Color(next.ink.major);
         (floor.material as ShadowMaterial).opacity = next.ink.shadow;
       }
-      gridMinor.visible = gridMajor.visible = next.grid && !next.room && !next.bare;
+      gridMinor.visible = gridMajor.visible = next.grid && !next.room && !next.bare && !next.clean;
       if (!prev || prev.items !== next.items) {
         const keep = new Set(next.items.map((i) => i.id));
         for (const [id, n] of nodes) if (!keep.has(id)) { empty(n.group); root.remove(n.group); nodes.delete(id); }
@@ -778,6 +793,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
       if (prev && prev.fov !== next.fov || !prev) { const d = reach() * half(), dir = heading(); persp.fov = next.fov; persp.updateProjectionMatrix(); aim(dir, d / half()); }
       if ((camera === flatCam) !== next.ortho) { const d = reach(), dir = heading(); camera = next.ortho ? flatCam : persp; orbit.object = camera; gizmo.camera = camera; aim(dir, d); }
       if (next.tool !== "measure") { dotOn = false; if (ends.length) { ends.length = 0; tape(); } }
+      if (prev?.grade !== next.grade) regrade();
       arrange();
       if (!prev || prev.items !== next.items || prev.room !== next.room || prev.ajar !== next.ajar || prev.show !== next.show || prev.set !== next.set) light();
       if (!!prev?.walk !== next.walk) (next.walk ? enter : leave)();
@@ -797,7 +813,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     focus(ids: string[]) { const its = st?.items.filter((i) => ids.includes(i.id)) ?? []; const b = its.length ? union(its.map(worldBox)) : null; go({ box: b ? new Box3(v3(b.min), v3(b.max)) : frame() }); },
     turn(x: number, y: number) { const s = new Spherical().setFromVector3(heading()), d = reach(); s.theta += x; s.phi = Math.min(Math.PI - 0.01, Math.max(0.01, s.phi + y)); aim(new Vector3().setFromSpherical(s), d); wake(2); },
     zoom(by: number) { aim(heading(), Math.min(30000, Math.max(120, reach() * by))); wake(2); },
-    shot, still, render, /** Whether this device can follow rays of light at all. */ traces: canTrace_,
+    shot, still, render, /** Whether this device can follow rays of light at all. */ traces: canTrace_, /** The largest side a picture can have here. */ most: renderer.capabilities.maxTextureSize,
     /** One picture of a film. The live view rests until `rest()`, so it cannot disturb the recording. Between cuts the exposure is held, so the light does not flicker. */
     frame(f: { at: V3; to: V3; fov: number }, W: number, H: number, bg: string, n: number, held_: boolean) { filming = true; steady = held_; look(f.at, f.to, f.fov, 0); return shot(W, H, bg, "image/jpeg", 0.92, n); },
     /** Hands the screen back after a film. */

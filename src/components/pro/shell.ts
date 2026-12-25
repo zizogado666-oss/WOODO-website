@@ -1,40 +1,38 @@
-import { BackSide, BoxGeometry, BufferGeometry, CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Path, PlaneGeometry, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector3, type Camera, type Material } from "three";
+import { BackSide, BoxGeometry, BufferGeometry, CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Path, PlaneGeometry, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector3, type Texture, type Camera, type Material } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Look } from "./materials.ts";
-import { inside, isDoor, skyOf, wallsOf, type Opening, type Room, type Wall } from "./room.ts";
+import { picture } from "./skin.ts";
+import { inside, isDoor, skyOf, sunTurn, wallsOf, type Opening, type Room, type Wall } from "./room.ts";
 import { stamp, surface } from "./wood.ts";
 
 /* The room itself: floor, walls with real openings, frames, doors, ceiling, and the sky outside.
    A wall between the viewer and the room stops being drawn but still casts its shadow, so the light stays true. */
 const ghost = new MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: DoubleSide });
+/** What scripts/studio-skies.cjs measured: the average light of each view, and where its sun stands. Most of its own cast is taken out, or green grass would turn the ceiling green. */
+const VIEWS: Record<string, { mean: [number, number, number]; sun: number }> = { garden: { mean: [0.358, 0.542, 0.581], sun: 0.6 }, park: { mean: [0.136, 0.149, 0.156], sun: 0.6 }, bay: { mean: [0.095, 0.074, 0.104], sun: 0.84 } };
 const FRAME: Look = { m: "mdf", f: "paint", c: "#f1ede5" }, STEEL: Look = { m: "steel", f: "raw" };
 const bare = (g: BufferGeometry) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute("uv"); n.clearGroups(); return n; };
 
 export function createShell() {
+  const turn = { value: 0 };
   const root = new Group(), dome = new Mesh(new SphereGeometry(42000, 32, 20), new MeshBasicMaterial({ side: BackSide, depthWrite: false, fog: false }));
   // Outside is far away, so what shows through a window depends only on the direction you look in
-  (dome.material as MeshBasicMaterial).onBeforeCompile = (q) => { q.vertexShader = q.vertexShader.replace("void main() {", "varying vec3 vFar;\nvoid main() {").replace("#include <project_vertex>", "#include <project_vertex>\nvFar = (modelMatrix * vec4(transformed, 1.)).xyz - cameraPosition;"); q.fragmentShader = q.fragmentShader.replace("void main() {", "varying vec3 vFar;\nvoid main() {").replace("#include <map_fragment>", "vec3 far_ = normalize(vFar); diffuseColor *= textureLod(map, vec2(atan(far_.z, far_.x) * .1591549 + .5, asin(clamp(far_.y, -1., 1.)) * .3183099 + .5), 0.);"); };
+  (dome.material as MeshBasicMaterial).onBeforeCompile = (q) => { q.uniforms.uTurn = turn; q.vertexShader = q.vertexShader.replace("void main() {", "varying vec3 vFar;\nvoid main() {").replace("#include <project_vertex>", "#include <project_vertex>\nvFar = (modelMatrix * vec4(transformed, 1.)).xyz - cameraPosition;"); q.fragmentShader = q.fragmentShader.replace("void main() {", "varying vec3 vFar; uniform float uTurn;\nvoid main() {").replace("#include <map_fragment>", "vec3 far_ = normalize(vFar); diffuseColor *= textureLod(map, vec2(atan(far_.z, far_.x) * .1591549 + .5 + uTurn, asin(clamp(far_.y, -1., 1.)) * .3183099 + .5), 0.);"); };
   dome.renderOrder = -10; dome.frustumCulled = false; dome.visible = false; root.add(dome);
   type Bit = { mesh: Mesh; real: Material; wall: number }; // wall -1: floor, -2: ceiling
-  let bits: Bit[] = [], room: Room | null = null, walls: Wall[] = [], doors: { id: string; hinge: Group; a: number }[] = [], cards: Mesh[] = [], skyTex: CanvasTexture | null = null, ajar: string[] = [];
+  let bits: Bit[] = [], room: Room | null = null, walls: Wall[] = [], doors: { id: string; hinge: Group; a: number }[] = [], cards: Mesh[] = [], seen: { map: Texture; gain: [number, number, number]; turn: number } | null = null, plain: CanvasTexture | null = null, photo: { id: string; t: Texture } | null = null, want = "", gone = false, ajar: string[] = [];
 
   const clear = () => { for (const b of bits) b.mesh.geometry.dispose(); for (const c of cards) c.geometry.dispose(); bits = []; cards = []; doors = []; for (const c of [...root.children]) if (c !== dome) root.remove(c); };
   const add = (g: BufferGeometry, look: Look, wall: number, to: Group, use: "" | "floor" = "", o = [0, 0, 0], axes = [0, 1, 2]) => {
     const m = new Mesh(stamp(bare(g), axes, o, look), surface(look, use)); m.receiveShadow = true; m.castShadow = !["glass"].includes(look.m); m.userData = {}; to.add(m); bits.push({ mesh: m, real: m.material as Material, wall }); return m;
   };
+  /** The view outside: a photographed garden by day, a park under cloud, a waterfront after dark, turned so that its sun stands where the room has its own. A plain shade of sky until the photograph has come. */
   function sky(r: Room) {
-    // The view outside: sky, two rows of trees, a hedge and a lawn, thrown out of focus the way a camera set for the room would show it. After dark, lit windows far away.
-    const s = skyOf(r.light.preset), day = s.power > 0.3, W = 2048, H = 1024, c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d")!, g = x.createLinearGradient(0, 0, 0, H), rnd = (i: number, k: number) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
-    g.addColorStop(0, s.top); g.addColorStop(0.4, new Color(s.top).lerp(new Color(s.low), 0.75).getStyle()); g.addColorStop(0.5, s.low); g.addColorStop(0.505, day ? "#b3b295" : "#12140f"); g.addColorStop(0.62, day ? "#aaa88a" : "#0d0f0c"); g.addColorStop(1, day ? "#b2ac9b" : "#0b0b0c"); x.fillStyle = g; x.fillRect(0, 0, W, H);
-    const dab = (X: number, Y: number, R: number, col: string, a: number) => { x.globalAlpha = a; x.fillStyle = col; for (const o of [0, X < R ? W : X > W - R ? -W : 0]) { x.beginPath(); x.ellipse(X + o, Y, R, R * 0.8, 0, 0, 7); x.fill(); } };
-    if (day) for (let i = 0; i < 260; i++) { const k = Math.floor(i / 13), X = rnd(k, 1) * W + (rnd(i, 2) - 0.5) * 190; dab((X + W) % W, 130 + rnd(k, 3) * 240 + (rnd(i, 4) - 0.5) * 26, 14 + rnd(i, 5) * 30, "#ffffff", 0.05); }
-    const mix = (a: string, b: string, t: number) => new Color(a).lerp(new Color(b), t).getStyle();
-    for (const [row, n, size, near] of [[0, 34, 46, 0.5], [1, 20, 78, 0.12]] as const) for (let t = 0; t < n; t++) { const X = ((t + rnd(t, 7 + row) * 0.8) / n) * W, R = size * (0.7 + rnd(t, 9 + row) * 0.7), hue = [["#6a7159", "#b4b795"], ["#747757", "#c1bd98"], ["#626d57", "#a5b092"]][t % 3]; for (let i = 0; i < 60; i++) { const q = rnd(i + t * 60, 11) * 6.283, d = Math.sqrt(rnd(i + t * 60, 12)) * R, X1 = X + Math.cos(q) * d, Y1 = H / 2 - R * 0.75 + Math.sin(q) * d * 0.95, lit = Math.max(0, Math.min(1, 0.5 - Math.sin(q) * d / R * 0.55 + (rnd(i, 13) - 0.5) * 0.5)); dab((X1 + W) % W, Math.min(H / 2 + 6, Y1), R * 0.2, day ? mix(mix(hue[0], hue[1], lit), s.low, near) : mix("#0b0e0a", s.low, near * 0.3), 0.85); } }
-    for (let i = 0; i < 420; i++) dab(rnd(i, 21) * W, H / 2 + 8 + rnd(i, 22) * 26, 12 + rnd(i, 23) * 14, day ? mix("#646b52", "#a3a681", rnd(i, 24)) : "#080a07", 0.8);
-    if (!day) for (let i = 0; i < 70; i++) dab(rnd(i, 31) * W, H / 2 - 10 - rnd(i, 32) * 74, 2.5 + rnd(i, 33) * 2.5, ["#ffcf8a", "#ffe3b8", "#ffb769"][i % 3], 0.9);
-    x.globalAlpha = 1; const low = document.createElement("canvas"); low.width = W / 5; low.height = H / 5; const lx = low.getContext("2d")!; lx.imageSmoothingQuality = "high"; lx.drawImage(c, 0, 0, low.width, low.height); x.imageSmoothingQuality = "high"; x.globalAlpha = 0.9; x.drawImage(low, 0, 0, W, H); x.globalAlpha = 1;
-    skyTex?.dispose(); skyTex = new CanvasTexture(c); skyTex.colorSpace = SRGBColorSpace;
-    const m = dome.material as MeshBasicMaterial; m.map = skyTex; m.color.setRGB(1, 1, s.power > 2 ? 1.06 : 1).multiplyScalar(s.power > 2 ? 2.3 : s.power > 0.3 ? 1.3 : 0.6); m.needsUpdate = true;
+    const s = skyOf(r.light.preset), id = s.id === "sunset" || s.power <= 0.3 ? "bay" : s.power > 2 ? "garden" : "park", v = VIEWS[id], a = MathUtils.degToRad(sunTurn(r)), aim = s.id === "sunset" ? 0.3 : s.power > 0.3 ? 0.55 : s.power * 0.16, m = dome.material as MeshBasicMaterial;
+    const show = (t: Texture, mean: [number, number, number]) => { const y = mean[0] * 0.3 + mean[1] * 0.6 + mean[2] * 0.1, k = aim / y, warm = s.id === "golden" || s.id === "sunset" ? [1.12, 0.88, 0.66] : s.id === "afternoon" ? [1.06, 0.98, 0.88] : [1, 1, 1]; seen = { map: t, gain: warm.map((c, i) => c * k * (y / mean[i]) ** 0.75) as [number, number, number], turn: v.sun - 0.5 - Math.atan2(Math.cos(a), Math.sin(a)) / (2 * Math.PI) }; turn.value = seen.turn; m.map = t; m.color.setRGB(...seen.gain).multiplyScalar(s.power > 2 ? 1.55 : s.power > 0.3 ? 1.3 : 1.4); m.needsUpdate = true; };
+    if (photo?.id === id) return show(photo.t, v.mean);
+    if (!plain) { const c = document.createElement("canvas"); c.width = 4; c.height = 256; const x = c.getContext("2d")!, g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, "#b9cbdc"); g.addColorStop(0.49, "#dfe6ea"); g.addColorStop(0.52, "#9aa08c"); g.addColorStop(1, "#8b8c7c"); x.fillStyle = g; x.fillRect(0, 0, 4, 256); plain = new CanvasTexture(c); plain.colorSpace = SRGBColorSpace; }
+    show(plain, [0.6, 0.6, 0.6]); want = id; picture(`/skies/${id}.avif`, (t) => { if (gone || want !== id || !room) return t.dispose(); photo?.t.dispose(); photo = { id, t }; sky(room); });
   }
   function opening(r: Room, w: Wall, o: Opening, g: Group) {
     // Everything here is measured from the wall's first corner: x along it, y up, z outwards.
@@ -104,7 +102,7 @@ export function createShell() {
     set(r: Room | null) {
       if (r === room) return; const was = room;
       if (!r) { clear(); room = null; dome.visible = false; last = ""; return; }
-      if (was && (["pts", "h", "wall", "open", "floor", "walls", "accent", "ceiling", "skirt", "style"] as const).every((k) => was[k] === r[k])) { room = r; if (was.light.preset !== r.light.preset) sky(r); return; }
+      if (was && (["pts", "h", "wall", "open", "floor", "walls", "accent", "ceiling", "skirt", "style"] as const).every((k) => was[k] === r[k])) { room = r; if (was.light.preset !== r.light.preset || was.light.turn !== r.light.turn) sky(r); return; }
       build(r); last = "";
     },
     swing,
@@ -120,9 +118,9 @@ export function createShell() {
     },
     /** Draws the room in another way: gives each surface what the function returns. */
     dress(f: typeof wear, bare = false) { wear = f; empty = bare; last = ""; },
-    /** Everything the light meets, for the ray tracer. What is out of the way is kept, because it still holds the light in. */ solid: () => bits.map((b) => ({ mesh: b.mesh, own: b.real, ghost: b.mesh.material === ghost })), /** The view outside. */ view: () => skyTex,
+    /** Everything the light meets, for the ray tracer. What is out of the way is kept, because it still holds the light in. */ solid: () => bits.map((b) => ({ mesh: b.mesh, own: b.real, ghost: b.mesh.material === ghost })), /** The view outside: its picture, how much brighter to show it, and how far it is turned. */ view: () => seen,
     /** Everything solid, for clicking on doors and windows. */
     targets: () => bits.filter((b) => b.mesh.material !== ghost).map((b) => b.mesh),
-    dispose() { clear(); skyTex?.dispose(); dome.geometry.dispose(); (dome.material as Material).dispose(); },
+    dispose() { gone = true; clear(); plain?.dispose(); photo?.t.dispose(); dome.geometry.dispose(); (dome.material as Material).dispose(); },
   };
 }

@@ -25,14 +25,16 @@ const scenes = {
 window.names = Object.keys(scenes);
 window.s = createStage(document.getElementById("host"), { pick: no, pickAll: no, box: d(), commit: no, say: String, open: no, opening: no, twice: no, pace: (p) => { window.done = p.done; }, tell: no, fitted: no, cube: d(), dims: [d(), d(), d()], tape: d(), dot: d(), bar: d(), spin: d() });
 window.show = async (id) => { const x = scenes[id](); window.done = false; const e = x.room ? null : x.items.map((i) => worldBox(i)), mid = e ? [0, 2].map((k) => (Math.min(...e.map((q) => q.min[k])) + Math.max(...e.map((q) => q.max[k]))) / 2) : [0, 0], by = (v) => [v[0] + mid[0], v[1], v[2] + mid[1]]; s.set({ ...base, items: x.items, room: x.room ?? null, ajar: x.ajar ? x.items.map((i) => i.id) : [] }); await new Promise((r) => setTimeout(r, 300)); await pictured(); s.look(by(x.cam[0]), by(x.cam[1]), x.cam[2], 0); window.done = false; };
-window.final = async (W, H, n) => s.render ? await s.render(W, H, "#dcd3c2", "image/png", n ?? 160, () => {}, new AbortController().signal) : s.still(W, H, "#dcd3c2", "image/png", n ?? 200, () => {}, new AbortController().signal);
+window.final = async (W, H, n) => s.render ? await s.render({ w: W, h: H, bg: "#dcd3c2", type: "image/png", passes: n ?? 160 }, () => {}, new AbortController().signal) : s.still(W, H, "#dcd3c2", "image/png", n ?? 200, () => {}, new AbortController().signal);
 window.ready = 1;
 </script>`;
 const server = http.createServer((q, r) => {
   const url = new URL(q.url, "http://x").pathname; if (url === "/") return r.setHeader("content-type", "text/html").end(page);
   const file = [path.join(root, url), path.join(root, "public", url)].find((f) => fs.existsSync(f) && fs.statSync(f).isFile()), real = file ?? (fs.existsSync(path.join(root, url) + ".ts") ? path.join(root, url) + ".ts" : null); if (!real) return r.writeHead(404).end();
   if (!/\.(ts|js)$/.test(real)) return r.setHeader("content-type", { ".webp": "image/webp", ".jpg": "image/jpeg", ".png": "image/png", ".avif": "image/avif" }[path.extname(real)] ?? "application/octet-stream").end(fs.readFileSync(real));
-  const text = fs.readFileSync(real, "utf8"); r.setHeader("content-type", "text/javascript").end(real.endsWith(".ts") ? stripTypeScriptTypes(text) : text);
+  // Without a graphics card small tiles keep one processor busy, whole passes all of them
+  let text = fs.readFileSync(real, "utf8"); if (real.endsWith("trace.ts")) text = text.replace("edge = 160", "edge = 4096").replace("edge > 64)", "edge > 4096)");
+  r.setHeader("content-type", "text/javascript").end(real.endsWith(".ts") ? stripTypeScriptTypes(text) : text);
 });
 (async () => {
   await new Promise((ok) => server.listen(0, ok)); fs.mkdirSync(out, { recursive: true });
