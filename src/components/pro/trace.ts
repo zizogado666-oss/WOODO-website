@@ -197,7 +197,7 @@ void main(){ ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(tL, 0) - 1; vec4 
     vec4 l = texelFetch(tL, q, 0), c, s; known(q, c, s); vec3 a = max(c.rgb, .02); if (uFirst > .5) { l /= uN; l.a = max(0., l.a - lum(l.rgb) * lum(l.rgb)) / uN / max(.0004, lum(a) * lum(a)); l.rgb /= a; }
     float k = (abs(x) == 2 ? .0625 : abs(x) == 1 ? .25 : .375) * (abs(y) == 2 ? .0625 : abs(y) == 1 ? .25 : .375) / .1406; vec3 da = (a - a0) / (a0 + .03);
     float w = k * pow(max(0., dot(normalize(s.xyz + 1e-6), n0)), 90.) * exp(-abs(s.w - s0.w) / (slope * uHop * length(vec2(x, y)) + .00001)) * exp(-abs(lum(l.rgb) - L0) / sd) * exp(-dot(da, da) * (uSoft > .5 ? .15 : 1.6)) * step(abs(c.a - c0.a), .1);
-    sum += l.rgb * w; var += l.a * w * w; n += w; if (abs(x) < 2 && abs(y) < 2) { float e = k * exp(-abs(lum(l.rgb) - L0) / (sd * 2. + L0 * .5)) * exp(-dot(da, da) * .3); near += l.rgb * a * e; nn += e; } }
+    sum += l.rgb * w; var += l.a * w * w; n += w; if (abs(x) < 2 && abs(y) < 2) { float e = k * exp(-abs(lum(l.rgb) - L0) / (sd * 2. + L0 * .5)) * exp(-dot(da, da) * .3); near += l.rgb * min(a, a0) * e; nn += e; } } // never brighter than its own colour allows, or thin dark things fade into a bright wall
   // A point on an edge sees two surfaces and matches neither, so nothing like it is near: it takes the look of whatever is beside it
   vec3 r = mix(sum / n, near / nn / a0, hop < 3 ? 1. - smoothstep(1.5, 2.8, n) : 0.); o = vec4(r, var / (n * n)); }`;
 /* Both layers of light, put back on the colours of the materials. */

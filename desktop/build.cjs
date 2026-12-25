@@ -28,7 +28,7 @@ To bring a project from the browser: choose Export > Project file there, then "O
   run("npx", ["next", "build"], { cwd: root, env: { ...process.env, DESKTOP: "1" } });
   fs.rmSync(site, { recursive: true, force: true }); fs.rmSync(dist, { recursive: true, force: true });
   const from = path.join(root, "out"), studio = (lang) => fs.readdirSync(path.join(from, lang, "studio")).filter((f) => f.startsWith("pro")).map((f) => `${lang}/studio/${f}`);
-  for (const f of ["_next", "images/studio", "icon.svg", ...studio("en"), ...studio("ar")]) fs.cpSync(path.join(from, f), path.join(site, f), { recursive: true });
+  for (const f of ["_next", "images/studio", "scans", "skies", "icon.svg", ...studio("en"), ...studio("ar")]) fs.cpSync(path.join(from, f), path.join(site, f), { recursive: true });
   fs.rmSync(from, { recursive: true });
 
   const art = fs.readFileSync(path.join(root, "public/icon.svg"), "utf8"), icon = (svg, name) => sharp(Buffer.from(svg), { density: 1200 }).resize(1024, 1024).png().toFile(path.join(here, "build", name));

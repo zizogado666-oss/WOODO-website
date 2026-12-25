@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Path, PlaneGeometry, Shape, SphereGeometry, Vector2 } from "three";
+import { BoxGeometry, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Path, PlaneGeometry, Shape, SphereGeometry, Vector2, Vector3 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { bar, fitting, turned } from "./fittings.ts";
@@ -84,11 +84,32 @@ function drape([w, h, d]: V3, seed: number): BufferGeometry {
   };
   return mergeGeometries([make(0), make(3)])!;
 }
+/** The wood of a plant: trunk, limbs and twigs, each a bent line that gets thinner. The leaves are put on the lines marked `bears`. */
+type Bough = { at: (t: number) => V3; r0: number; r1: number; bears: boolean };
+function boughs([w, h, d]: V3, kind: string): Bough[] {
+  const arc = (a: V3, b: V3, sag: V3): Bough["at"] => (t) => a.map((v, i) => v + (b[i] - v) * t + sag[i] * 4 * t * (1 - t)) as V3, rad = Math.min(w, d) / 2, foot = -h / 2, out: Bough[] = [];
+  if (kind === "fig") { // three young stems of different heights
+    for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.5, x = Math.cos(a), z = Math.sin(a), lean = rad * 0.3; out.push({ at: arc([x * 22, foot, z * 22], [x * lean, foot + h * [0.94, 0.76, 0.58][i], z * lean], [x * lean * 0.3, 0, -z * lean * 0.35]), r0: 11 + h * 0.002, r1: 4, bears: true }); }
+    return out;
+  }
+  const fork = foot + h * 0.4, crown = foot + h * 0.66, tall = h * 0.33, trunk = arc([0, foot, 0], [rad * 0.1, fork, -rad * 0.06], [-rad * 0.12, 0, rad * 0.07]), on = (a: number, y: number, k: number): V3 => { const q = Math.sqrt(1 - y * y) * rad * k; return [Math.cos(a) * q, crown + y * tall * k, Math.sin(a) * q]; };
+  out.push({ at: trunk, r0: 15 + h * 0.008, r1: 9 + h * 0.004, bears: false });
+  for (let i = 0; i < 7; i++) { const a = i * 2.4, y = -0.25 + i * 0.18, limb = arc(trunk(0.8 + (i % 3) * 0.1), on(a, y, 0.62), [0, -tall * 0.08, 0]); out.push({ at: limb, r0: 6 + h * 0.002, r1: 3, bears: false });
+    for (let j = 0; j < 12; j++) { const r = (n: number) => rnd(i * 31.7 + j * 5.3 + n * 1.7), end = on(a + (r(1) - 0.5) * 1.9, Math.max(-0.75, Math.min(0.98, y + (r(2) - 0.5) * 1.1)), 0.84 + 0.13 * r(3)); out.push({ at: arc(limb(0.35 + (0.65 * j) / 11), end, [0, tall * 0.07, 0]), r0: 2.6, r1: 0.9, bears: true }); } }
+  return out;
+}
+function timber(size: V3, kind: string): BufferGeometry {
+  return mergeGeometries(boughs(size, kind).map(({ at, r0, r1 }) => {
+    const n = r0 > 8 ? 10 : 5, m = r0 > 8 ? 10 : 6, g = new CylinderGeometry(1, 1, 1, m, n, true), P = g.getAttribute("position"), a = new Vector3(), t = new Vector3(), u = new Vector3(), v = new Vector3();
+    for (let i = 0; i < P.count; i++) { const k = P.getY(i) + 0.5, x = P.getX(i), z = P.getZ(i), r = r0 + (r1 - r0) * k; a.set(...at(k)); t.set(...at(Math.min(1, k + 0.02))).sub(u.set(...at(Math.max(0, k - 0.02)))).normalize(); u.set(1, 0, 0.01).cross(t).normalize(); v.copy(t).cross(u); a.addScaledVector(v, x * r).addScaledVector(u, z * r); P.setXYZ(i, a.x, a.y, a.z); }
+    g.computeVertexNormals(); return flat(g);
+  }))!;
+}
 /** Leaves, each a small folded blade with a thickness of nothing, drawn from both sides. */
 function leaves([w, h, d]: V3, n: number, kind: string, seed: number): BufferGeometry {
-  const pos: number[] = [], nor: number[] = [], add = (a: number[], b: number[], c: number[]) => {
+  const pos: number[] = [], nor: number[] = [], add = (a: number[], b: number[], c: number[], smooth?: number[][]) => {
     const u = b.map((v, i) => v - a[i]), v = c.map((x, i) => x - a[i]), m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m) || 1, q = m.map((x) => x / l);
-    pos.push(...a, ...b, ...c, ...a, ...c, ...b); for (let i = 0; i < 3; i++) nor.push(...q); for (let i = 0; i < 3; i++) nor.push(...q.map((x) => -x));
+    pos.push(...a, ...b, ...c, ...a, ...c, ...b); const N = smooth ?? [q, q, q]; nor.push(...N.flat(), ...[N[0], N[2], N[1]].flat().map((x) => -x));
   };
   if (kind === "branch") { // stems that fan out of a vase, with leaves on both sides
     const m = 7; for (let b = 0; b < m; b++) { const r = (j: number) => rnd(seed + b * 5.1 + j * 2.3), a = (b / m) * 6.28 + r(1), out = (0.2 + 0.26 * r(2)) * w, tall = h * (0.62 + 0.36 * r(3)), pt = (t: number) => [Math.cos(a) * out * t ** 1.7, -h / 2 + tall * t, Math.sin(a) * out * t ** 1.7 * (d / w)], s = [-Math.sin(a) * 1.6, 0, Math.cos(a) * 1.6], per = Math.floor(n / m);
@@ -96,12 +117,14 @@ function leaves([w, h, d]: V3, n: number, kind: string, seed: number): BufferGeo
       for (let i = 0; i < per; i++) { const t = 0.35 + (0.65 * (i + 1)) / per, p = pt(t), k = i % 2 ? 1 : -1, l = w * 0.1 * (1.1 - t * 0.4), dir = [Math.cos(a + k * 1.1) * l, l * 0.55, Math.sin(a + k * 1.1) * l], mid = p.map((v, j) => v + dir[j] * 0.45), side = [-Math.sin(a + k * 1.1) * l * 0.17, l * 0.05, Math.cos(a + k * 1.1) * l * 0.17], tip = p.map((v, j) => v + dir[j]), L = mid.map((v, j) => v + side[j]), R = mid.map((v, j) => v - side[j]); add(p, L, R); add(L, tip, R); } }
     n = 0;
   }
+  const wood = kind === "blade" ? [] : boughs([w, h, d], kind).filter((b) => b.bears), fig = kind === "fig";
   for (let i = 0; i < n; i++) {
-    const r = (j: number) => rnd(seed + i * 7.3 + j * 1.9), blade = kind === "blade", spin = r(1) * Math.PI * 2, y = blade ? -h / 2 : (r(2) - 0.5) * h * 0.86, R = blade ? w * 0.08 * r(3) : Math.sqrt(Math.max(0.04, 1 - (y / (h / 2)) ** 2)) * (w / 2) * (0.35 + 0.5 * r(3));
-    const long = blade ? h * (0.55 + 0.42 * r(4)) : kind === "fig" ? Math.min(w, h) * (0.2 + 0.09 * r(4)) : Math.min(w, h) * (0.055 + 0.03 * r(4)), wide = blade ? Math.max(18, w * 0.085) : long * (kind === "fig" ? 0.62 : 0.27), rise = blade ? 1.38 + r(5) * 0.14 : -0.5 + r(5) * 1.3, curl = blade ? 0.12 : 0.9;
-    const c = [Math.cos(spin) * R, y, Math.sin(spin) * R * (d / w)], side = [-Math.sin(spin), 0, Math.cos(spin)], pts: number[][][] = [], S = 5; let a = rise, at = [...c];
+    const r = (j: number) => rnd(seed + i * 7.3 + j * 1.9), blade = kind === "blade", b = wood[i % wood.length], per = Math.ceil(n / wood.length), T = blade ? 0 : (fig ? 0.3 : 0.12) + ((fig ? 0.7 : 0.88) * (Math.floor(i / wood.length) + 1)) / per, on = b?.at(T), was = b?.at(T - 0.06);
+    const spin = blade ? r(1) * Math.PI * 2 : fig ? i * 2.4 : Math.atan2(on![2] - was![2], on![0] - was![0]) + (Math.floor(i / wood.length) % 2 ? 0.85 : -0.85) + (r(1) - 0.5) * 0.7, R = w * 0.08 * r(3); // up a stem the leaves go round, along a twig they stand left and right
+    const long = blade ? h * (0.55 + 0.42 * r(4)) : kind === "fig" ? Math.min(w, h) * (0.2 + 0.09 * r(4)) * (1.12 - T * 0.4) : Math.min(w, h) * (0.06 + 0.025 * r(4)), wide = blade ? Math.max(18, w * 0.085) : long * (fig ? 0.62 : 0.25), rise = blade ? 1.38 + r(5) * 0.14 : fig ? 0.35 + T * 0.7 + r(5) * 0.3 : -0.35 + r(5) * 1.3, curl = blade ? 0.12 : 0.9;
+    const c = blade ? [Math.cos(spin) * R, -h / 2, Math.sin(spin) * R * (d / w)] : on!, side = [-Math.sin(spin), 0, Math.cos(spin)], pts: number[][][] = [], S = fig ? 9 : blade ? 5 : 2; let a = rise, at = [...c];
     for (let s = 0; s <= S; s++) { const t = s / S, half = blade ? (wide / 2) * (1 - t ** 3) : (wide / 2) * Math.sin(Math.PI * Math.min(1, t * 0.94 + 0.05)) ** 0.75, lift = half * 0.28; pts.push([at.map((v, j) => v + side[j] * half + (j === 1 ? lift : 0)), at, at.map((v, j) => v - side[j] * half + (j === 1 ? lift : 0))]); a -= curl / S; at = [at[0] + Math.cos(a) * Math.cos(spin) * (long / S), at[1] + Math.sin(a) * (long / S), at[2] + Math.cos(a) * Math.sin(spin) * (long / S)]; }
-    for (let s = 0; s < S; s++) for (const e of [0, 1]) { const [A, B, C, D] = [pts[s][e], pts[s][e + 1], pts[s + 1][e], pts[s + 1][e + 1]]; add(A, C, B); add(B, C, D); }
+    for (let s = 0; s < S; s++) for (const e of [0, 1]) { const [A, B, C, D] = [pts[s][e], pts[s][e + 1], pts[s + 1][e], pts[s + 1][e + 1]], [m, q] = [s, s + 1].map((i) => { const x = new Vector3(...pts[Math.min(S, i + 1)][1]).sub(new Vector3(...pts[Math.max(0, i - 1)][1])), k = Math.min(S - 1, Math.max(1, i)); return x.cross(new Vector3(...pts[k][e + 1]).sub(new Vector3(...pts[k][e]))).normalize().toArray(); }); add(A, C, B, [m, q, m]); add(B, C, D, [m, q, q]); }
   }
   const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new Float32BufferAttribute(nor, 3));
   const p = g.getAttribute("position"), lim = [w / 2, h / 2, d / 2]; for (let i = 0; i < p.count; i++) p.setXYZ(i, ...([p.getX(i), p.getY(i), p.getZ(i)].map((v, j) => Math.max(-lim[j], Math.min(lim[j], v))) as V3));
@@ -201,7 +224,7 @@ export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "h
     case "soft": g = p.axis === 1 ? round(p.size, k) : cushion(p.size, k); break;
     case "ball": g = flat(new SphereGeometry(0.5, 48, 28)); g.scale(w, h, d); break;
     case "drape": g = drape(p.size, seed); break;
-    case "leaf": g = leaves(p.size, k, p.pose ?? "fig", seed); break;
+    case "leaf": g = p.pose?.startsWith("wood-") ? timber(p.size, p.pose.slice(5)) : leaves(p.size, k, p.pose ?? "fig", seed); break;
     case "figure": g = figure(p.size, p.pose ?? "stand"); break;
     case "ware": g = fitting(p); break;
     default: { const broad = p.role === "top" || p.role === "leg", low = Math.min(w, h, d); g = new RoundedBoxGeometry(w, h, d, broad ? 2 : 1, Math.min(broad ? 2.4 : p.role === "front" ? 1.6 : 1.1, low / 4)); }

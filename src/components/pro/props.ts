@@ -121,8 +121,8 @@ const plant: Gen = {
   build(p) {
     const k = new Kit(), kind = p.kind as unknown as string, pot = Math.min(p.h * 0.3, 380), pw = Math.min(p.w * 0.55, pot * 1.05);
     put(k, "pot", "Pot", "أصيص", "body", [pw, pot, pw], [0, pot / 2, 0], taper(0.74)); put(k, "soil", "Soil", "تربة", "back", [pw * 0.9, 6, pw * 0.9], [0, pot + 1, 0], cyl());
-    if (kind !== "blade") for (let i = 0; i < 3; i++) put(k, `stem-${i}`, "Stem", "ساق", "leg", [18 + p.h * 0.006, p.h * 0.52, 18 + p.h * 0.006], [(i - 1) * pw * 0.14, pot + p.h * 0.25, ((i % 2) - 0.5) * pw * 0.2], { ...taper(1.5), tilt: [(i - 1) * 4, 0, (1 - i) * 7] });
-    put(k, "leaves", "Leaves", "أوراق", "accent", [p.w, p.h - pot, p.w], [0, pot + (p.h - pot) / 2, 0], { shape: "leaf", k: kind === "fig" ? 46 : kind === "olive" ? 320 : 18, pose: kind });
+    const size: V3 = [p.w, p.h - pot, p.w], mid: V3 = [0, pot + (p.h - pot) / 2, 0]; if (kind !== "blade") put(k, "stem", "Stem", "ساق", "leg", size, mid, { shape: "leaf", pose: `wood-${kind}` });
+    put(k, "leaves", "Leaves", "أوراق", "accent", size, mid, { shape: "leaf", k: kind === "fig" ? 54 : kind === "olive" ? 1680 : 18, pose: kind });
     return k;
   },
 };

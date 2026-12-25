@@ -347,7 +347,7 @@ const walnutVeneer: Looks = { body: { m: "walnut-block", f: "matt" }, leg: { m: 
 const sage: Looks = { ...whiteBox, front: { m: "mdf", f: "paint", c: "#8b9384" } };
 const white: Looks = { body: { m: "ceramic", f: "raw", c: "#f2efe9" }, accent: { m: "ceramic", f: "raw", c: "#dfdbd2" }, back: { m: "mdf", f: "paint", c: "#26221f" }, metal: { m: "chrome", f: "raw" } }, plaster: Looks = { body: { m: "plaster", f: "raw" } };
 const dark: Looks = { metal: { m: "steel", f: "raw" }, back: { m: "screen", f: "raw" } };
-const green: Looks = { body: { m: "ceramic", f: "raw", c: "#b9a88f" }, back: { m: "mdf", f: "paint", c: "#2d231b" }, leg: { m: "mdf", f: "paint", c: "#5a4633" }, accent: { m: "leaf", f: "raw" } };
+const green: Looks = { body: { m: "ceramic", f: "raw", c: "#b9a88f" }, back: { m: "cork", f: "raw", c: "#3b2c20" }, leg: { m: "cork", f: "raw", c: "#75604c" }, accent: { m: "leaf", f: "raw" } };
 const booky: Looks = { soft: { m: "mdf", f: "paint", c: "#a9785a" }, accent: { m: "mdf", f: "paint", c: "#e2d8c6" }, body: { m: "mdf", f: "paint", c: "#5a6258" }, back: { m: "mdf", f: "paint", c: "#33383f" } };
 
 export const templates: Template[] = [

@@ -2,7 +2,7 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell } = require("electron"), fs = require("node:fs"), path = require("node:path");
 
 const SITE = path.join(__dirname, "site"), HOME = "woodo://studio"; // every saved project belongs to this address: changing it would hide them all
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".jpg": "image/jpeg", ".png": "image/png", ".woff2": "font/woff2", ".wasm": "application/wasm" };
+const TYPES = { ".avif": "image/avif", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".jpg": "image/jpeg", ".png": "image/png", ".woff2": "font/woff2", ".wasm": "application/wasm" };
 const outside = (url) => { if (/^(https:|mailto:|tel:)/i.test(url)) shell.openExternal(url); };
 let win = null;
 
