@@ -107,11 +107,13 @@ export function resize(it: Item, axis: 0 | 1 | 2, to: number): Item {
   return setValue(it, key, Math.min(d.max, Math.max(d.min, Math.round(to - extra))));
 }
 const shift = (it: Item, by: V3): Item => ({ ...it, pos: add(it.pos, by) });
+/** Copies belong together the way their originals do, but not with them. */
+export const regroup = (made: Item[]): Item[] => { const to = new Map<string, string>(); return made.map((i) => (i.group ? { ...i, group: to.get(i.group) ?? to.set(i.group, uid()).get(i.group)! } : i)); };
 export function copies(items: Item[], ids: string[], count: number, axis: 0 | 1 | 2, gap: number): Item[] {
   const src = items.filter((i) => ids.includes(i.id));
   if (!src.length) return [];
   const b = union(src.map(worldBox)), step = b.max[axis] - b.min[axis] + gap, out: Item[] = [];
-  for (let n = 1; n <= count; n++) for (const s of src) { const by: V3 = [0, 0, 0]; by[axis] = step * n; out.push({ ...shift(s, by), id: uid(), name: named([...items, ...out], s.name.replace(/ \d+$/, "")), locked: false }); }
+  for (let n = 1; n <= count; n++) for (const s of regroup(src)) { const by: V3 = [0, 0, 0]; by[axis] = step * n; out.push({ ...shift(s, by), id: uid(), name: named([...items, ...out], s.name.replace(/ \d+$/, "")), locked: false }); }
   return out;
 }
 /** A mirrored copy of loose boards, across the right-hand side of the selection. */

@@ -44,6 +44,8 @@ export type Hooks = {
   fitted(v: Verdict): void;
   /** A click on a board, or on nothing. */
   pick(hit: { id: string; part: string } | null, more: boolean): void;
+  /** Everything whose middle lies in a box drawn over the floor with Shift held. */
+  pickAll(ids: string[], more: boolean): void; box: HTMLElement;
   /** The end of a drag: everything that moved, turned or changed size. */
   commit(next: Item[]): void;
   say(mm: number): string;
@@ -543,7 +545,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     const h = hit(e), it = h && st.items.find((i) => i.id === h.object.userData.id); if (!h || !it || it.locked) return;
     if (e.pointerType === "touch" && !st.ids.includes(it.id)) return; // one finger looks round, unless it lands on what is chosen
     const wall = it.kind === "piece" && template(it.tpl)!.on === "wall", plane = wall ? new Plane().setFromNormalAndCoplanarPoint(new Vector3(0, 0, 1).applyEuler(new Euler(0, MathUtils.degToRad(it.rot[1]), 0)), h.point) : new Plane(new Vector3(0, 1, 0), -h.point.y);
-    const moved = st.ids.includes(it.id) ? st.items.filter((i) => st!.ids.includes(i.id) && i.id !== it.id && !i.locked) : [], with_ = [...new Set([it, ...moved].flatMap((i) => riders(i, st!.items)).concat(moved))].filter((i) => i.id !== it.id);
+    const moved = st.items.filter((i) => i.id !== it.id && !i.locked && (st!.ids.includes(it.id) ? st!.ids.includes(i.id) : !!it.group && i.group === it.group)), with_ = [...new Set([it, ...moved].flatMap((i) => riders(i, st!.items)).concat(moved))].filter((i) => i.id !== it.id);
     slide = { it, off: v3(it.pos).sub(h.point), plane, others: st.items.filter((i) => i.id !== it.id && !with_.includes(i)), with_, next: st.items, live: false, fit: null }; orbit.enabled = false;
   }
   function pull(e: PointerEvent) {
@@ -595,15 +597,18 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   }
   function leave() { orbit.enabled = true; if (home) { persp.position.copy(home.p); orbit.target.copy(home.t); persp.fov = home.fov; persp.updateProjectionMatrix(); persp.lookAt(orbit.target); home = null; } wake(3); }
 
+  let net: { x: number; y: number } | null = null;
+  const caught = (a: { x: number; y: number }, b: { x: number; y: number }) => { const r = el.getBoundingClientRect(), v = new Vector3(), box = new Box3(); return visible().filter((n) => { box.setFromObject(n.group).getCenter(v).project(camera); const x = ((v.x + 1) / 2) * r.width, y = ((1 - v.y) / 2) * r.height; return v.z < 1 && x > Math.min(a.x, b.x) && x < Math.max(a.x, b.x) && y > Math.min(a.y, b.y) && y < Math.max(a.y, b.y); }).map((n) => n.item.id); };
   const onDown = (e: PointerEvent) => {
     if (!e.isPrimary || e.button !== 0) { if (slide && !slide.live) { slide = null; orbit.enabled = true; } return; }
     down = { x: e.clientX, y: e.clientY, onGizmo: !!gizmo.axis && !!gizmo.object };
     if (st?.walk) { look_ = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); return; }
+    if (e.shiftKey && !down.onGizmo && st && !st.bare && st.tool !== "measure" && !hit(e)) { const p = screen(e); net = { x: p.x, y: p.y }; orbit.enabled = false; el.setPointerCapture(e.pointerId); return; }
     if (!down.onGizmo) grab(e);
   };
   const onDouble = (e: MouseEvent) => { if (st?.walk || st?.bare) return; const h = hit(e as PointerEvent); if (h) hooks.twice(h.object.userData.id); };
   const onUp = (e: PointerEvent) => {
-    const d = down; down = null; look_ = null; if (let_go()) return;
+    const d = down; down = null; look_ = null; if (net) { const n = net, p = screen(e); net = null; orbit.enabled = true; hooks.box.style.visibility = "hidden"; if (e.type === "pointerup" && Math.hypot(p.x - n.x, p.y - n.y) > 5) hooks.pickAll(caught(n, p), true); return; } if (let_go()) return;
     if (!d || !st || d.onGizmo || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;
     const h = hit(e);
     if (st.tool === "measure") { if (!h) return; if (ends.length === 2) ends.length = 0; ends.push(snapPoint(h, e)); return tape(); }
@@ -613,6 +618,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   };
   const onHover = (e: PointerEvent) => {
     if (look_ && st?.walk) { yaw += (e.clientX - look_.x) * 0.0042; pitch = Math.max(-1.3, Math.min(1.3, pitch + (e.clientY - look_.y) * 0.0036)); look_ = { x: e.clientX, y: e.clientY }; return wake(3); }
+    if (net) { const p = screen(e), b = hooks.box.style; b.visibility = "visible"; b.transform = `translate(${Math.min(p.x, net.x)}px, ${Math.min(p.y, net.y)}px)`; b.width = `${Math.abs(p.x - net.x)}px`; b.height = `${Math.abs(p.y - net.y)}px`; return; }
     if (slide && down && (slide.live || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5)) return pull(e);
     if (st?.tool !== "measure" || e.buttons) return;
     const h = hit(e); dotOn = !!h; if (h) dotAt.copy(snapPoint(h, e)); wake(1);

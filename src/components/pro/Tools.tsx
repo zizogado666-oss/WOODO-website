@@ -2,13 +2,15 @@
 import { useRef, useState, type RefObject } from "react";
 import type { L } from "@/lib/i18n";
 import Modal from "../Modal";
-import { Icon, IconButton, Menu, MenuItem, useSay, useT, type IconName } from "./bits";
-import { Head } from "./Dialogs";
+import { Icon, IconButton, Menu, MenuItem, unitName, useSay, useT, type IconName } from "./bits";
+import { Head, type Command } from "./Dialogs";
 import { lookOf, template } from "./furniture";
 import type { Look } from "./materials";
 import { make, type Item, type Piece, type Seen } from "./project";
-import type { Room } from "./room";
+import { bounds, type Room } from "./room";
 import type { Quality, Stage, Tool, ViewName } from "./stage";
+import type { Mode } from "./store";
+import { units, type Unit } from "./units";
 import { shows, type Show } from "./modes";
 import type { Cut_ } from "./section";
 import { shots } from "./views";
@@ -16,8 +18,31 @@ import { shots } from "./views";
 export const TOOLS: [Tool, L, string, IconName][] = [["select", { en: "Select and drag", ar: "اختيار وسحب" }, "V", "select"], ["move", { en: "Move", ar: "تحريك" }, "W", "move"], ["rotate", { en: "Rotate", ar: "تدوير القطعة" }, "E", "rotate"], ["size", { en: "Resize", ar: "تغيير المقاس" }, "R", "size"], ["measure", { en: "Measure", ar: "قياس" }, "M", "measure"]];
 export const opens = (it: Item) => it.kind === "piece" && make(it).parts.some((p) => p.swing || p.slide);
 
+/** Four ways to set out the same screen for the same design. */
+export const MODES: { id: Mode; label: L; about: L; icon: IconName }[] = [
+  { id: "quick", label: { en: "Quick furniture", ar: "أثاث سريع" }, about: { en: "Pick a piece and change its size and materials", ar: "اختر قطعة وغيّر مقاسها وخاماتها" }, icon: "plus" },
+  { id: "design", label: { en: "Designer", ar: "مصمم" }, about: { en: "Every option, sums in sizes, single boards", ar: "كل الخيارات والعمليات في المقاسات والألواح المفردة" }, icon: "tune" },
+  { id: "room", label: { en: "Rooms", ar: "الغرف" }, about: { en: "Walls, doors, light and layout first", ar: "الحوائط والأبواب والإضاءة والتوزيع أولًا" }, icon: "room" },
+  { id: "make", label: { en: "Workshop", ar: "الورشة" }, about: { en: "Cut list, sheets, hardware, cost and checks", ar: "قائمة القطع والألواح والإكسسوارات والتكلفة والمراجعة" }, icon: "table" },
+];
+/** What is chosen, how big it is, and how the pointer behaves. */
+export function StatusBar({ items, sel, room, sizes, unit, onUnit, snap, step, onSnap, pace }: { items: Item[]; sel: Item[]; room: Room | null; sizes: [number, number, number] | null; unit: Unit; onUnit: (u: Unit) => void; snap: boolean; step: number; onSnap: () => void; pace: { fps: number; mode: string } | null }) {
+  const t = useT(), say = useSay(), b = room && bounds(room.pts), size = sizes?.map((v) => say(v)).join(" × "), n = items.filter((i) => !i.hidden).length, kept = sel.length > 1 && !!sel[0].group && sel.every((i) => i.group === sel[0].group);
+  return (
+    <div data-status role="group" aria-label={t({ en: "Status", ar: "الحالة" })} className="flex h-8 flex-none items-center gap-5 border-t border-(--line) bg-(--panel) px-3 text-[13px] whitespace-nowrap text-(--dim) tabular-nums">
+      <span className="min-w-0 truncate text-(--text)">{sel.length === 1 ? `${sel[0].name}: ${size}` : sel.length ? t({ en: `${sel.length} chosen${kept ? ", kept together" : ""}: ${size}`, ar: `${sel.length} مختارة${kept ? "، مجمّعة" : ""}: ${size}` }) : t({ en: "Nothing chosen", ar: "لا شيء مختار" })}</span>
+      <span>{t({ en: `${n} ${n === 1 ? "piece" : "pieces"}`, ar: `${n} قطعة` })}</span>
+      {b && <span>{t({ en: `Room ${say(b.x1 - b.x0)} × ${say(b.z1 - b.z0)}`, ar: `الغرفة ${say(b.x1 - b.x0)} × ${say(b.z1 - b.z0)}` })}</span>}
+      <span className="flex-1" />
+      {pace && pace.fps > 0 && <span>{t({ en: `${pace.fps} frames a second`, ar: `${pace.fps} إطار في الثانية` })}</span>}
+      <button type="button" aria-pressed={snap} onClick={onSnap} className="h-7 cursor-pointer px-1.5 hover:text-(--text) aria-pressed:text-(--text)">{snap ? t({ en: `Snaps to ${say(step)}`, ar: `يلتقط كل ${say(step)}` }) : t({ en: "Snapping is off", ar: "الالتقاط متوقف" })}</button>
+      <label className="flex items-center gap-1.5"><span className="sr-only">{t({ en: "Units", ar: "الوحدة" })}</span><select className="h-7 cursor-pointer bg-transparent text-(--text)" value={unit} onChange={(e) => onUnit(e.target.value as Unit)}>{units.map((u) => <option key={u} value={u}>{t(unitName[u])}</option>)}</select></label>
+    </div>
+  );
+}
+
 /** What can be done with the chosen piece, beside the piece itself. */
-export function PieceBar({ one, many, room, ajar, act }: { one: Item | null; many: boolean; room: boolean; ajar: boolean; act: Record<"edit" | "turn" | "open" | "fit" | "looks" | "duplicate" | "replace" | "lock" | "hide" | "remove" | "focus", () => void> }) {
+export function PieceBar({ one, many, room, ajar, act, more }: { more: Command[]; one: Item | null; many: boolean; room: boolean; ajar: boolean; act: Record<"edit" | "turn" | "open" | "fit" | "looks" | "duplicate" | "replace" | "lock" | "hide" | "remove" | "focus", () => void> }) {
   const t = useT(), off = !!one?.locked;
   return (
     <div className="flex items-center" role="toolbar" aria-label={t({ en: "Chosen piece", ar: "القطعة المختارة" })}>
@@ -31,6 +56,7 @@ export function PieceBar({ one, many, room, ajar, act }: { one: Item | null; man
       <IconButton icon="bin" label={t({ en: "Delete", ar: "حذف" })} keys="Delete" disabled={off} onClick={act.remove} />
       <Menu label={t({ en: "More", ar: "المزيد" })} icon="more">{(close) => { const go = (f: () => void) => () => { close(); f(); }; return <>
         <MenuItem icon="fit" keys="F" onClick={go(act.focus)}>{t({ en: "Look at it closely", ar: "انظر إليها عن قرب" })}</MenuItem>
+        {more.map((c) => <MenuItem key={c.id} icon={({ group: "box", ungroup: "swap", style: "copy", wear: "theme", swapmat: "theme" } as Record<string, IconName>)[c.id]} keys={c.keys} onClick={go(c.run)}>{t(c.label)}</MenuItem>)}
         {one && !many && one.kind === "piece" && !template(one.tpl)!.prop && <MenuItem icon="box" onClick={go(act.looks)}>{t({ en: "Compare it in other woods", ar: "قارنها بأخشاب أخرى" })}</MenuItem>}
         <MenuItem icon={off ? "unlock" : "lock"} keys="L" onClick={go(act.lock)}>{off ? t({ en: "Unlock", ar: "افتح القفل" }) : t({ en: "Lock in place", ar: "ثبّت مكانها" })}</MenuItem>
         <MenuItem icon="hidden" keys="H" onClick={go(act.hide)}>{t({ en: "Hide", ar: "إخفاء" })}</MenuItem></>; }}</Menu>

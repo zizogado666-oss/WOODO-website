@@ -4,6 +4,7 @@ import { Check, Choice, Count, Entry, Icon, Length, Num, Section, Swatch, unitNa
 import { defsOf, lookOf, resolve, roles, template, type Def, type Formula, type Role, type Side, type V3 } from "./furniture";
 import type { Look } from "./materials";
 import { material } from "./materials";
+import type { Command } from "./Dialogs";
 import LookPicker, { type Kinds } from "./LookPicker";
 import { align, clashes, make, saw, sizeOf, worldBox, type Board, type Item, type Piece } from "./project";
 import { units, type Unit } from "./units";
@@ -13,7 +14,7 @@ export type Change = (fn: (items: Item[]) => Item[], tag?: string) => void;
 type Props = {
   /** Workshop detail: thicknesses, links between sizes, single boards. */ pro: boolean; top?: ReactNode; onCompare: () => void; onMatch: () => void;
   items: Item[]; ids: string[]; part: string | null; unit: Unit; step: number; onUnit: (u: Unit) => void; onStep: (n: number) => void; onHot: (axis: number | null) => void;
-  change: Change; add: (made: Item[], swap?: string[]) => void; act: { duplicate(): void; remove(): void; break(): void; mirror(): void; repeat(count: number, axis: 0 | 1 | 2, gap: number): void; pickWhole(): void };
+  commands: Command[]; change: Change; add: (made: Item[], swap?: string[]) => void; act: { duplicate(): void; remove(): void; break(): void; mirror(): void; repeat(count: number, axis: 0 | 1 | 2, gap: number): void; pickWhole(): void };
 };
 const W = {
   w: { en: "Width", ar: "العرض" }, h: { en: "Height", ar: "الارتفاع" }, d: { en: "Depth", ar: "العمق" }, name: { en: "Name", ar: "الاسم" }, size: { en: "Size", ar: "المقاس" }, place: { en: "Position", ar: "المكان" },
@@ -37,7 +38,7 @@ export function Look1({ title, look, from, only, onChange, onReset, disabled }: 
 }
 
 export default function Properties(props: Props) {
-  const { items, ids, part, unit, step, pro, top, onCompare, onMatch, onUnit, onStep, onHot, change, act } = props, t = useT(), say = useSay(), nameOf = useLook();
+  const { items, ids, part, unit, step, pro, top, onCompare, onMatch, onUnit, onStep, onHot, change, act, commands } = props, t = useT(), say = useSay(), nameOf = useLook();
   const sel = items.filter((i) => ids.includes(i.id)), one = sel.length === 1 ? sel[0] : null;
   const [more, setMore] = useState(false), [rep, setRep] = useState({ n: 1, axis: "0", gap: 0 });
   const edit = (it: Item, tag = "") => change((all) => all.map((i) => (i.id === it.id ? it : i)), tag && `${it.id}:${tag}`);
@@ -85,6 +86,7 @@ export default function Properties(props: Props) {
           {([["0", { en: "Left to right", ar: "يمين ويسار" }, [["min", { en: "Left", ar: "يسار" }], ["mid", { en: "Middle", ar: "وسط" }], ["max", { en: "Right", ar: "يمين" }]]], ["2", { en: "Depth", ar: "العمق" }, [["min", { en: "Back", ar: "خلف" }], ["mid", { en: "Middle", ar: "وسط" }], ["max", { en: "Front", ar: "أمام" }]]], ["1", { en: "Height", ar: "الارتفاع" }, [["min", { en: "Bottom", ar: "أسفل" }], ["mid", { en: "Middle", ar: "وسط" }], ["max", { en: "Top", ar: "أعلى" }]]]] as const).map(([axis, l, to]) => (
             <div key={axis} role="group" aria-label={t({ en: `Line up: ${l.en}`, ar: `محاذاة: ${l.ar}` })} className="grid grid-cols-3 gap-1">{to.map(([v, x]) => <button key={v} type="button" className="pro-b pro-line" onClick={() => change((all) => align(all, ids, +axis as 0 | 1 | 2, v))}>{t(x)}</button>)}</div>
           ))}
+          <div className="mt-1 grid gap-1">{["group", "ungroup", "even-x", "even-z", "wear", "swapmat"].map((id) => commands.find((c) => c.id === id)!).filter((c) => !c.off).map((c) => <button key={c.id} type="button" data-do={c.id} className="pro-b pro-line" title={c.keys} onClick={c.run}>{t(c.label)}</button>)}</div>
           {hit > 0 && <p className="text-(--alert)">{t({ en: "Some of these take up the same space.", ar: "بعضها يشغل المساحة نفسها." })}</p>}
         </Section>
         {repeat}{actions}

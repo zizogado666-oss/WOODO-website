@@ -11,26 +11,9 @@ export const Head = ({ title, onClose }: { title: string; onClose: () => void })
 
 /* ---------- Find any command ---------- */
 export type Command = { id: string; label: L; keys?: string; icon?: IconName; run: () => void; off?: boolean };
-export function Palette({ commands, onClose }: { commands: Command[]; onClose: () => void }) {
-  const t = useT(), [q, setQ] = useState(""), [at, setAt] = useState(0), list = useRef<HTMLUListElement>(null);
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean), found = commands.filter((c) => !c.off && words.every((w) => `${c.label.en} ${c.label.ar}`.toLowerCase().includes(w))), sel = Math.min(at, found.length - 1);
-  const go = (c?: Command) => { if (!c) return; onClose(); setTimeout(c.run); }; // after the dialog has gone, so a command may open another
-  useEffect(() => { list.current?.children[sel]?.scrollIntoView({ block: "nearest" }); }, [sel]);
-  return (
-    <Modal label={t({ en: "Find a command", ar: "ابحث عن أمر" })} onClose={onClose} className="!mt-[12vh]">
-      <input autoFocus role="combobox" aria-expanded aria-controls="pro-cmds" aria-activedescendant={found[sel] && `cmd-${found[sel].id}`} aria-label={t({ en: "Find a command or a piece", ar: "ابحث عن أمر أو قطعة" })} value={q} placeholder={t({ en: "Find a command or a piece", ar: "ابحث عن أمر أو قطعة" })}
-        onChange={(e) => { setQ(e.target.value); setAt(0); }} onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setAt((sel + (e.key === "ArrowDown" ? 1 : -1) + found.length) % Math.max(1, found.length)); } if (e.key === "Enter") go(found[sel]); }}
-        className="h-14 w-full border-b border-(--line) bg-transparent px-5 text-[17px] !outline-none" />
-      <ul id="pro-cmds" role="listbox" ref={list} className="max-h-[46vh] overflow-y-auto py-2">
-        {found.map((c, i) => <li key={c.id} id={`cmd-${c.id}`} role="option" aria-selected={i === sel} onPointerMove={() => setAt(i)} onClick={() => go(c)} className="flex min-h-10 cursor-pointer items-center justify-between px-5 aria-selected:bg-(--lift)"><span>{t(c.label)}</span>{c.keys && <kbd dir="ltr" className="font-sans text-(--dim)">{c.keys}</kbd>}</li>)}
-        {!found.length && <li className="px-5 py-3 text-(--dim)">{t({ en: "No command matches.", ar: "لا يوجد أمر مطابق." })}</li>}
-      </ul>
-    </Modal>
-  );
-}
 export function Keys({ commands, onClose }: { commands: Command[]; onClose: () => void }) {
   const t = useT(), title = t({ en: "Keyboard and mouse", ar: "لوحة المفاتيح والماوس" });
-  const mouse: [L, L][] = [[{ en: "Turn the view", ar: "تدوير المنظر" }, { en: "Drag", ar: "سحب" }], [{ en: "Slide the view", ar: "تحريك المنظر" }, { en: "Right-drag", ar: "سحب بالزر الأيمن" }], [{ en: "Zoom", ar: "تقريب" }, { en: "Wheel or pinch", ar: "العجلة أو الإصبعان" }], [{ en: "Choose several", ar: "اختيار أكثر من قطعة" }, { en: "Shift-click", ar: "Shift مع النقر" }], [{ en: "Nudge the choice, or turn the view when nothing is chosen", ar: "تحريك المختار قليلًا، أو تدوير المنظر عند عدم الاختيار" }, { en: "Arrow keys", ar: "الأسهم" }], [{ en: "Nudge up and down", ar: "تحريك لأعلى وأسفل" }, { en: "Alt and arrows", ar: "Alt مع الأسهم" }]];
+  const mouse: [L, L][] = [[{ en: "Turn the view", ar: "تدوير المنظر" }, { en: "Drag", ar: "سحب" }], [{ en: "Slide the view", ar: "تحريك المنظر" }, { en: "Right-drag", ar: "سحب بالزر الأيمن" }], [{ en: "Zoom", ar: "تقريب" }, { en: "Wheel or pinch", ar: "العجلة أو الإصبعان" }], [{ en: "Choose several", ar: "اختيار أكثر من قطعة" }, { en: "Shift-click, or Shift-drag a box over the floor", ar: "Shift مع النقر، أو سحب مربع على الأرضية" }], [{ en: "Nudge the choice, or turn the view when nothing is chosen", ar: "تحريك المختار قليلًا، أو تدوير المنظر عند عدم الاختيار" }, { en: "Arrow keys", ar: "الأسهم" }], [{ en: "Nudge up and down", ar: "تحريك لأعلى وأسفل" }, { en: "Alt and arrows", ar: "Alt مع الأسهم" }]];
   return <Modal label={title} onClose={onClose} className=""><Head title={title} onClose={onClose} /><dl className="gap-x-10 p-5 min-[700px]:columns-2">{[...mouse.map(([a, b]) => [t(a), t(b)]), ...commands.filter((c) => c.keys).map((c) => [t(c.label), c.keys!])].map(([a, b]) => <div key={a} className="flex break-inside-avoid justify-between gap-4 border-b border-(--line) py-1.5"><dt>{a}</dt><dd className="text-(--dim) whitespace-nowrap"><bdi>{b}</bdi></dd></div>)}</dl><p className="px-5 pb-5 text-(--dim)">{t({ en: "On a Mac, Cmd works as well as Ctrl.", ar: "على ماك، مفتاح Cmd يعمل مثل Ctrl." })}</p></Modal>;
 }
 
