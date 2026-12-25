@@ -10,7 +10,8 @@ import { stamp, surface } from "./wood.ts";
 const ghost = new MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: DoubleSide });
 /** What scripts/studio-skies.cjs measured: the average light of each view, and where its sun stands. Most of its own cast is taken out, or green grass would turn the ceiling green. */
 const VIEWS: Record<string, { mean: [number, number, number]; sun: number }> = { garden: { mean: [0.358, 0.542, 0.581], sun: 0.6 }, park: { mean: [0.136, 0.149, 0.156], sun: 0.6 }, bay: { mean: [0.095, 0.074, 0.104], sun: 0.84 } };
-const FRAME: Look = { m: "mdf", f: "paint", c: "#f1ede5" }, STEEL: Look = { m: "steel", f: "raw" };
+/** Where a wall is cut open to look in from above: dark, as in a drawn section, or it would shine in the colour of the sky. */
+const CUT: Look = { m: "plaster", f: "raw", c: "#4d3b2a" }, FRAME: Look = { m: "mdf", f: "paint", c: "#f1ede5" }, STEEL: Look = { m: "steel", f: "raw" };
 const bare = (g: BufferGeometry) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute("uv"); n.clearGroups(); return n; };
 
 export function createShell() {
@@ -86,6 +87,7 @@ export function createShell() {
       for (const o of open) if (o.sill >= 1) { const h = new Path(); h.moveTo(o.at - o.w / 2, o.sill); h.lineTo(o.at + o.w / 2, o.sill); h.lineTo(o.at + o.w / 2, o.sill + o.h); h.lineTo(o.at - o.w / 2, o.sill + o.h); h.closePath(); s.holes.push(h); }
       const look = r.accent?.wall === w.i ? r.accent.look : r.walls, wood = !["plaster"].includes(look.m);
       add(new ExtrudeGeometry(s, { depth: r.wall, bevelEnabled: false }), look, w.i, g, "", [w.i * 700, 0, 0], wood ? [0, 1, 2] : [0, 1, 2]).userData = { wall: w.i };
+      const cap = add(new PlaneGeometry(far - back, r.wall).rotateX(-Math.PI / 2).translate((far + back) / 2, tall + 1, r.wall / 2), CUT, w.i, g); cap.castShadow = false; cap.userData = { wall: w.i };
       if (r.skirt !== "none") {
         const h = r.skirt === "tall" ? 140 : 80; let from = 0;
         for (const o of [...open.filter((x) => x.sill < 1), null]) { const to = o ? o.at - o.w / 2 - (isDoor(o) ? 60 : 0) : w.len; if (to - from > 30) { const k = new BoxGeometry(to - from, h, 15); k.translate((from + to) / 2, h / 2, -7.5); add(k, FRAME, w.i, g, "", [0, 0, 0], [1, 0, 2]); } if (o) from = o.at + o.w / 2 + (isDoor(o) ? 60 : 0); }
