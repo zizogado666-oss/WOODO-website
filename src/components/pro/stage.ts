@@ -32,7 +32,7 @@ export type Mode = "performance" | "balanced" | "studio" | "cinematic";
 export type Quality = "auto" | Mode;
 /** How many exposures a still picture gets. */
 /** The layer of the small bought fittings. */ const SMALL = 1;
-const PASSES = 400, EXPOSURES: Record<Mode, number> = { performance: 0, balanced: 16, studio: 40, cinematic: 200 };
+const PASSES = 400, EXPOSURES: Record<Mode, number> = { performance: 0, balanced: 16, studio: 72, cinematic: 200 };
 export type StageState = {
   items: Item[]; ids: string[]; part: string | null; tool: Tool; local: boolean; snap: boolean; step: number; ortho: boolean; fov: number; apart: number; alone: boolean; grid: boolean; dims: boolean;
   room: Room | null; ajar: string[]; quality: Quality; walk: boolean; eye: number; /** Presentation: nothing but the picture. */ bare: boolean; /** Still editing, but without grid, measurements and cube. */ clean?: boolean; /** Lens opening in mm; 0 keeps everything sharp. */ lens: number;
@@ -154,7 +154,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
     if (off()) return; const c = lens.meter(t.picture(0)); if (c) { filmed(...balance(c), 0.88); t.air([c[0] * 0.8, c[1] * 0.8, c[2] * 0.8]); } t.gain((trail.at = c ? ((0.88 * EVEN) / seen_(c)) * mood : 1)); // lamps make deep contrasts, which film for interiors softens
   }
   /** Every strip and spot must have had the same number of turns when the picture is done. */
-  const lap = () => Math.max(1, Math.ceil(beams.length / leds.length)), goal = () => { const n = EXPOSURES[mode]; return !n ? 0 : lined(st!.show) ? 12 : Math.ceil((st!.bare && mode !== "balanced" ? EXPOSURES.cinematic : mode === "studio" ? Math.max(n, Math.min(120, lap() * 8)) : n) / lap()) * lap(); };
+  const lap = () => Math.max(1, Math.ceil(beams.length / leds.length)), goal = () => { const n = EXPOSURES[mode]; return !n ? 0 : lined(st!.show) ? 12 : Math.ceil((st!.bare && mode !== "balanced" ? EXPOSURES.cinematic : mode === "studio" ? Math.max(n, Math.min(160, lap() * 14)) : n) / lap()) * lap(); };
   function loop(now: number) {
     raf = 0; if (st?.paused || building || filming) return;
     if (fly && !fly(now)) fly = null;
@@ -320,7 +320,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     const [a, b] = i < 0 ? [0.5, 0.5] : drops(i, 1), [c, d] = i < 0 ? [0.5, 0.5] : drops(i, 2), R = Math.sqrt(a) * sunAt * (i < 0 ? 0 : 1), t = b * Math.PI * 2, u = new Vector3(0, 1, 0).cross(sunDir).normalize(), w = sunDir.clone().cross(u);
     const dir = sunDir.clone().addScaledVector(u, Math.cos(t) * R).addScaledVector(w, Math.sin(t) * R).normalize();
     sun.position.copy(centre).addScaledVector(dir, wide * 2.2); sun.target.position.copy(centre);
-    strips(i); const r = st?.room;
+    strips(i); const r = st?.room; sun.shadow.radius = i < 0 || r ? 4 : 12; // one place on a softbox stands for its whole neighbourhood, or a pale panel shows a step for every exposure
     if (!r || flatLit(st!.show)) { // each exposure is lit by one place on one softbox, or by one piece of the sky, as often as it is strong; the average is all of them together
       if (!boxes.length) return; if (i < 0) { sun.color.copy(boxes[0].tint); sun.intensity = boxes[0].e; fill.intensity = boxes.slice(1).reduce((n, x) => n + x.e, 0) * 0.7; hemi.color.copy(tintOf(rig_.sky[3], rig_.white)).multiplyScalar(rig_.sky[0] * Math.PI); return; }
       const sky = rig_.sky[0] * Math.PI, all = boxes.reduce((n, x) => n + x.e, sky); let k = ((i * 0.6180339887 + 0.31) % 1) * all; fill.intensity = 0; hemi.color.set(0x000000); for (const x of boxes) { if (k < x.e) { sun.position.copy(x.p).addScaledVector(x.u, 2 * c - 1).addScaledVector(x.v, 2 * d - 1).sub(centre).normalize().multiplyScalar(wide * 2.2).add(centre); sun.color.copy(x.tint); sun.intensity = all; return; } k -= x.e; }
