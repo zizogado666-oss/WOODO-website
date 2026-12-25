@@ -39,7 +39,7 @@ const LOOKS = { living: "warm", bedroom: "japandi", master: "luxury", dining: "e
     ...Object.entries(LOOKS).map(([id, style]) => ({ name: `room-${id}`, go: ["room", id, style, "afternoon"], W: 640, H: 427, n: 48 })),
     ...styles.map((s, i) => ({ name: `style-${s.id}`, go: ["room", "living", s.id, ["hotel", "deco"].includes(s.id) ? "evening" : "afternoon", i % 3], W: 640, H: 427, n: 48 })),
     ...["photo", "luxury", "day", "showroom", "cinema"].flatMap((k) => [{ name: `light-${k}`, go: ["light", k], W: 276, H: 192, n: 64, traced: true }, { name: `light-${k}-room`, go: ["light", k, true], W: 276, H: 192, n: 64 }]),
-    ...["day", "evening"].map((k) => ({ name: `welcome-${k}`, go: ["room", "living", "warm", k === "day" ? "afternoon" : "evening"], W: 1600, H: 1000, n: 48 })),
+    ...["day", "evening"].map((k) => ({ name: `welcome-${k}`, go: ["room", "living", "warm", k === "day" ? "afternoon" : "evening"], W: 1600, H: 1000, n: 96 })),
     ...["kitchen", "dressing", "living", "bedroom", "office"].map((id) => ({ name: `example-${id}`, go: ["example", id], W: 960, H: 540, n: 64 })),
     { name: "turn", go: ["piece", "armchair", "warm"], W: 600, H: 450, n: 40, turns: 24 },
   ].filter((j) => (only === "missing" ? !fs.existsSync(path.join(out, `${j.name}.webp`)) : only.split(",").some((o) => j.name.startsWith(o)))).sort((a, b) => b.W * b.H * b.n * (b.turns || 1) - a.W * a.H * a.n * (a.turns || 1));

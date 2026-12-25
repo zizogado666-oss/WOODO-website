@@ -96,6 +96,8 @@ vec3 next(Surf s, out bool sharp, out bool dull){
 
 /* ---------- The lamps ---------- */
 #define LAMP( i, r ) texelFetch( uLamp, ivec2( r, i ), 0 )
+/* A softbox is brightest in the middle and fades towards its edges, which gives lacquer and glass a graded highlight. On average it is as bright as it is said to be. */
+float faded(vec2 q){ q = abs(q); return smoothstep(1., .3, q.x) * smoothstep(1., .5, q.y) * 2.051; }
 /* One place on one lamp. gives: its light there, and the weight of the choice. */
 bool lampAt(int i, vec3 P, out vec3 L, out float far, out vec3 rad, out float pdf){
   vec4 a = LAMP(i, 0), b = LAMP(i, 1), c = LAMP(i, 2), e = LAMP(i, 3), n = LAMP(i, 4); vec2 r = any2(); pdf = b.w; rad = e.rgb;
@@ -104,7 +106,7 @@ bool lampAt(int i, vec3 P, out vec3 L, out float far, out vec3 rad, out float pd
   if (e.w < .5) { // a strip: places are chosen by the angle they are seen at, so that the near end is asked as often as it matters
     vec3 U = b.xyz, V = c.xyz; if (dot(V, V) > dot(U, U)) { vec3 x = U; U = V; V = x; } float l = length(U), t0 = dot(P - a.xyz, U) / l, D = max(length(P - a.xyz - U * t0 / l), .5), ta = atan(-l - t0, D), tb = max(atan(l - t0, D), ta + 1e-6), t = D * tan(mix(ta, tb, r.x));
     vec3 q = a.xyz + U * (t0 + t) / l + V * (r.y * 2. - 1.) - P; float d2 = dot(q, q); far = sqrt(d2); L = q / far; float cl = -dot(L, n.xyz); if (cl <= 1e-4) return false; pdf = D / ((tb - ta) * (D * D + t * t) * 2. * length(V)) * d2 / cl; far -= .5; return true; }
-  vec3 q = a.xyz + b.xyz * (r.x * 2. - 1.) + c.xyz * (r.y * 2. - 1.) - P; float d2 = dot(q, q); far = sqrt(d2); L = q / far; float cl = -dot(L, n.xyz); if (cl <= 1e-4) return false; pdf *= d2 / (cl * n.w); if (e.w > 1.5) rad *= sky(L); far -= .5; return true;
+  vec3 q = a.xyz + b.xyz * (r.x * 2. - 1.) + c.xyz * (r.y * 2. - 1.) - P; float d2 = dot(q, q); far = sqrt(d2); L = q / far; float cl = -dot(L, n.xyz); if (cl <= 1e-4) return false; pdf *= d2 / (cl * n.w); if (e.w > 1.5) rad *= sky(L); else rad *= faded(r * 2. - 1.); far -= .5; return true;
 }
 int pick(float r){ int lo = 0, hi = int(uBig) - 1; for (int k = 0; k < 8 && lo < hi; k++) { int m = (lo + hi) / 2; if (LAMP(m, 2).w < r) lo = m + 1; else hi = m; } return lo; }
 /* About how much a fitting could light a place that faces G. Never nothing where it could give a little. */
@@ -133,7 +135,7 @@ bool sheet(vec3 o, vec3 d, float far, bool first, float pb, out vec3 L){
   bool any = false; float best = far; L = vec3(0.);
   for (int i = 0; i < int(uBig); i++) { vec4 e = LAMP(i, 3); if (LAMP(i, 0).w > 1.5 || (first && e.w > 1.5)) continue; // a clear reflection sees the window itself, frame and all
     vec4 a = LAMP(i, 0), n = LAMP(i, 4), b = LAMP(i, 1); float c = -dot(d, n.xyz); if (c <= 1e-4) continue; float t = dot(o - a.xyz, n.xyz) / c; if (t <= 0. || t >= best) continue; vec3 q = o + d * t - a.xyz, v = LAMP(i, 2).xyz; if (abs(dot(q, b.xyz)) > dot(b.xyz, b.xyz) || abs(dot(q, v)) > dot(v, v)) continue;
-    best = t; float pl = b.w * t * t / (c * n.w); L = e.rgb * (e.w > 1.5 ? sky(d) : vec3(1.)) * (first ? 1. : pb / (pb + pl)); any = true; }
+    best = t; float pl = b.w * t * t / (c * n.w); L = e.rgb * (e.w > 1.5 ? sky(d) : vec3(faded(vec2(dot(q, b.xyz) / dot(b.xyz, b.xyz), dot(q, v) / dot(v, v))))) * (first ? 1. : pb / (pb + pl)); any = true; }
   return any;
 }
 
@@ -158,7 +160,7 @@ vec4 follow(vec3 o, vec3 d, out vec3 alb, out vec4 shape, out vec3 soft){
       if (any1() < pick_) { plain = false; T *= F / pick_; if (!told) { told = true; alb = vec3(0.); shape = vec4(0.); } d = reflect(d, n); if (dot(d, G) < 0.) d = reflect(d, G); o = P + G * .06; } else { T *= (1. - F) / (1. - pick_); if (h.side < 0.) { if (rib != 0.) d = normalize(d + R * vec3(rib * .34, 0., 0.)); if (ro > .1) { vec2 u = any2(); float a = 6.2831853 * u.x, z = 1. - 2. * u.y, k = sqrt(max(0., 1. - z * z)); d = normalize(d + ro * .6 * vec3(k * cos(a), k * sin(a), z)); } } o = P - G * .06; }
       eye = false; if (T.r + T.g + T.b < .01) break; continue; }
     Skin k = skin(W, normalize(abs(transpose(R) * N) + 1e-5), vec3(mod(h.tag, 4.), a0.w * h.b.x + a1.w * h.b.y + a2.w * h.b.z, w0.w), vec3(px), vec3(px));
-    if (deep > 0 && !sharp && mod(h.tag, 4.) > 2.5) k.col *= .35; // black flags round the set, so that the paper does not wash out the shadows
+    if (deep > 0 && !sharp && mod(h.tag, 4.) > 2.5) k.col *= .6; // black flags round the set, so that the paper does not wash out the shadows
     if (kind > 3.5 && kind < 4.5) { vec3 e = K(7).rgb * K(3).x; if (!told) { told = true; alb = vec3(1.); shape = vec4(N, far); } if (sharp) { L += T * e; } if (K(3).x > 2. || !sharp) break; }
     vec4 k5 = K(5); Surf s; s.V = V; s.C = N; s.N = N; if (dot(k.bump, k.bump) > 1e-8) { s.N = normalize(N + R * k.bump); }
     { float nv = dot(s.N, V); if (nv < .03) s.N = normalize(s.N + V * (.03 - nv)); nv = dot(s.C, V); if (nv < .03) s.C = normalize(s.C + V * (.03 - nv)); }
@@ -190,14 +192,14 @@ void main(){ ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(tL, 0) - 1; vec4 
   if (uFirst > .5) { l0 /= uN; float v = max(0., l0.a - lum(l0.rgb) * lum(l0.rgb)) / uN; // how sure we are of this point, helped by its neighbours while there are few passes
       float vs = 0.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 q = texelFetch(tL, clamp(p + ivec2(x, y), ivec2(0), m), 0) / uN; vs += max(0., q.a - lum(q.rgb) * lum(q.rgb)) / uN / 9.; } l0 = vec4(l0.rgb / a0, max(v, vs) / max(.0004, lum(a0) * lum(a0))); }
   if (uForce <= 0.) { o = l0; return; }
-  vec3 sum = l0.rgb, near = l0.rgb * .5; float n = 1., nn = .5, var = l0.a, sd = sqrt(max(l0.a, 0.)) * uForce + 1e-4, L0 = lum(l0.rgb); int hop = int(uHop); vec4 cx, sx, sy; known(clamp(p + ivec2(1, 0), ivec2(0), m), cx, sx); known(clamp(p + ivec2(0, 1), ivec2(0), m), cx, sy); float slope = abs(sx.w - s0.w) + abs(sy.w - s0.w) + s0.w * .0012 + .0002;
+  vec3 sum = l0.rgb, near = l0.rgb * a0 * .5; float n = 1., nn = .5, var = l0.a, sd = sqrt(max(l0.a, 0.)) * uForce + 1e-4, L0 = lum(l0.rgb); int hop = int(uHop); vec4 cx, sx, sy; known(clamp(p + ivec2(1, 0), ivec2(0), m), cx, sx); known(clamp(p + ivec2(0, 1), ivec2(0), m), cx, sy); float slope = abs(sx.w - s0.w) + abs(sy.w - s0.w) + s0.w * .0012 + .0002;
   for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { if (x == 0 && y == 0) continue; ivec2 q = p + ivec2(x, y) * hop; if (any(lessThan(q, ivec2(0))) || any(greaterThan(q, m))) continue;
     vec4 l = texelFetch(tL, q, 0), c, s; known(q, c, s); vec3 a = max(c.rgb, .02); if (uFirst > .5) { l /= uN; l.a = max(0., l.a - lum(l.rgb) * lum(l.rgb)) / uN / max(.0004, lum(a) * lum(a)); l.rgb /= a; }
     float k = (abs(x) == 2 ? .0625 : abs(x) == 1 ? .25 : .375) * (abs(y) == 2 ? .0625 : abs(y) == 1 ? .25 : .375) / .1406; vec3 da = (a - a0) / (a0 + .03);
     float w = k * pow(max(0., dot(normalize(s.xyz + 1e-6), n0)), 90.) * exp(-abs(s.w - s0.w) / (slope * uHop * length(vec2(x, y)) + .00001)) * exp(-abs(lum(l.rgb) - L0) / sd) * exp(-dot(da, da) * (uSoft > .5 ? .15 : 1.6)) * step(abs(c.a - c0.a), .1);
-    sum += l.rgb * w; var += l.a * w * w; n += w; if (abs(x) < 2 && abs(y) < 2) { float e = k * exp(-abs(lum(l.rgb) - L0) / (sd * 2. + L0 * .5)) * exp(-dot(da, da) * .3); near += l.rgb * e; nn += e; } }
-  // A point on an edge sees two surfaces and matches neither, so nothing like it is near: it takes the light of whatever is beside it
-  vec3 r = mix(sum / n, near / nn, hop < 3 ? 1. - smoothstep(1.5, 2.8, n) : 0.); o = vec4(r, var / (n * n)); }`;
+    sum += l.rgb * w; var += l.a * w * w; n += w; if (abs(x) < 2 && abs(y) < 2) { float e = k * exp(-abs(lum(l.rgb) - L0) / (sd * 2. + L0 * .5)) * exp(-dot(da, da) * .3); near += l.rgb * a * e; nn += e; } }
+  // A point on an edge sees two surfaces and matches neither, so nothing like it is near: it takes the look of whatever is beside it
+  vec3 r = mix(sum / n, near / nn / a0, hop < 3 ? 1. - smoothstep(1.5, 2.8, n) : 0.); o = vec4(r, var / (n * n)); }`;
 /* Both layers of light, put back on the colours of the materials. */
 const JOIN = /* glsl */ `precision highp float; uniform sampler2D tL, tM, tC, tS; uniform float uG; out vec4 o; void main(){ ivec2 p = ivec2(gl_FragCoord.xy); vec4 c = texelFetch(tC, p, 0) / uG; float k = 1. / max(.05, length(texelFetch(tS, p, 0).xyz / uG)); o = vec4((texelFetch(tL, p, 0).rgb + texelFetch(tM, p, 0).rgb) * max(c.rgb * k, .02), c.a); }`;
 

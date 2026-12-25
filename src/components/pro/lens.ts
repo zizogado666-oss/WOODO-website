@@ -6,6 +6,8 @@ import { ray } from "./rays.ts";
    Soft shadows, light from the sky and clean edges all come out of that average, as in a photograph with a long exposure. */
 const VS = "varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }";
 const halton = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+/** Turns an even spread over one pixel into one that is thickest in the middle and reaches into the neighbours, as film does. Lines thinner than a pixel then come out as lines, not as rows of dots. */
+const spread = (t: number) => (t < 0.5 ? Math.sqrt(2 * t) - 1 : 1 - Math.sqrt(2 - 2 * t)) * 0.85;
 export const drops = (i: number, k = 0): [number, number] => [halton(i + 1, [2, 3, 5, 7][k]), halton(i + 1, [3, 5, 7, 11][k])];
 
 export function createLens(renderer: WebGLRenderer) {
@@ -29,10 +31,10 @@ export function createLens(renderer: WebGLRenderer) {
   });
   // Bright light spills over its edges in a lens: the brightest parts, blurred on a small copy
   const haze = [0, 1].map(() => make(HalfFloatType, false)), blur = new ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 1 }, by: { value: new Vector2() }, first: { value: 1 } }, vertexShader: VS, depthTest: false, depthWrite: false, blending: NoBlending, toneMapped: false,
-    fragmentShader: "uniform sampler2D t; uniform float k, first; uniform vec2 by; varying vec2 u; void main(){ vec3 s = vec3(0.); float n = 0.; for (float i = -6.; i <= 6.; i++) { float w = exp(-i * i / 14.); vec3 c = texture2D(t, u + by * i).rgb * k; if (first > .5) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(1.1, 2.6, l) * min(1., 5. / max(l, .001)); } s += c * w; n += w; } gl_FragColor = vec4(s / n, 1.); }" });
+    fragmentShader: "uniform sampler2D t; uniform float k, first; uniform vec2 by; varying vec2 u; void main(){ vec3 s = vec3(0.); float n = 0.; for (float i = -6.; i <= 6.; i++) { float w = exp(-i * i / 14.); vec3 c = texture2D(t, u + by * i).rgb * k; if (first > .5) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(1.2, 2.6, l) * min(1., 5. / max(l, .001)); } s += c * w; n += w; } gl_FragColor = vec4(s / n, 1.); }" });
   const dot = make(HalfFloatType, false), copy = new ShaderMaterial({ uniforms: { t: { value: sum.texture }, k: { value: 1 } }, vertexShader: VS, fragmentShader: "uniform sampler2D t; uniform float k; varying vec2 u; void main(){ gl_FragColor = texture2D(t, u) * k; }", depthTest: false, depthWrite: false, blending: NoBlending, toneMapped: false }); dot.setSize(32, 24);
   const quad = new Mesh(new PlaneGeometry(2, 2), out), paper = new Scene(), eye = new Camera(); quad.frustumCulled = false; paper.add(quad);
-  const useSum = float; let n = 0;
+  const useSum = float; let n = 0, laps = 1;
   function develop(to: WebGLRenderTarget | null, W: number, H: number, vignette: number, glow: number) {
     const g = out.uniforms, k = g.k.value * g.ev.value; g.px.value.set(1 / W, 1 / H); g.vig.value = vignette; g.soft.value = 0;
     if (glow > 0) { const [w, h] = [Math.max(2, W >> 2), Math.max(2, H >> 2)]; for (const t of haze) if (t.width !== w || t.height !== h) t.setSize(w, h); quad.material = blur; let src = g.t.value as Texture; for (const [i, r] of [1, 1, 3.2, 3.2].entries()) { blur.uniforms.t.value = src; blur.uniforms.k.value = i ? 1 : k; blur.uniforms.first.value = i ? 0 : 1; blur.uniforms.by.value.set(i % 2 ? 0 : r / w, i % 2 ? r / h : 0); const to_ = haze[i % 2]; renderer.setRenderTarget(to_); renderer.render(paper, eye); src = to_.texture; } g.halo.value = haze[1].texture; g.soft.value = glow / g.ev.value; }
@@ -41,14 +43,15 @@ export function createLens(renderer: WebGLRenderer) {
   return {
     get count() { return n; }, target: one, /** Bounced light can be switched off, as on a slow device. */ bounce: true,
     reset() { n = 0; },
-    /** The most one exposure may count. A bright line thinner than a pixel would otherwise come out as a row of dots. */
-    cap(v: number) { top.value = v; },
+    /** Among how many exposures the lamps take turns, each shining that much brighter in its own. */
+    turns(v: number) { laps = v; },
     /** Adds one more exposure. */
     add(scene: Scene, camera: PerspectiveCamera | OrthographicCamera, rise = 0, shift: [number, number] = [0, 0]) { // rise: how far the film is shifted up, to keep walls upright; shift: moved sideways and down, both as shares of the height
       // Lights take turns, so every tenth exposure, say, must by itself cover the whole pixel. These two steps do that at any interval.
       renderer.getDrawingBufferSize(size); const [W, H] = [size.x, size.y];
       if (one.width !== W || one.height !== H) { for (const t of pair) t.setSize(W, H); sum.setSize(W, H); n = 0; }
-      const jx = (n * 0.7548776662 + 0.5) % 1, jy = (n * 0.5698402910 + 0.5) % 1, auto = renderer.autoClear, now = pair[n % 2], before = pair[(n + 1) % 2]; camera.setViewOffset(W, H, jx - 0.5 + shift[0] * H, jy - 0.5 + (rise + shift[1]) * H, W, H);
+      const jx = spread((n * 0.7548776662 + 0.5) % 1), jy = spread((n * 0.5698402910 + 0.5) % 1), auto = renderer.autoClear, now = pair[n % 2], before = pair[(n + 1) % 2]; camera.setViewOffset(W, H, jx + shift[0] * H, jy + (rise + shift[1]) * H, W, H);
+      const white = 1 / Math.max(0.35, renderer.toneMappingExposure); ray.uTop.value.set(1.5 * white, 1.2 * laps * white, 6 * white); top.value = (8 + 1.2 * laps) * white;
       // The first exposure has nothing to look back at
       ray.uDepth.value = n ? before.depthTexture : null; ray.uPast.value = n ? sum.texture : null; // never bound before it has been drawn at this size
       ray.uProj.value.copy(camera.projectionMatrix); ray.uProjInv.value.copy(camera.projectionMatrixInverse); ray.uRay.value.set(this.bounce && n > 0 ? 1 : 0, n, useSum ? 1 / Math.max(1, n) : 1, ray.uRay.value.w);

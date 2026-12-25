@@ -21,7 +21,7 @@ State on 25 December 2026, branch `studio-pro`, page `/en/studio/pro` and `/ar/s
 | Wardrobe insides | 4 | 1: 21 insides, each bay its own |
 | Appliances and electrical parts | 3 and 5 | 2: detailed but generic models. Exact brands need licensed models |
 | Light in furniture | 5 | 1: lights the picture and reaches the cost |
-| Pictures | 3 | 2: bounced light and soft shadows in the browser. Ray tracing is Outside |
+| Pictures | 3 | 2: bounced light and soft shadows in the browser, and ray traced pictures (Studio Render) worked out on the visitor's own graphics card. See `graphics.md` |
 | Library | 3: too small | 1: 335 product families, own products, bulk import |
 | Cut list and sheets | 2 | 1: labels, leftovers, seven aims, layouts by hand |
 | Joints and drilling | 5 | 1 for board furniture. Mortise, dovetail and rabbet joints missing |
@@ -80,8 +80,8 @@ State on 25 December 2026, branch `studio-pro`, page `/en/studio/pro` and `/ar/s
 | --- | --- | --- |
 | Real materials, soft and contact shadows, bounced light, reflections, light haze, exposure, white balance, lens opening | Done | |
 | 11 skies, sun from the window side, evening, photo studio backgrounds | Done | |
-| Qualities: Performance, Balanced, High, Ultra, Automatic | Done | Presentation and saved pictures use the finest |
-| Real-time ray tracing, noise removal by AI | Outside | The browser cannot do it for all visitors. Needs a paid drawing service |
+| Qualities: Draft, Balanced, High, Ultra, Automatic; Studio Render for saved pictures | Done | Photo mode and Studio Render use the finest |
+| Ray tracing | Done for a view that stands still and for saved pictures | Moving pictures are drawn the ordinary way. Noise is removed by a filter of our own, not by AI |
 | Orbit, walk, plan, sides, flat view, cube, saved views, lens, section cut, take apart, only this piece, six ways of drawing | Done | |
 | Composition guides and safe margin | Done | |
 | Pictures up to 4K, no background, catalogue angles, film round a piece and through a room | Done | Film works in Chrome, Edge and Safari |
@@ -159,7 +159,7 @@ One list of items is the only truth. The picture, the cut list, the light, the c
 - A new product is one line in `more.ts`; the bought or imported ones need no code at all.
 - Saved files are checked when they are read. Old projects open at the same size, and damaged parts are dropped, not trusted.
 - A change rebuilds only the piece it concerns. Shapes and materials are shared between pieces, and what the camera does not see is not drawn.
-- Not used, because nothing measured asked for it yet: web workers, instancing, compressed textures. Wood is worked out on the graphics card, so there are almost no pictures to load.
+- Not used, because nothing measured asked for it yet: web workers, instancing. Wood, stone and cloth are photographs: they are loaded when a design uses them, and the 4K ones only for a Studio Render of a design with few materials.
 
 ## 4. Quality report
 
@@ -225,7 +225,7 @@ STEP, FBX, USDZ and machine code are not offered.
 4. **Machine names** and a test cut, before any machine code.
 5. **Photos and codes** of the boards WOODO buys, and photos of real WOODO furniture.
 6. **Permission or data** from makers of hardware and appliances for exact models.
-7. **Paid services**, only if wanted: a drawing service for ray-traced pictures, an AI service for free text.
+7. **Paid services**, only if wanted: a drawing service for visitors whose device is too slow for Studio Render, an AI service for free text.
 8. **A licensed electrician** for any fitted light before it is installed.
 
 ## 6. Limits to remember

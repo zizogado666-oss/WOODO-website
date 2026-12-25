@@ -55,7 +55,7 @@ export function numbers(look: Look, use: Use = "", ready = true): Float32Array {
     if (m.id.startsWith("mirror")) { set(0, ...lin(m.light).map((v) => Math.min(0.93, v * 1.25)), 0.012); set(5, 1, 0, 0, 0); set(6, 2, 1, 0, 0); return k; }
     if (!m.clear) { set(0, ...lin(c ?? m.light), 0.5); set(5, 0, 1, 0.015, 0); set(6, 1, 1, 0, 0); return k; }
     // How much light is left after 4 mm: clear glass is a little green, smoked and bronze glass take most of it
-    const through = { glass: [0.965, 0.98, 0.972], "glass-frost": [0.9, 0.915, 0.91], "glass-flute": [0.95, 0.97, 0.96], "glass-smoke": [0.3, 0.29, 0.28], "glass-bronze": [0.5, 0.36, 0.24] }[m.id] ?? [0.9, 0.9, 0.9];
+    const through = { glass: [0.965, 0.98, 0.972], "glass-frost": [0.9, 0.915, 0.91], "glass-flute": [0.95, 0.97, 0.96], "glass-smoke": [0.3, 0.29, 0.28], "glass-bronze": [0.62, 0.52, 0.42] }[m.id] ?? [0.9, 0.9, 0.9];
     set(0, 1, 1, 1, m.id === "glass-frost" ? 0.42 : 0.004); set(6, 3, 1, 0, m.id === "glass-flute" ? 1 : 0); set(7, ...through.map((v) => -Math.log(v) / 4), m.clear); return k;
   }
   // Colour: the average of the real thing. Finishes change it the way they do in the workshop
