@@ -1,6 +1,7 @@
 import { appliance, appliances, type Appliance } from "./appliances.ts";
 import { drawer, FACE, faced, handle, hingesFor, RUNNERS } from "./joinery.ts";
 import { int, Kit, len, mm, mmAr, more, pick, yes, type Gen, type P, type Part, type Role, type V3 } from "./kit.ts";
+import { fitLights, lightDefs, PLACES } from "./lights.ts";
 import type { Look } from "./materials.ts";
 
 /* Kitchen and wardrobe units that hold something: an oven, a sink, a corner. The appliance is part of its cabinet, so the two move, save and undo as one. */
@@ -29,6 +30,7 @@ const unit: Gen = {
     yes("flute", "Fluted fronts", "واجهات مضلعة", false, { when: (p) => !is("filler", "panel")(p) }), FACE((p) => !p.flute && !is("filler", "panel")(p)),
     pick("base", "Stands on", "القاعدة", "plinth", [["plinth", "Plinth", "وزرة"], ["wall", "Wall-hung", "معلقة"]], { when: hidden }), len("bh", "Plinth height", "ارتفاع الوزرة", 60, 200, 120, { when: (p) => p.base === "plinth" }),
     len("t", "Board thickness", "سُمك اللوح", 12, 25, 18, more), len("gap", "Gap between fronts", "الفراغ بين الواجهات", 1, 8, 3, more), len("bt", "Back thickness", "سُمك الظهر", 3, 25, 6, more), len("wt", "Worktop above", "سُمك السطح", 0, 80, 0, { when: hidden }),
+    ...lightDefs(PLACES.map(([key, en, ar, when]) => [key, en, ar, (p) => !is("filler", "panel", "dish")(p) && (key !== "lside" || !is("drawers", "bottle", "waste")(p)) && (key !== "lshelf" || is("doors", "blind", "tower", "duo", "fridge")(p)) && (key !== "ldraw" || is("drawers", "oven")(p)) && key !== "lrail" && (!when || key === "ldraw" || when(p))])),
   ],
   build(p) {
     const k = new Kit(), { w, h, d, t, gap, bt } = p, kind = str(p.kind), wall = p.base === "wall", y0 = wall ? 0 : p.bh, ft = t + 2, zf = d / 2 - ft, zb = -d / 2, face = faced(p), inner = w - 2 * t, yb = y0 + t, yt = h - t;
@@ -169,6 +171,7 @@ const unit: Gen = {
       if (inner < on.w[0] - 0.5) k.stop(`${on.label.en} needs ${mm(on.w[0])} between the sides. This unit has ${mm(inner)}.`, `${on.label.ar} يحتاج ${mmAr(on.w[0])} بين الجنبين. هذه الوحدة فيها ${mmAr(inner)}.`);
       if (!on.from) k.warn(`${on.label.en}: a common size nobody has confirmed. Check the data sheet of your model before cutting.`, `${on.label.ar}: مقاس شائع غير مؤكد. راجع ورقة بيانات الموديل قبل القص.`);
     }
+    fitLights(k, p);
     return k;
   },
 };
@@ -182,6 +185,7 @@ const elbow: Gen = {
     yes("flute", "Fluted fronts", "واجهات مضلعة", false, { when: (p) => p.doors }), FACE((p) => p.doors && !p.flute),
     pick("base", "Stands on", "القاعدة", "plinth", [["plinth", "Plinth", "وزرة"], ["wall", "Wall-hung", "معلقة"]], { when: hidden }), len("bh", "Plinth height", "ارتفاع الوزرة", 60, 200, 120, { when: (p) => p.base === "plinth" }),
     len("t", "Board thickness", "سُمك اللوح", 12, 25, 18, more), len("gap", "Gap between fronts", "الفراغ بين الواجهات", 1, 8, 3, more), len("bt", "Back thickness", "سُمك الظهر", 3, 25, 6, more),
+    ...lightDefs(PLACES.filter(([key]) => key !== "ldraw")),
   ],
   build(p) {
     const k = new Kit(), { w, b, h, t, gap, bt } = p, D = p.leg, wall = p.base === "wall", y0 = wall ? 0 : p.bh, ft = p.doors ? t + 2 : 0, x0 = -w / 2, z0 = -b / 2, x1 = w / 2, z1 = b / 2, cd = D - ft, face = faced(p), role: Role = "body";
@@ -210,6 +214,7 @@ const elbow: Gen = {
       k.need("hinge-corner", "Folding corner door hinge set", "طقم مفصلات باب ركن قابل للطي", 1); k.need("hinge", "Soft-close hinge", "مفصلة هادئة", hingesFor(dh));
       const style = str(p.handle); if (style === "bar") { k.add("door1-h", "Bar handle", "مقبض طولي", "metal", [10, 160, 10], [x0 + D + 23, hy, z1 - 40], 0, undefined, moves); k.need("bar", "Bar handle, 160 mm", "مقبض طولي ١٦٠ مم", 1); } else if (style === "knob") { k.add("door1-h", "Knob", "مقبض دائري", "metal", [26, 28, 28], [x0 + D + 13, hy, z1 - 40], 0, undefined, { ...cyl(0), ...moves }); k.need("knob", "Knob, 28 mm", "مقبض دائري ٢٨ مم", 1); } else k.need("push", "Push-to-open catch", "فتح بالضغط", 1);
     }
+    fitLights(k, p);
     return k;
   },
 };

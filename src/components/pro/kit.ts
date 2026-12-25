@@ -15,13 +15,15 @@ export type Part = {
   swing?: { x: number; z: number; a: number }; slide?: V3; // how a door turns (about an upright line) or a drawer travels
   decor?: boolean; // shown for the picture, never cut or priced
   glow?: number; // light it gives when the lamps are on
+  /** A light that shines somewhere: which way, how strong (lumens for the whole part), and its colour in kelvin or as #rrggbb. `half` makes it a strip: half its length, as a direction. `wide` is the beam of a spot, in degrees. */
+  lamp?: { dir: V3; lm: number; k: number | string; half?: V3; wide?: number; /** What to buy and how it is wired. */ fit?: { tape: string; chan: string; cover: string; ctrl: string; ring: number; w: number; full: number; mm: number; volts?: number } };
   pose?: string;
   holes?: [number, number, number, number][]; // slab: openings cut through it, each x, z, width and depth from its middle
   through?: boolean; // hangs through an opening in what lies on top, so meeting it is no clash
   fixed?: Look; // a bought part keeps its own material
   size: V3; pos: V3; grain: 0 | 1 | 2; band?: Side[]; note?: L;
 };
-export type Ware = { key: string; name: L; qty: number };
+export type Ware = { key: string; name: L; qty: number; /** Bought by the metre. */ per?: "m" };
 export type Issue = { level: "stop" | "warn"; text: L };
 export type Build = { parts: Part[]; ware: Ware[]; issues: Issue[] };
 export type Looks = Partial<Record<Role, Look>>;
@@ -30,7 +32,7 @@ export type Formula = { f: string; u: Unit };
 export type Value = number | boolean | string | Formula;
 export type Raw = Record<string, Value>;
 export type P = Record<string, number> & { [k: string]: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
-export type Def = { key: string; label: L; part?: "more"; when?: (p: P) => boolean } & (
+export type Def = { key: string; label: L; part?: "more" | "light"; when?: (p: P) => boolean } & (
   | { type: "len"; min: number; max: number; def: number }
   | { type: "int"; min: number; max: number; def: number }
   | { type: "bool"; def: boolean }

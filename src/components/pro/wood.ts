@@ -1,6 +1,7 @@
 import { type BufferGeometry, Color, DoubleSide, Float32BufferAttribute, MeshPhysicalMaterial, type Texture, Vector4 } from "three";
 import type { Part } from "./furniture.ts";
 import { finish, material, takesFinish, type Look } from "./materials.ts";
+import { lit, plainly } from "./rays.ts";
 import { form } from "./shapes.ts";
 
 /* The timber is a solid, not a picture: growth rings run through each board in millimetres, so faces show long grain,
@@ -105,7 +106,7 @@ export function lampsAt(k: number) { lamps = k; for (const m of glowing) m.emiss
 export function mirrorsShow(t: Texture | null) { for (const m of mirrors) if (m.envMap !== t) { m.envMap = t; m.needsUpdate = true; } }
 
 /** One shared material for each combination of timber, finish and colour. */
-export function surface(look: Look, use: "" | "glow" | "floor" = ""): MeshPhysicalMaterial {
+export function surface(look: Look, use: "" | "glow" | "lamp" | "floor" = ""): MeshPhysicalMaterial {
   const key = `${look.m}|${look.f}|${look.c ?? ""}|${use}`, old = cache.get(key);
   if (old) return old;
   const m = material(look.m), f = finish(look.f), wood = takesFinish(m), c = look.c;
@@ -118,6 +119,7 @@ export function surface(look: Look, use: "" | "glow" | "floor" = ""): MeshPhysic
     mat = new MeshPhysicalMaterial(wood ? { roughness: f.rough, clearcoat: f.coat, clearcoatRoughness: look.f === "gloss" ? 0.06 : 0.3 } : cloth ? { roughness: m.tex === "hide" ? 0.52 : 0.94, sheen: m.tex === "hide" ? 0 : m.tex === "pile" ? 1 : 0.35, sheenRoughness: m.tex === "pile" ? 0.36 : 0.7, sheenColor: light.clone().lerp(new Color(1, 1, 1), 0.35) }
       : stone ? { roughness: { concrete: 0.8, travertine: 0.5, tile: 0.36, granite: 0.24 }[m.id] ?? 0.16 } : { roughness: m.tex === "screen" ? 0.12 : m.tex === "leaf" ? 0.55 : 0.93 });
     if (use === "glow") { mat.emissive = light.clone().lerp(new Color("#ffd9a0"), 0.55); mat.emissiveIntensity = lamps; glowing.add(mat); }
+    if (use === "lamp") { mat.emissive = light.clone(); mat.emissiveIntensity = 6; }
     const wash = { white: [0.8, 0.77, 0.72, 0.62], char: [0.022, 0.02, 0.019, 0.74] }[look.f as string] ?? [0, 0, 0, 0], mul = { white: [1.05, 1.05, 1.05], smoke: [0.42, 0.36, 0.32], char: [0.5, 0.48, 0.46] }[look.f as string] ?? [1, 1, 1];
     const u = {
       uLight: { value: light }, uDark: { value: dark }, uTint: { value: linear(c ?? "#ffffff") }, uRing: { value: m.ring }, uContrast: { value: m.contrast }, uPore: { value: m.pore }, uPlank: { value: use === "floor" && wood ? 1700 : 0 },
@@ -125,7 +127,7 @@ export function surface(look: Look, use: "" | "glow" | "floor" = ""): MeshPhysic
     };
     if (tex) mat.defines = { ...mat.defines, TEX: tex };
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, u);
+      lit(s); Object.assign(s.uniforms, u);
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aW; attribute vec2 aE; varying vec3 vW; varying vec2 vE;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvW = aW; vE = aE;");
       const body = tex ? "vec4 wd = cloth(vW); float lift = wd.a; diffuseColor.rgb *= wd.rgb;" : `vec4 wd = surface(); float open = uPore > .3 ? .16 : .04, lift = -clamp(wd.a, 0., 1.) * open * 1.1;
           vec3 wc = uCover > .75 ? uTint * (1. - open * clamp(wd.a, 0., 1.)) : uCover > .25 ? wd.rgb * uTint * 1.7 : mix(wd.rgb * uMul, uWash.rgb, uWash.a * (1. - .35 * clamp(wd.a, 0., 1.)));
@@ -137,6 +139,7 @@ export function surface(look: Look, use: "" | "glow" | "floor" = ""): MeshPhysic
     };
     mat.customProgramCacheKey = () => `woodo${tex}`;
   }
+  if (m.kind === "metal" || m.kind === "glass") plainly(mat, "plain");
   mat.shadowSide = DoubleSide; // both faces cast, or light creeps in where two parts touch
   cache.set(key, mat);
   return mat;

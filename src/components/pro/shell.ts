@@ -1,4 +1,4 @@
-import { BackSide, BoxGeometry, BufferGeometry, CanvasTexture, DoubleSide, ExtrudeGeometry, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Path, PlaneGeometry, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector3, type Camera, type Material } from "three";
+import { BackSide, BoxGeometry, BufferGeometry, CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Path, PlaneGeometry, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector3, type Camera, type Material } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Look } from "./materials.ts";
 import { inside, isDoor, skyOf, wallsOf, type Opening, type Room, type Wall } from "./room.ts";
@@ -12,6 +12,8 @@ const bare = (g: BufferGeometry) => { const n = g.index ? g.toNonIndexed() : g; 
 
 export function createShell() {
   const root = new Group(), dome = new Mesh(new SphereGeometry(42000, 32, 20), new MeshBasicMaterial({ side: BackSide, depthWrite: false, fog: false }));
+  // Outside is far away, so what shows through a window depends only on the direction you look in
+  (dome.material as MeshBasicMaterial).onBeforeCompile = (q) => { q.vertexShader = q.vertexShader.replace("void main() {", "varying vec3 vFar;\nvoid main() {").replace("#include <project_vertex>", "#include <project_vertex>\nvFar = (modelMatrix * vec4(transformed, 1.)).xyz - cameraPosition;"); q.fragmentShader = q.fragmentShader.replace("void main() {", "varying vec3 vFar;\nvoid main() {").replace("#include <map_fragment>", "vec3 far_ = normalize(vFar); diffuseColor *= textureLod(map, vec2(atan(far_.z, far_.x) * .1591549 + .5, asin(clamp(far_.y, -1., 1.)) * .3183099 + .5), 0.);"); };
   dome.renderOrder = -10; dome.frustumCulled = false; dome.visible = false; root.add(dome);
   type Bit = { mesh: Mesh; real: Material; wall: number }; // wall -1: floor, -2: ceiling
   let bits: Bit[] = [], room: Room | null = null, walls: Wall[] = [], doors: { id: string; hinge: Group; a: number }[] = [], cards: Mesh[] = [], skyTex: CanvasTexture | null = null, ajar: string[] = [];
@@ -21,14 +23,18 @@ export function createShell() {
     const m = new Mesh(stamp(bare(g), axes, o, look), surface(look, use)); m.receiveShadow = true; m.castShadow = !["glass"].includes(look.m); m.userData = {}; to.add(m); bits.push({ mesh: m, real: m.material as Material, wall }); return m;
   };
   function sky(r: Room) {
-    // Out of focus, as a camera indoors would see it: sky, a line of trees, pale ground; after dark, a few lit windows.
-    const s = skyOf(r.light.preset), day = s.power > 0.3, c = document.createElement("canvas"); c.width = 1024; c.height = 256; const x = c.getContext("2d")!, g = x.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, s.top); g.addColorStop(0.44, s.low); g.addColorStop(0.5, s.low); g.addColorStop(0.56, day ? "#b9b6a2" : "#15161d"); g.addColorStop(1, day ? "#a5a08c" : "#0e0f14"); x.fillStyle = g; x.fillRect(0, 0, 1024, 256);
-    const blob = (X: number, Y: number, R: number, col: string, a: number) => { const q = x.createRadialGradient(X, Y, 0, X, Y, R); q.addColorStop(0, col + a.toString(16).padStart(2, "0")); q.addColorStop(1, col + "00"); x.fillStyle = q; x.fillRect(X - R, Y - R, R * 2, R * 2); };
-    for (let i = 0; i < 90; i++) { const k = (i * 0.618) % 1, h = (i * 0.755) % 1; blob(k * 1024, 128 - h * 9, 9 + h * 15, day ? ["#7f8a6a", "#94997a", "#6f7c62"][i % 3] : "#0a0b10", day ? 120 : 200); }
-    if (!day) for (let i = 0; i < 26; i++) blob(((i * 0.618) % 1) * 1024, 122 - ((i * 0.31) % 1) * 12, 2.6, "#ffcf8a", 190);
+    // The view outside: sky, two rows of trees, a hedge and a lawn, thrown out of focus the way a camera set for the room would show it. After dark, lit windows far away.
+    const s = skyOf(r.light.preset), day = s.power > 0.3, W = 2048, H = 1024, c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d")!, g = x.createLinearGradient(0, 0, 0, H), rnd = (i: number, k: number) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+    g.addColorStop(0, s.top); g.addColorStop(0.4, new Color(s.top).lerp(new Color(s.low), 0.75).getStyle()); g.addColorStop(0.5, s.low); g.addColorStop(0.505, day ? "#b3b295" : "#12140f"); g.addColorStop(0.62, day ? "#aaa88a" : "#0d0f0c"); g.addColorStop(1, day ? "#b2ac9b" : "#0b0b0c"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    const dab = (X: number, Y: number, R: number, col: string, a: number) => { x.globalAlpha = a; x.fillStyle = col; for (const o of [0, X < R ? W : X > W - R ? -W : 0]) { x.beginPath(); x.ellipse(X + o, Y, R, R * 0.8, 0, 0, 7); x.fill(); } };
+    if (day) for (let i = 0; i < 260; i++) { const k = Math.floor(i / 13), X = rnd(k, 1) * W + (rnd(i, 2) - 0.5) * 190; dab((X + W) % W, 130 + rnd(k, 3) * 240 + (rnd(i, 4) - 0.5) * 26, 14 + rnd(i, 5) * 30, "#ffffff", 0.05); }
+    const mix = (a: string, b: string, t: number) => new Color(a).lerp(new Color(b), t).getStyle();
+    for (const [row, n, size, near] of [[0, 34, 46, 0.5], [1, 20, 78, 0.12]] as const) for (let t = 0; t < n; t++) { const X = ((t + rnd(t, 7 + row) * 0.8) / n) * W, R = size * (0.7 + rnd(t, 9 + row) * 0.7), hue = [["#6a7159", "#b4b795"], ["#747757", "#c1bd98"], ["#626d57", "#a5b092"]][t % 3]; for (let i = 0; i < 60; i++) { const q = rnd(i + t * 60, 11) * 6.283, d = Math.sqrt(rnd(i + t * 60, 12)) * R, X1 = X + Math.cos(q) * d, Y1 = H / 2 - R * 0.75 + Math.sin(q) * d * 0.95, lit = Math.max(0, Math.min(1, 0.5 - Math.sin(q) * d / R * 0.55 + (rnd(i, 13) - 0.5) * 0.5)); dab((X1 + W) % W, Math.min(H / 2 + 6, Y1), R * 0.2, day ? mix(mix(hue[0], hue[1], lit), s.low, near) : mix("#0b0e0a", s.low, near * 0.3), 0.85); } }
+    for (let i = 0; i < 420; i++) dab(rnd(i, 21) * W, H / 2 + 8 + rnd(i, 22) * 26, 12 + rnd(i, 23) * 14, day ? mix("#646b52", "#a3a681", rnd(i, 24)) : "#080a07", 0.8);
+    if (!day) for (let i = 0; i < 70; i++) dab(rnd(i, 31) * W, H / 2 - 10 - rnd(i, 32) * 74, 2.5 + rnd(i, 33) * 2.5, ["#ffcf8a", "#ffe3b8", "#ffb769"][i % 3], 0.9);
+    x.globalAlpha = 1; const low = document.createElement("canvas"); low.width = W / 5; low.height = H / 5; const lx = low.getContext("2d")!; lx.imageSmoothingQuality = "high"; lx.drawImage(c, 0, 0, low.width, low.height); x.imageSmoothingQuality = "high"; x.globalAlpha = 0.9; x.drawImage(low, 0, 0, W, H); x.globalAlpha = 1;
     skyTex?.dispose(); skyTex = new CanvasTexture(c); skyTex.colorSpace = SRGBColorSpace;
-    const m = dome.material as MeshBasicMaterial; m.map = skyTex; m.color.setRGB(1, 1, s.power > 2 ? 1.12 : 1).multiplyScalar(s.power > 2 ? 1.6 : s.power > 0.3 ? 1.15 : 0.7); m.needsUpdate = true;
+    const m = dome.material as MeshBasicMaterial; m.map = skyTex; m.color.setRGB(1, 1, s.power > 2 ? 1.06 : 1).multiplyScalar(s.power > 2 ? 2.3 : s.power > 0.3 ? 1.3 : 0.6); m.needsUpdate = true;
   }
   function opening(r: Room, w: Wall, o: Opening, g: Group) {
     // Everything here is measured from the wall's first corner: x along it, y up, z outwards.
@@ -45,7 +51,6 @@ export function createShell() {
       box(o.w - 2 * f, o.h - 2 * f, 6, o.at, mid, z, { m: "glass", f: "raw" });
       if (o.kind === "window") box(o.w + 60, 26, T * 0.55 + 50, o.at, o.sill - 13, T * 0.275 - 25, FRAME);
       const card = new Mesh(new PlaneGeometry(o.w + 40, o.h + 40), dome.material as Material); card.position.set(o.at, mid, T + 30); card.rotation.y = Math.PI; card.userData = { wall: w.i }; g.add(card); cards.push(card);
-      const uv = card.geometry.getAttribute("uv"); for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.49 + uv.getY(i) * 0.3);
       return;
     }
     for (const side of [-12, T + 12]) { // architraves on both faces

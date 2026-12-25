@@ -1,7 +1,8 @@
 import type { L } from "@/lib/i18n";
 import { finish, material, takesFinish, type Look } from "./materials.ts";
 import { add, isProp, make, turn, type Item, type Project } from "./project.ts";
-import type { V3 } from "./furniture.ts";
+import type { V3, Ware } from "./furniture.ts";
+import { lightWare } from "./lights.ts";
 
 /* Everything a workshop needs, worked out from the model: cut list, sheet layouts, hardware, costs and flat drawings. */
 
@@ -28,7 +29,7 @@ export function cutList(items: Item[]): Row[] {
       const long = at(across[0]), short = at(p.grain);
       const notes = [p.note ?? (p.shape === "flute" ? { en: "Fluted face, 20 mm pitch", ar: "وجه مضلع، كل ٢٠ مم" } : null), p.shape === "cyl" ? (p.axis === p.grain ? { en: "Turned round", ar: "مخروط دائري" } : { en: "Cut round", ar: "يُقص دائريًا" }) : null].filter((n): n is L => !!n);
       const volume = p.shape === "cyl" ? l * w * t * (Math.PI / 4) : l * w * t;
-      const same = own.find((r) => r.name.en === p.name.en && r.l === l && r.w === w && r.t === t && r.look.m === p.look.m && r.look.f === p.look.f && r.look.c === p.look.c && r.long === long && r.short === short && r.notes.length === notes.length);
+      const same = own.find((r) => r.name.en === p.name.en && r.l === l && r.w === w && r.t === t && r.look.m === p.look.m && r.look.f === p.look.f && r.look.c === p.look.c && r.long === long && r.short === short && r.notes.map((n) => n.en).join() === notes.map((n) => n.en).join());
       if (same) { same.qty++; same.keys.push(`${it.id}/${p.key}`); }
       else own.push({ code: "", name: p.name, piece, qty: 1, l, w, t, look: p.look, long, short, notes, kg: (volume / 1e9) * m.density, bought: !takesFinish(m), keys: [`${it.id}/${p.key}`] });
     }
@@ -40,9 +41,10 @@ export function cutList(items: Item[]): Row[] {
   if (loose.length) group(loose, letter(pieces.length), "");
   return rows;
 }
-export function hardware(items: Item[]) {
-  const all = new Map<string, { key: string; name: L; qty: number }>();
-  for (const it of items) if (!it.hidden && !isProp(it)) for (const w of make(it).ware) { const o = all.get(w.key); if (o) o.qty += w.qty; else all.set(w.key, { ...w }); }
+export function hardware(items: Item[], spare = priceDefaults.spare!): Ware[] {
+  const all = new Map<string, Ware>(), shown = items.filter((i) => !i.hidden && !isProp(i)), put = (w: Ware) => { const o = all.get(w.key); if (o) o.qty += w.qty; else all.set(w.key, { ...w }); };
+  for (const it of shown) make(it).ware.forEach(put);
+  lightWare(shown.map((it) => ({ id: it.id, parts: make(it).parts })), spare).forEach(put);
   return [...all.values()];
 }
 
@@ -102,8 +104,8 @@ export const offcuts = (s: Sheet, keep: number) => s.free.filter((f) => f.l >= k
 
 /* ---------- Costs. No price is built in: each one is typed by the owner and dated. ---------- */
 export type Price = { v: number; on: string; /** Supplier. */ by?: string };
-export type Prices = { unit: Record<string, Price>; /** Sheet sizes that differ from the usual one, by price key. */ sizes?: Record<string, [l: number, w: number]>; waste: number; overhead: number; margin: number; vat: number };
-export const priceDefaults: Prices = { unit: {}, waste: 20, overhead: 0, margin: 0, vat: 14 };
+export type Prices = { unit: Record<string, Price>; /** Sheet sizes that differ from the usual one, by price key. */ sizes?: Record<string, [l: number, w: number]>; waste: number; overhead: number; margin: number; vat: number; /** How much of an LED driver stays unused, %. A habit of installers, not a maker's rule. */ spare?: number };
+export const priceDefaults: Prices = { unit: {}, waste: 20, overhead: 0, margin: 0, vat: 14, spare: 20 };
 export type CostLine = { key: string; name: L; qty: number; per: L; price: Price | null; total: number };
 const PER = { sheet: { en: "sheet", ar: "لوح" }, m3: { en: "m³", ar: "م³" }, m: { en: "m", ar: "م" }, m2: { en: "m²", ar: "م²" }, each: { en: "each", ar: "قطعة" }, hour: { en: "hour", ar: "ساعة" }, order: { en: "order", ar: "طلب" } };
 
@@ -119,7 +121,7 @@ export function costs(project: Pick<Project, "items" | "hours">, prices: Prices,
   for (const [m, v] of sum((r) => [r.look.m, (r.qty * (r.long * r.l + r.short * r.w)) / 1000])) line(`band:${m}`, { en: `Edge banding, ${material(m).label.en}`, ar: `شريط حافة، ${material(m).label.ar}` }, v, PER.m);
   for (const [m, v] of sum((r) => (material(r.look.m).kind === "glass" ? [r.look.m, (r.qty * r.l * r.w) / 1e6] : null))) line(`glass:${m}`, material(m).label, v, PER.m2);
   for (const [m, v] of sum((r) => (["stone", "fabric"].includes(material(r.look.m).kind) ? [r.look.m, (r.qty * r.l * r.w) / 1e6] : null))) line(`${material(m).kind}:${m}`, material(m).label, v, PER.m2);
-  for (const w of hardware(project.items)) line(`ware:${w.key}`, w.name, w.qty, PER.each);
+  for (const w of hardware(project.items, prices.spare)) line(`ware:${w.key}`, w.name, w.qty, w.per ? PER[w.per] : PER.each);
   for (const [f, v] of sum((r) => (r.bought || r.look.f === "raw" ? null : [r.look.f, (r.qty * 2 * (r.l * r.w + r.l * r.t + r.w * r.t)) / 1e6]))) line(`finish:${f}`, { en: `Finishing: ${finish(f as Look["f"]).label.en}`, ar: `تشطيب: ${finish(f as Look["f"]).label.ar}` }, v, PER.m2);
   line("labour", { en: "Labour", ar: "المصنعية" }, project.hours, PER.hour);
   line("pack", { en: "Packaging", ar: "التغليف" }, project.items.length ? 1 : 0, PER.order);

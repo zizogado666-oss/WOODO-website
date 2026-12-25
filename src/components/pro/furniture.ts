@@ -5,6 +5,7 @@ import { appliances } from "./appliances.ts";
 import { drawer, FACE, faced, FLUTED, handle, hingesFor, RUNNERS } from "./joinery.ts";
 import { kitchenGens } from "./cabinetry.ts";
 import { madeGens, propGens } from "./props.ts";
+import { fitLights, lightDefs, lightGens, PLACES, strip } from "./lights.ts";
 import { evaluate } from "./units.ts";
 export * from "./kit.ts";
 export { hingesFor } from "./joinery.ts";
@@ -36,6 +37,7 @@ const cabinet: Gen = {
     len("leg", "Leg thickness", "سُمك الرجل", 20, 100, 40, { ...more, when: (p) => p.base === "legs" }), yes("round", "Round legs", "أرجل دائرية", false, { ...more, when: (p) => p.base === "legs" }),
     len("gap", "Gap between fronts", "الفراغ بين الواجهات", 1, 8, 3, { ...more, when: (p) => p.doors + p.drawers > 0 }),
     yes("back", "Back panel", "ظهر مغلق", true, more), len("bt", "Back thickness", "سُمك الظهر", 3, 25, 6, { ...more, when: (p) => p.back }),
+    ...lightDefs(PLACES),
   ],
   build(p, looks) {
     const k = new Kit(), { w, h, d, t, cols, gap } = p, fronts = p.doors + p.drawers > 0, sliding = slides(p);
@@ -111,6 +113,7 @@ const cabinet: Gen = {
       }
     }
     if (p.pad && h <= 600) k.add("pad", "Seat cushion", "وسادة جلوس", "soft", [w - 6, 60, d - 10], [0, h + 30, 0], 0, undefined, { shape: "soft", k: 18, decor: true });
+    fitLights(k, p);
     return k;
   },
 };
@@ -129,6 +132,7 @@ const table: Gen = {
     pick("handle", "Handles", "المقابض", "none", [["none", "Push to open", "فتح بالضغط"], ["knob", "Knob", "دائري"], ["bar", "Bar", "طولي"]], { when: (p) => p.drawers > 0 && legged(p) && p.ah >= 90 }),
     yes("shelf", "Lower shelf", "رف سفلي", false, { when: (p) => legged(p) }), len("sh", "Shelf height", "ارتفاع الرف", 40, 700, 150, { when: (p) => p.shelf && legged(p) }),
     len("at", "Apron thickness", "سُمك الشاسيه", 12, 50, 20, { ...more, when: (p) => legged(p) }), len("sg", "Gap between slats", "الفراغ بين الشرائح", 3, 40, 12, { ...more, when: (p) => p.slats > 0 }),
+    ...lightDefs([["ldesk", "Under the top, at the back", "تحت السطح من الخلف", (p) => p.shape === "rect" && !p.slats]]),
   ],
   build(p, looks) {
     const k = new Kit(), round = p.shape !== "rect", { w, h, tt, leg } = p, d = p.shape === "round" ? w : p.d, H = h - tt;
@@ -138,6 +142,7 @@ const table: Gen = {
       for (let i = 0; i < p.slats; i++) k.add(`slat-${i}`, "Slat", "شريحة", "top", [w, tt, sw], [0, h - tt / 2, -d / 2 + sw / 2 + i * (sw + p.sg)], 0);
     } else k.add("top", "Top", "سطح", "top", [w, tt, d], [0, h - tt / 2, 0], 0, ["x-", "x+", "z-", "z+"]);
     if (!p.slats) k.need("clip", "Tabletop clip", "كليبس تثبيت السطح", 2 * Math.max(2, Math.ceil(w / 400)));
+    if (p.ldesk && !round && !p.slats) strip(k, p, "glow", "Under the top", "تحت السطح", [0, H, -d / 2 + 12], 0, w - 40, [0, -1, -0.3]);
 
     if (p.legs === "post") { // a turned column on a weighted foot, wide enough not to tip
       const foot = Math.min(d * 0.62, 900), wide = Math.min(w * 0.62, 1500), post = Math.max(leg * 1.6, 90);
@@ -194,6 +199,7 @@ const wallShelf: Gen = {
   defs: [
     len("w", "Width", "العرض", 200, 3000, 1000), len("d", "Depth", "العمق", 100, 450, 240), len("t", "Board thickness", "سُمك اللوح", 18, 80, 40),
     int("n", "Shelves", "الأرفف", 1, 8, 2), len("step", "Space between shelves", "المسافة بين الأرفف", 120, 700, 320, { when: (p) => p.n > 1 }), len("lip", "Front lip", "حافة أمامية", 0, 60, 0),
+    ...lightDefs([["lshelf", "Under every shelf", "تحت كل رف"], ["labove", "On every shelf, at the back", "فوق كل رف من الخلف"]]),
   ],
   build(p, looks) {
     const k = new Kit();
@@ -204,7 +210,7 @@ const wallShelf: Gen = {
     }
     const each = Math.max(2, Math.ceil(p.w / 450));
     k.need("rod", "Concealed shelf bracket", "حامل رف مخفي", each * p.n);
-    checkSag(k, p.w / Math.max(1, each - 1), p.d, p.t, lookOf(looks, "body"));
+    checkSag(k, p.w / Math.max(1, each - 1), p.d, p.t, lookOf(looks, "body")); fitLights(k, p);
     return k;
   },
 };
@@ -213,6 +219,7 @@ const slatted: Gen = {
     len("w", "Width", "العرض", 200, 6000, 2400), len("h", "Height", "الارتفاع", 200, 3200, 2600), len("sw", "Slat width", "عرض الشريحة", 15, 150, 40), len("sd", "Slat depth", "عمق الشريحة", 10, 150, 30),
     len("gap", "Gap, at least", "الفراغ على الأقل", 5, 200, 20), yes("back", "Backing panel", "لوح خلفي", true), len("bt", "Panel thickness", "سُمك اللوح", 3, 25, 9, { when: (p) => p.back }),
     yes("rail", "Top and bottom rails", "عارضة علوية وسفلية", false),
+    ...lightDefs([["lgap", "Between the slats", "بين الشرائح", (p) => p.back], ["lends", "Glow at both ends", "توهج عند الطرفين"]]), int("lev", "A light every … slats", "إضاءة كل … شريحة", 2, 20, 6, { part: "light", when: (p) => p.lgap && p.back }),
   ],
   build(p) {
     const k = new Kit(), n = Math.max(1, Math.floor((p.w + p.gap) / (p.sw + p.gap))), g = n > 1 ? (p.w - n * p.sw) / (n - 1) : 0, r = p.rail ? 40 : 0, bt = p.back ? p.bt : 0, z = bt / 2;
@@ -220,6 +227,8 @@ const slatted: Gen = {
     if (r) for (const [s, y] of [["b", r / 2], ["t", p.h - r / 2]] as const) k.add(`rail-${s}`, "Rail", "عارضة", "body", [p.w, r, p.sd], [0, y, z], 0);
     if (p.back) k.add("back", "Backing panel", "لوح خلفي", "back", [p.w, p.h, bt], [0, p.h / 2, -p.sd / 2], 1);
     k.need("screw", "Slat screw", "مسمار شريحة", n * Math.max(2, Math.ceil(p.h / 600)));
+    if (p.lgap && p.back && g >= 12) for (let i = Math.floor(p.lev / 2); i + 1 < n; i += p.lev) strip(k, { ...p, chan: "slim" as unknown as number }, `gap${i}`, "Between the slats", "بين الشرائح", [-p.w / 2 + (i + 1) * (p.sw + g) - g / 2, p.h / 2, z - p.sd / 2], 1, p.h - 2 * r - 20, [0, 0, 1]);
+    if (p.lends) for (const s of [-1, 1]) strip(k, { ...p, chan: "slim" as unknown as number }, `end${s}`, "End glow", "توهج الطرف", [(s * p.w) / 2, p.h / 2, -p.sd / 2], 1, p.h - 20, [s, 0, -0.2]);
     return k;
   },
 };
@@ -229,6 +238,7 @@ const bed: Gen = {
     len("rh", "Side rail height", "ارتفاع الجنب", 100, 400, 200), len("clear", "Space under the bed", "المسافة تحت السرير", 50, 400, 180), int("slats", "Slats", "الشرائح", 8, 24, 14),
     pick("head", "Headboard", "ظهر السرير", "wood", [["wood", "Wood", "خشب"], ["pad", "Padded", "منجد"], ["fluted", "Fluted", "مضلع"]]), yes("dress", "Show mattress and bedding", "إظهار المرتبة والمفروشات", true),
     len("t", "Board thickness", "سُمك اللوح", 18, 60, 30, more), len("leg", "Leg thickness", "سُمك الرجل", 30, 140, 70, more),
+    ...lightDefs([["lbed", "Glow under the bed", "توهج تحت السرير"], ["lhead", "Behind the headboard", "خلف ظهر السرير"]]),
   ],
   build(p) {
     const k = new Kit(), { w, d, t, rh, clear, leg } = p, W = w + 2 * t + 10, y = clear + rh / 2, len0 = d + 10, sy = clear + rh * 0.45;
@@ -257,6 +267,8 @@ const bed: Gen = {
     }
     if (pitch - 80 > 75) k.warn(`${mm(pitch - 80)} between slats. Most mattress makers ask for less than 75 mm.`, `المسافة بين الشرائح ${mmAr(pitch - 80)}. معظم شركات المراتب تطلب أقل من ٧٥ مم.`);
     k.need("bedbolt", "Bed corner bracket", "زاوية ربط سرير", 4);
+    if (p.lbed) { const y = clear, on = { ...p, chan: "surface" as unknown as number }; for (const a of [-1, 1]) strip(k, on, `under${a}`, "Under the bed", "تحت السرير", [a * (W / 2 - t / 2), y, 0], 2, len0 - 160, [a * 0.3, -1, 0]); strip(k, on, "underf", "Under the bed", "تحت السرير", [0, y, len0 / 2 + t / 2], 0, W - 160, [0, -1, 0.3]); }
+    if (p.lhead) { const z = -len0 / 2 - t, on = { ...p, chan: "slim" as unknown as number }; strip(k, on, "behind", "Behind the headboard", "خلف ظهر السرير", [0, p.h - 30, z], 0, W - 60, [0, 1, -0.4]); for (const a of [-1, 1]) strip(k, on, `behind${a}`, "Behind the headboard", "خلف ظهر السرير", [a * (W / 2 - 30), (p.h + clear) / 2, z], 1, p.h - clear - 90, [a, 0, -0.4]); }
     return k;
   },
 };
@@ -264,6 +276,7 @@ const frame: Gen = {
   defs: [
     len("w", "Width", "العرض", 200, 2400, 800), len("h", "Height", "الارتفاع", 200, 2600, 1800), len("face", "Frame width", "عرض الإطار", 25, 250, 70), len("d", "Frame depth", "عمق الإطار", 15, 100, 35),
     pick("fill", "Inside", "الداخل", "mirror", [["mirror", "Glass, mirror", "مرآة أو زجاج"], ["panel", "Wood panel", "لوح خشب"], ["none", "Empty", "فارغ"]]),
+    ...lightDefs([["lhalo", "Glow behind it", "توهج من الخلف"], ["lfront", "On both sides of the glass", "على جانبي المرآة"]]),
   ],
   build(p) {
     const k = new Kit(), { w, h, d, face } = p, iw = w - 2 * face, ih = h - 2 * face;
@@ -275,11 +288,13 @@ const frame: Gen = {
       if (glass) k.need(`glass`, "Glass or mirror, cut to size", "زجاج أو مرآة مقصوص", 1);
     }
     k.need("hook", "Heavy wall hook", "خطاف حائط قوي", 2);
+    if (p.lhalo) { const T_ = 30, z = -d / 2 - T_ / 2, on = { ...p, chan: "slim" as unknown as number }, in_ = 45; for (const [s, y] of [["b", in_], ["t", h - in_]] as const) { k.add(`off-${s}`, "Stand-off batten", "عارضة إبعاد", "back", [w - 2 * in_, 30, T_], [0, y, z], 0); strip(k, on, `halo-${s}`, "Behind the frame", "خلف الإطار", [0, y + (s === "t" ? 15 : -15), z], 0, w - 2 * in_ - 20, [0, s === "t" ? 1 : -1, -0.2]); } for (const a of [-1, 1]) { k.add(`off-${a}`, "Stand-off batten", "عارضة إبعاد", "back", [30, h - 2 * in_ - 30, T_], [a * (w / 2 - in_ - 15), h / 2, z], 1); strip(k, on, `halo${a}`, "Behind the frame", "خلف الإطار", [a * (w / 2 - in_), h / 2, z], 1, h - 2 * in_ - 60, [a, 0, -0.2]); } }
+    if (p.lfront) for (const a of [-1, 1]) strip(k, p, `front${a}`, "Frame", "إطار", [a * (w / 2 - face / 2), h / 2, d / 2], 1, h - 2 * face, [0, 0, 1]);
     return k;
   },
 };
 
-const gens = { cabinet, table, wallShelf, slatted, bed, frame, ...kitchenGens, ...madeGens, ...propGens };
+const gens = { cabinet, table, wallShelf, slatted, bed, frame, ...kitchenGens, ...madeGens, ...lightGens, ...propGens };
 export type GenId = keyof typeof gens;
 
 export type Group = "living" | "bedroom" | "dining" | "office" | "kitchen" | "appliance" | "wall" | "seat" | "light" | "decor" | "build" | "people";
@@ -372,6 +387,11 @@ export const templates: Template[] = [
   T("kwallcorner", "Corner wall unit", "وحدة ركن علوية", "kitchen", "elbow", { w: 600, b: 600, leg: 350, h: 720, base: "wall", shelves: 2 }, sage),
   T("worktop", "Worktop", "سطح عمل", "kitchen", "worktop", {}, { top: { m: "marble", f: "raw" }, body: { m: "marble", f: "raw" } }),
   T("robecorner", "Corner wardrobe", "دولاب ركن", "bedroom", "elbow", { w: 1100, b: 1100, leg: 600, h: 2400, inside: "rail", doors: false, bh: 80, bt: 8 }, { body: { m: "oak-block", f: "matt" } }),
+
+  // Fitted lights. The strips inside cabinets are options of the cabinet itself.
+  T("ledbar", "LED light bar", "شريط إضاءة ليد", "light", "bar", { w: 1000 }), { ...T("puck", "Cabinet spotlight", "سبوت وحدات", "light", "fitting", { kind: "puck", w: 65, lms: 250, watt: 3, beam: 70, ctrl: "hand" }), on: "ceiling" }, { ...T("downlight", "Ceiling spotlight", "سبوت سقف", "light", "fitting", { kind: "down" }), on: "ceiling" },
+  { ...T("track", "Track with spotlights", "تراك بسبوتات", "light", "fitting", { kind: "track", w: 1500, n: 3, lms: 700, watt: 9, beam: 30 }), on: "ceiling" }, { ...T("magnet", "Magnetic track", "تراك مغناطيسي", "light", "fitting", { kind: "magnet", w: 2000, n: 4, lms: 450, watt: 6, beam: 60 }), on: "ceiling" }, { ...T("linear", "Hanging linear light", "إضاءة طولية معلقة", "light", "fitting", { kind: "linear", w: 1400, lms: 2200, watt: 24 }), on: "ceiling" },
+  { ...T("ledpanel", "Ceiling panel light", "بانل سقف", "light", "fitting", { kind: "panel", w: 600, lms: 3600, watt: 36, tone: "4000" }), on: "ceiling" }, { ...T("mirrorlight", "Mirror light", "إضاءة مرآة", "light", "fitting", { kind: "mirror", w: 600, lms: 900, watt: 9 }), on: "wall", up: 1950 }, { ...T("picturelight", "Picture light", "إضاءة لوحة", "light", "fitting", { kind: "picture", w: 400, lms: 400, watt: 5 }), on: "wall", up: 1900 },
 
   ...([
     ["sofa3", "Three-seat sofa", "كنبة ثلاثية", "seat", "sofa", {}, { soft: { m: "linen", f: "raw" }, accent: { m: "velvet", f: "raw", c: "#8a5a3c" } }],

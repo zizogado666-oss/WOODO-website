@@ -9,7 +9,7 @@ export type OpenKind = "door" | "double" | "balcony" | "window" | "arch";
 /** A hole in a wall. `at` is its middle, measured along the inside of the wall from the wall's first corner. */
 export type Opening = { id: string; kind: OpenKind; wall: number; at: number; w: number; h: number; sill: number; hinge: "left" | "right"; swing: "in" | "out" };
 export type Skirt = "none" | "low" | "tall";
-export type Light = { preset: string; turn: number | null; lamps: boolean; warmth: number; bright: number };
+export type Light = { preset: string; turn: number | null; lamps: boolean; warmth: number; bright: number; /** Dimmer for all fitted lighting, 0 to 1. Left out: full. */ leds?: number; /** Lighting circuits that are switched off. */ off?: number[] };
 export type Room = {
   type: string; style: string; pts: P2[]; h: number; wall: number; open: Opening[];
   floor: Look; walls: Look; accent: { wall: number; look: Look } | null; ceiling: Look; skirt: Skirt; light: Light;
@@ -151,7 +151,7 @@ export function readRoom(v: unknown, okFinish: (f: unknown) => boolean): Room | 
   return refit({
     type: roomType(String(o.type)).id, style: String(o.style ?? "warm").slice(0, 20), pts, h: num(o.h, 1800, 8000, 2800), wall: num(o.wall, 50, 600, 150), open, floor: clean(o.floor, d.floor), walls: clean(o.walls, d.walls), ceiling: clean(o.ceiling, d.ceiling),
     accent: o.accent && Number.isInteger(o.accent.wall) && o.accent.wall >= 0 && o.accent.wall < pts.length ? { wall: o.accent.wall, look: clean(o.accent.look, d.walls) } : null, skirt: o.skirt === "none" || o.skirt === "tall" ? o.skirt : "low",
-    light: { preset: skyOf(String(l.preset)).id, turn: typeof l.turn === "number" && Number.isFinite(l.turn) ? num(l.turn, 0, 360, 0) : null, lamps: l.lamps === true, warmth: num(l.warmth, -1, 1, 0), bright: num(l.bright, -1, 1, 0) },
+    light: { preset: skyOf(String(l.preset)).id, turn: typeof l.turn === "number" && Number.isFinite(l.turn) ? num(l.turn, 0, 360, 0) : null, lamps: l.lamps === true, warmth: num(l.warmth, -1, 1, 0), bright: num(l.bright, -1, 1, 0), ...(typeof l.leds === "number" ? { leds: num(l.leds, 0, 1, 1) } : {}), ...(Array.isArray(l.off) ? { off: [1, 2, 3, 4, 5, 6].filter((n) => (l.off as unknown[]).includes(n)) } : {}) },
   });
 }
 export const centreOf = (r: Room): V3 => { const b = bounds(r.pts); return [(b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2]; };

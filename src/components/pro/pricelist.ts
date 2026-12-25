@@ -2,15 +2,16 @@ import type { L } from "@/lib/i18n";
 import { newPiece, type Item } from "./project.ts";
 import { templates, type Raw } from "./furniture.ts";
 import { appliances } from "./appliances.ts";
+import { lightLines } from "./lights.ts";
 import { finish, materials, type Look } from "./materials.ts";
 import { costs, csv, hardware, sheetDefaults, type Prices } from "./workshop.ts";
 
 /* The owner's price list: a line for everything the studio can use. Every price starts empty and is typed or brought in by the owner. */
-export type Kind = "sheet" | "wood" | "edge" | "stone" | "ware" | "app" | "finish" | "work";
-export const kinds: [Kind, L][] = [["sheet", { en: "Sheets", ar: "الألواح" }], ["wood", { en: "Solid wood", ar: "الخشب الصلب" }], ["edge", { en: "Edge banding", ar: "شريط الحافة" }], ["stone", { en: "Stone, glass, fabric", ar: "رخام وزجاج وقماش" }], ["ware", { en: "Hardware", ar: "الإكسسوارات" }], ["app", { en: "Appliances", ar: "الأجهزة" }], ["finish", { en: "Finishing", ar: "التشطيب" }], ["work", { en: "Labour and delivery", ar: "المصنعية والتوصيل" }]];
+export type Kind = "sheet" | "wood" | "edge" | "stone" | "ware" | "light" | "app" | "finish" | "work";
+export const kinds: [Kind, L][] = [["sheet", { en: "Sheets", ar: "الألواح" }], ["wood", { en: "Solid wood", ar: "الخشب الصلب" }], ["edge", { en: "Edge banding", ar: "شريط الحافة" }], ["stone", { en: "Stone, glass, fabric", ar: "رخام وزجاج وقماش" }], ["ware", { en: "Hardware", ar: "الإكسسوارات" }], ["light", { en: "Lighting", ar: "الإضاءة" }], ["app", { en: "Appliances", ar: "الأجهزة" }], ["finish", { en: "Finishing", ar: "التشطيب" }], ["work", { en: "Labour and delivery", ar: "المصنعية والتوصيل" }]];
 export type Item_ = { key: string; kind: Kind; name: L; per: L; /** Used by the open project. */ used: boolean };
 const THICK = [3, 6, 9, 12, 16, 18, 20, 25], PER = { sheet: { en: "sheet", ar: "لوح" }, m3: { en: "m³", ar: "م³" }, m: { en: "m", ar: "م" }, m2: { en: "m²", ar: "م²" }, each: { en: "each", ar: "قطعة" }, hour: { en: "hour", ar: "ساعة" }, order: { en: "order", ar: "طلب" } };
-const kindOf = (key: string): Kind => { const k = key.split(":")[0]; return k === "ware" ? (key.startsWith("ware:app:") ? "app" : "ware") : ({ sheet: "sheet", solid: "wood", band: "edge", finish: "finish", labour: "work", pack: "work", delivery: "work" } as Record<string, Kind>)[k] ?? "stone"; };
+const kindOf = (key: string): Kind => { const k = key.split(":")[0]; return k === "ware" ? (key.startsWith("ware:app:") ? "app" : /^ware:(led-|light:)/.test(key) ? "light" : "ware") : ({ sheet: "sheet", solid: "wood", band: "edge", finish: "finish", labour: "work", pack: "work", delivery: "work" } as Record<string, Kind>)[k] ?? "stone"; };
 let known: Omit<Item_, "used">[] | null = null;
 function all() {
   if (known) return known; const out: Omit<Item_, "used">[] = [], add = (key: string, name: L, per: L) => out.push({ key, kind: kindOf(key), name, per });
@@ -21,6 +22,7 @@ function all() {
   // Hardware: whatever any piece in the catalogue asks for, with every choice it offers for handles and doors
   const tries = templates.filter((t) => !t.prop).flatMap((t) => ([{}, { handle: "knob" }, { handle: "none" }, { sliding: true }, { inside: "trays" }] as Raw[]).map((raw) => newPiece([], t.id, t.id, raw)));
   for (const w of hardware(tries)) if (!w.key.startsWith("app:")) add(`ware:${w.key}`, w.name, PER.each);
+  for (const w of lightLines()) add(`ware:${w.key}`, w.name, w.per ? PER.m : PER.each);
   for (const a of appliances) add(`ware:app:${a.id}`, a.label, PER.each);
   for (const f of ["oil", "wax", "matt", "satin", "gloss", "paint", "smoke"] as Look["f"][]) { const x = finish(f); if (x) add(`finish:${f}`, { en: `Finishing: ${x.label.en}`, ar: `تشطيب: ${x.label.ar}` }, PER.m2); }
   add("labour", { en: "Labour", ar: "المصنعية" }, PER.hour); add("pack", { en: "Packaging", ar: "التغليف" }, PER.order); add("delivery", { en: "Delivery and installation", ar: "التوصيل والتركيب" }, PER.order);
