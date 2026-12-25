@@ -169,7 +169,14 @@ const receive: Step = (p) => { if (!p.has("reception")) { const w = wallsOf(p.r)
 const arriving: Step = (p) => { storeWall("console", [1400, 1200, 1000])(p, 0); p.wall("shoes", { widths: [1200, 900, 600], from: "corner" }); if (!p.has("mirror")) p.wall("mirror", { raw: { w: 700 } }); p.wall("bench", { widths: [1200, 900], from: "corner" }); };
 const wearing: Step = (p, v) => { if (v % 3 === 0 && !p.gen("elbow").length && !p.has("wardrobe", "sliding", "closet")) { const k = dressingFor(p.r, p.items, p.names, v); if (k) { p.items = k.items; if (!p.has("mirror")) p.wall("mirror"); if (!p.has("dresser")) { const m = middle(p.r), s = { ...p.new("pouf"), pos: [m[0], 0, m[1]] as V3 }; if (fits(s, p.items, p.r)) p.take(s); } for (const c of p.items.filter((i) => i.kind === "piece" && i.tpl === "closet")) hang(p, c); return; } } p.wall(v % 3 === 1 ? "sliding" : "closet", { widths: [2800, 2400, 2000, 1600], raw: { h: Math.min(2400, p.r.h - 60) } }); p.wall("closet", { widths: [2400, 2000, 1600, 1200], raw: { h: Math.min(2400, p.r.h - 60) } }); if (v % 3 === 2) { const d = p.wall("dressing", { widths: [1200, 1000, 900] }); if (d) p.by(d, "pouf", 0, 560); } const m = middle(p.r), it = { ...p.new(v % 3 ? "bench" : "dresser", v % 3 ? { w: 1100 } : { w: 1200, d: 500 }), pos: [m[0], 0, m[1]] as V3 }; if (fits(it, p.items, p.r)) p.take(it); else { const s = { ...p.new("pouf"), pos: [m[0], 0, m[1]] as V3 }; if (fits(s, p.items, p.r)) p.take(s); } if (!p.has("mirror")) p.wall("mirror"); for (const c of p.items.filter((i) => i.kind === "piece" && i.tpl === "closet")) hang(p, c); };
 /** Clothes on the open rails, folded things on the shelves. */
-function hang(p: Plan, it: Item) { for (const r of make(it).parts.filter((x) => x.key.endsWith("-rail"))) { const w = r.size[0] * 0.8, x = p.new("clothes", { w: Math.round(w), n: Math.min(12, Math.round(w / 65)) }), q = turn([r.pos[0], 0, r.pos[2]], [0, it.rot[1], 0]); p.items.push({ ...x, pos: [it.pos[0] + q[0], it.pos[1] + r.pos[1] + 40, it.pos[2] + q[2]], rot: [0, it.rot[1], 0] }); } fillShelves(p, it); }
+function hang(p: Plan, it: Item) {
+  const parts = make(it).parts;
+  for (const r of parts.filter((x) => /(^|-)rail(2|-a|-b)?$/.test(x.key) && x.role === "metal")) {
+    const a = r.grain === 2 ? 2 : 0, w = r.size[a] * 0.8, under = Math.max(0, ...parts.filter((x) => x !== r && x.size[a] > 60 && Math.abs(x.pos[a] - r.pos[a]) < (x.size[a] + w) / 2 && Math.abs(x.pos[2 - a] - r.pos[2 - a]) < x.size[2 - a] / 2 + 150 && x.pos[1] + x.size[1] / 2 < r.pos[1] - 60).map((x) => x.pos[1] + x.size[1] / 2)), h = Math.min(1060, Math.round(r.pos[1] - under - 50)); if (h < 300) continue;
+    const x = p.new("clothes", { w: Math.round(w), n: Math.min(12, Math.max(1, Math.round(w / 65))), h }), q = turn([r.pos[0], 0, r.pos[2]], [0, it.rot[1], 0]); p.items.push({ ...x, pos: [it.pos[0] + q[0], it.pos[1] + r.pos[1] + 40, it.pos[2] + q[2]], rot: [0, it.rot[1] + (a ? 90 : 0), 0] });
+  }
+  fillShelves(p, it);
+}
 const showing: Step = (p, v) => { seating(p, v); p.wall("display"); p.wall("bookcase"); dining(6)(p, v); };
 
 /** The finishing layer: curtains, plants, lamps and pictures, only where nothing is in their way. */
@@ -240,6 +247,8 @@ export function missing(items: Item[], r: Room, names: (l: L) => string): { key:
   for (const step of recipes[r.type] ?? recipes.custom) { const p = new Plan(r, s, items, names, 0); step(p, 0); const add = p.items.filter((i) => !had.has(i.id)), lead = add.filter((i) => !isLittle(i)); if (lead.length) out.push({ key: lead.map((i) => (i as Piece).tpl).join(), items: add }); }
   return out;
 }
+/** Clothes on the rails and things on the open shelves of the chosen pieces. */
+export function stock(items: Item[], ids: string[], r: Room, names: (l: L) => string): Item[] { const p = new Plan(r, styleOf(r.style), items, names, 1); for (const it of items) if (ids.includes(it.id)) hang(p, it); return p.items; }
 export const restyle = (items: Item[], styleId: string) => items.map((i) => dress(i, styleOf(styleId)));
 /** Collections: pieces that go together, dropped in as one. */
 export const sets: { id: string; label: L; of: [tpl: string, x: number, z: number, rot: number, raw?: Raw][] }[] = [

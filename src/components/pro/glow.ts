@@ -11,7 +11,7 @@ import { genOf, paramsOf, zoneOf } from "./tops.ts";
 /* Lighting in one press: which pieces a place concerns, and what is switched on in them. The strips themselves belong to the pieces, so they follow every later change. */
 const str = (v: unknown) => v as string, p = (i: Item) => paramsOf(i) as unknown as Record<string, unknown>, num = (i: Item, k: string) => Number(p(i)[k] ?? 0);
 const cab = (i: Item): i is Piece => i.kind === "piece" && ["cabinet", "unit", "elbow"].includes(genOf(i) ?? "") && !["filler", "panel", "dish"].includes(str(p(i).kind));
-const doors = (i: Item) => make(i).parts.some((q) => q.swing || q.slide), glazed = (i: Item) => i.kind === "piece" && num(i, "doors") > 0 && (seeThrough(p(i) as P) || material(lookOf(i.looks, "front").m).kind === "glass"), high = (i: Item) => p(i).base === "wall" && i.pos[1] > 900;
+const doors = (i: Item) => make(i).parts.some((q) => q.swing || q.slide), glazed = (i: Item) => i.kind === "piece" && (num(i, "doors") > 0 || (genOf(i) === "unit" && ["doors", "lift"].includes(str(p(i).kind)))) && (seeThrough(p(i) as P) || material(lookOf(i.looks, "front").m).kind === "glass"), high = (i: Item) => p(i).base === "wall" && i.pos[1] > 900;
 export type Place = { id: string; label: L; about: L; of: (i: Item) => boolean; keys: (i: Item) => string[]; set: (i: Item) => Raw };
 const P = (id: string, en: string, ar: string, aEn: string, aAr: string, of: Place["of"], keys: Place["keys"], set: Place["set"]): Place => ({ id, label: { en, ar }, about: { en: aEn, ar: aAr }, of, keys, set });
 export const places: Place[] = [

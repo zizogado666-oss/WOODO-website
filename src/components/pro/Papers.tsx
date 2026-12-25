@@ -71,7 +71,7 @@ function CostPaper({ f }: { f: Floor }) {
     {c.missing > 0 && <p className="mt-4 font-medium">{t({ en: `${c.missing} prices are missing. These totals are too low.`, ar: `ينقص ${c.missing} من الأسعار. هذه الإجماليات أقل من الحقيقة.` })}</p>}</div>;
 }
 /** Every paper except the customer's summary. Money appears on the owner's cost paper and the customer's quotation, and nowhere else. */
-export default function Papers({ f, kind, shot }: { f: Floor; kind: Exclude<Paper, "customer">; shot: string }) {
+export default function Papers({ f, kind, shot }: { f: Floor; kind: Exclude<Paper, "customer" | "spec" | "board">; shot: string }) {
   const body: Record<typeof kind, () => ReactNode> = { shop: () => <Drawing f={f} shot={shot} />, labels: () => <Labels f={f} />, orders: () => <Orders f={f} />, cost: () => <CostPaper f={f} />, offer: () => <OfferPaper f={f} shot={shot} /> };
   return <section className="sheet text-[12px]" data-paper={kind} style={INK}>{body[kind]()}</section>;
 }

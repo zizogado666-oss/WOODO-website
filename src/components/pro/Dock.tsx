@@ -20,7 +20,7 @@ export type Tab = "cut" | "sheets" | "make" | "buy" | "cost" | "prices" | "rules
 export const tabs: [Tab, L][] = [["cut", { en: "Cut list", ar: "قائمة القطع" }], ["sheets", { en: "Sheet layouts", ar: "تقسيم الألواح" }], ["make", { en: "Making", ar: "التصنيع" }], ["buy", { en: "Buying", ar: "المشتريات" }], ["cost", { en: "Cost", ar: "التكلفة" }], ["prices", { en: "Price list", ar: "قائمة الأسعار" }], ["rules", { en: "Workshop rules", ar: "قواعد الورشة" }], ["check", { en: "Checks", ar: "المراجعة" }]];
 export type DockData = { cost: Costs; buy: Buy[]; found: Finding[] };
 /** What can be printed. */
-export type Paper = "customer" | "shop" | "labels" | "orders" | "cost" | "offer";
+export type Paper = "customer" | "spec" | "board" | "shop" | "labels" | "orders" | "cost" | "offer";
 /** Everything a workshop panel works with. The panels change the project, the workshop and the job only through these. */
 export type Floor = {
   items: Item[]; project: Project; data: DockData; unit: Unit; active: string | null; prices: Prices; bench: Bench; job: Job;

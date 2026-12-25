@@ -4,10 +4,12 @@ import { useRef } from "react";
 import { other, type Lang } from "@/lib/i18n";
 import Logo from "../Logo";
 import { useT } from "./bits";
+import type { Demo } from "./demos";
+import Examples from "./Examples";
 
 const TURNS = 24; // pictures in the turning strip
 /** The first screen: a whole room, or one piece. Neither is the default. */
-export default function Welcome({ lang, recent, onRoom, onPiece, onRecent }: { lang: Lang; recent: string | null; onRoom: () => void; onPiece: () => void; onRecent: () => void }) {
+export default function Welcome({ lang, recent, onRoom, onPiece, onRecent, onExample }: { lang: Lang; recent: string | null; onRoom: () => void; onPiece: () => void; onRecent: () => void; onExample: (d: Demo) => void }) {
   const t = useT(), strip = useRef<HTMLSpanElement>(null);
   const spin = (x: number, w: number) => { const i = Math.min(TURNS - 1, Math.max(0, Math.floor((x / w) * TURNS))); strip.current!.style.backgroundPosition = `${(i / (TURNS - 1)) * 100}% 0`; };
   const card = "group relative flex min-h-0 flex-1 cursor-pointer flex-col overflow-hidden bg-(--panel) text-start transition-[flex-grow] duration-700 ease-out min-[900px]:hover:grow-[1.14] min-[900px]:focus-visible:grow-[1.14] motion-reduce:transition-none";
@@ -33,6 +35,7 @@ export default function Welcome({ lang, recent, onRoom, onPiece, onRecent }: { l
           {words(t({ en: "Design a furniture piece", ar: "صمم قطعة أثاث" }), t({ en: "Design and customize an individual piece of furniture with complete creative freedom.", ar: "صمم وعدّل قطعة أثاث واحدة بحرية إبداعية كاملة." }))}
         </button>
       </div>
+      <section className="px-3 pt-3 pb-6"><h3 className="px-3 pb-3 text-[15px] text-(--dim) min-[900px]:px-7">{t({ en: "Or open a finished room and take it apart", ar: "أو افتح غرفة جاهزة وفككها" })}</h3><Examples onOpen={onExample} /></section>
     </main>
   );
 }

@@ -52,6 +52,13 @@ export function frontZone(it: Item, deep: number): Foot { const m = make(it), b 
   if (gen(it) === "unit" && p!.kind === ("blind" as unknown as number)) { const left = p!.side === ("left" as unknown as number); return flatten(it, [b.min[0] + (left ? p!.bw : 0) + 20, b.min[1], b.max[2] + 5], [b.max[0] - (left ? 0 : p!.bw) - 20, b.max[1], b.max[2] + deep]); }
   return flatten(it, [b.min[0] + 20, b.min[1], b.max[2] + 5], [b.max[0] - 20, b.max[1], b.max[2] + deep]); }
 
+/** Whether `x` stands where one of the doors or drawers of `it` really moves: a television above the drawers is in front of the piece, but in nobody's way. */
+function inWay(it: Item, x: Item, deep: number): boolean {
+  if (soft(x) || on(x) === "top" || on(x) === "ceiling" || ["chair", "pouf", "person"].includes(gen(x))) return false;
+  const f = footOf(x), hits = (z: Foot) => level(f, z) && meet(f.pts, z.pts); if (!hits(frontZone(it, deep))) return false;
+  const fronts = gen(it) === "elbow" ? [] : make(it).parts.filter((p) => p.role === "front" && (p.swing || p.slide)), end = make(it).box.max[2];
+  return !fronts.length || fronts.some((p) => hits(flatten(it, [p.pos[0] - p.size[0] / 2 + 20, p.pos[1] - p.size[1] / 2, end + 5], [p.pos[0] + p.size[0] / 2 - 20, p.pos[1] + p.size[1] / 2, end + deep])));
+}
 const cornersIn = (r: Room, f: Foot, slack = 4) => { const c: P2 = [f.pts.reduce((n, p) => n + p[0], 0) / 4, f.pts.reduce((n, p) => n + p[1], 0) / 4]; const pull = (p: P2): P2 => { const l = Math.hypot(p[0] - c[0], p[1] - c[1]) || 1, k = Math.max(0, l - slack) / l; return [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k]; }; return f.pts.map(pull).every((p) => inside(r.pts, p)) && !r.pts.some((p) => insideOf(f.pts, p, slack)); };
 const insideOf = (q: P2[], p: P2, slack: number) => meet(q, [[p[0] - slack, p[1] - slack], [p[0] + slack, p[1] - slack], [p[0] + slack, p[1] + slack], [p[0] - slack, p[1] + slack]], slack * 2);
 
@@ -71,7 +78,7 @@ export function faults(it: Item, items: Item[], r: Room, first = false): Fault[]
   if (first && out.length) return out;
   for (const x of items) if (x.id !== it.id && overlap(it, x)) { out.push({ kind: "over", other: x }); if (first) return out; }
   const need = reachOf(it);
-  if (need && f.lo < 1200) { const z = frontZone(it, need), stop = items.find((x) => x.id !== it.id && !soft(x) && on(x) !== "top" && on(x) !== "ceiling" && gen(x) !== "chair" && gen(x) !== "person" && level(footOf(x), z) && meet(footOf(x).pts, z.pts)); if (stop) out.push({ kind: "front", other: stop }); else if (!cornersIn(r, z, 30)) out.push({ kind: "front" }); }
+  if (need && f.lo < 1200) { const z = frontZone(it, need), stop = items.find((x) => x.id !== it.id && inWay(it, x, need)); if (stop) out.push({ kind: "front", other: stop }); else if (!cornersIn(r, z, 30)) out.push({ kind: "front" }); }
   return out;
 }
 export const fits = (it: Item, items: Item[], r: Room) => faults(it, items, r, true).length === 0 && !items.some((x) => { const n = x.id === it.id || soft(it) || on(it) === "top" || on(it) === "ceiling" ? 0 : reachOf(x); if (!n || gen(it) === "chair") return false; const z = frontZone(x, n); return level(footOf(it), z) && meet(footOf(it).pts, z.pts); });

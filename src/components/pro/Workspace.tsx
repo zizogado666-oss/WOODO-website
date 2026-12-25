@@ -10,8 +10,11 @@ import { Ask, Help } from "./Ask";
 import { SwapMaterial } from "./Arrange";
 import { distribute, group, styleFrom, ungroup, wear, wholeGroups, type Styled } from "./arrange";
 import { carry, understand } from "./assist";
-import { Export, Keys, Projects, type Command } from "./Dialogs";
+import { Details, Export, Keys, Projects, type Command } from "./Dialogs";
+import { MaterialBoard, Specs } from "./Sheets";
+import Versions from "./Versions";
 import Pictures from "./Pictures";
+import type { Demo } from "./demos";
 import type { Cut_ } from "./section";
 import { buyList } from "./buying";
 import { costs } from "./costing";
@@ -67,7 +70,7 @@ const fresh = ({ items, room }: Scene_): History => ({ past: [], items, room, fu
 const together = (all: Finding[]) => { const by = new Map<string, Finding>(); all.forEach((c, i) => { const k = c.items.length === 1 ? c.grade + c.text.en : `${i}`, had = by.get(k); by.set(k, had ? { ...had, items: [...had.items.filter((x) => x !== c.items[0]), c.items[0]] } : c); }); return [...by.values()]; };
 const HERE = "woodo-pro/open", SHARED = /^#d=([\w-]+)/;
 type Left = "lib" | "room" | "light" | "scene";
-type Dialog = "" | "projects" | "picture" | "export" | "find" | "keys" | "auto" | "quote" | "share" | "swap" | "woods" | "first" | "kitchen" | "corner" | "keep" | "brought" | "help" | "swapmat";
+type Dialog = "" | "versions" | "details" | "projects" | "picture" | "export" | "find" | "keys" | "auto" | "quote" | "share" | "swap" | "woods" | "first" | "kitchen" | "corner" | "keep" | "brought" | "help" | "swapmat";
 const fromLink = (search: string, name: string) => fromSpec(parseSpec(new URLSearchParams(search)), name);
 
 export default function Workspace({ lang }: { lang: Lang }) {
@@ -85,7 +88,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
   const [cat, setCat_] = useState<Catalogue>(loadCatalogue), [brought, setBrought] = useState<L[]>([]);
   const [ui, setUi] = useState<Ui>(loadUi), [left, setLeft] = useState<Left>("lib"), [tab, setTab] = useState<Tab>("cut"), [sheetOpen, setSheetOpen] = useState<"" | Left | "props" | "dock">("");
   const [dialog, setDialog] = useState<Dialog>(""), [hot, setHot] = useState<number | null>(null);
-  const [note, setNote] = useState(""), [saved, setSaved] = useState<"yes" | "busy" | "no">("yes"), [foreign, setForeign] = useState(false), [paper, setPaper] = useState<{ kind: Paper; shot: string } | null>(null);
+  const [note, setNote] = useState(""), [saved, setSaved] = useState<"yes" | "busy" | "no">("yes"), [foreign, setForeign] = useState(false), [paper, setPaper] = useState<{ kind: Paper; shot: string; pics?: Record<string, string>; ids?: string[] } | null>(null);
   const [ajar, setAjar] = useState<string[]>([]), [walk, setWalk] = useState(false), [eye, setEye] = useState(1700), [show_, setShow] = useState<{ evening: boolean; soft: boolean } | null>(null), [chosen, setChosen] = useState<string | null>(null), [pace, setPace] = useState<{ fps: number; mode: string } | null>(null), [link, setLink] = useState("");
   const [trial, setTrial] = useState<{ label: string; before: Scene_; notes?: L[] } | null>(null), [styled, setStyled] = useState<Styled | null>(null), [peek, setPeek] = useState(false);
   const [prices, setPrices_] = useState(loadPrices), [bench, setBench_] = useState<Bench>(() => ({ shop: loadShop(), sheet: loadSheet(), aim: loadAim(), scraps: loadScraps(), held: {} })), [job, setJob_] = useState<{ id: string; job: Job }>(() => ({ id: start.p.id, job: loadJob(start.p.id) })), [searched, setSearched] = useState(0);
@@ -204,9 +207,11 @@ export default function Workspace({ lang }: { lang: Lang }) {
   useEffect(() => { if (/[?&]t=/.test(location.search)) { saveProject(start.p); history.replaceState(null, "", location.pathname); if (start.arch) setNote(archNote); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const code = location.hash.match(SHARED)?.[1]; if (!code) return; history.replaceState(null, "", location.pathname); unpack(code).then((p) => (p ? open({ ...p, id: uid() }, t({ en: "This is your own copy. Change anything you like.", ar: "هذه نسختك الخاصة. غيّر ما تشاء." }), true) : (setWelcome(true), setNote(t({ en: "That link is incomplete. Ask for it to be sent again.", ar: "الرابط غير مكتمل. اطلب إرساله مرة أخرى." }))))); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!welcome) try { sessionStorage.setItem(HERE, "1"); } catch { /* storage is off */ } }, [welcome]);
+  const example = (d: Demo) => open({ ...blank(t(d.label), unit), ...d.build(t) }, t({ en: "Your own copy of the example. Change anything you like.", ar: "نسختك الخاصة من النموذج. غيّر ما تشاء." }), true);
   const newProject = () => { if (flush()) { thumb(); setDialog(""); setWelcome(true); } };
   const begin = (kind: "room" | "piece") => { open(blank(t(kind === "room" ? { en: "My room", ar: "غرفتي" } : { en: "My piece", ar: "قطعتي" }), unit), "", true); if (kind === "room") setWizard({ at: 0, room: null, fresh: true }); else setDialog("first"); };
   const first = (tpl: string) => { const it = spawn([], tpl, cat, t); setMeta((m) => ({ ...m, name: it.name })); setHist(fresh({ items: [it], room: null })); pickIds([it.id]); setDialog(""); setUi((u) => ({ ...u, recent: [tpl, ...u.recent.filter((x) => x !== tpl)].slice(0, 12) })); requestAnimationFrame(() => requestAnimationFrame(() => stage.current?.view("iso"))); };
+  const restore = (i: number) => { const v = meta.versions[i]; setTrial(null); setHist((h) => record(h, v.items, "", v.room ?? null)); pickIds([]); setDialog(""); setNote(t({ en: "Went back to the saved version. Undo returns to where you were.", ar: "رجعت إلى النسخة المحفوظة. التراجع يعيدك لما كنت عليه." })); };
   const saveVersion = (scene: Scene_ = { items, room }, name = meta.name) => { setMeta((m) => ({ ...m, versions: [{ at: Date.now(), name, ...scene }, ...m.versions].slice(0, 20) })); if (scene.items === items) thumb(); setNote(t({ en: "Version saved. The last 20 are kept under Projects.", ar: "حُفظت نسخة. آخر ٢٠ نسخة موجودة في المشاريع." })); };
   const openFile = async (f: File) => {
     if (f.size > 8e6) return t({ en: "That file is too large to be a studio project.", ar: "الملف أكبر من أن يكون مشروعًا." });
@@ -240,7 +245,14 @@ export default function Workspace({ lang }: { lang: Lang }) {
 
   /* ---------- Files ---------- */
   const file = (ext: string, what = "") => `${meta.name}${what && `, ${what}`}.${ext}`;
-  const print = (kind: Paper) => { setDialog(""); setPaper({ kind, shot: ["customer", "shop", "offer"].includes(kind) ? stage.current?.shot(1500, 900, "#ffffff", "image/jpeg", 0.92, undefined, 4000) ?? "" : "" }); }; // the other papers show no picture
+  const print = (kind: Paper) => { setDialog(""); setPaper({ kind, shot: kind === "board" ? picture({ items, room }, 1500, 720, 12) : ["customer", "shop", "offer"].includes(kind) ? stage.current?.shot(1500, 900, "#ffffff", "image/jpeg", 0.92, undefined, 4000) ?? "" : "" }); }; // the other papers show no picture
+  /** A sheet for each chosen piece, or for every different piece when nothing is chosen. Each one gets its own picture first. */
+  const specs = async () => {
+    const seen = new Set<string>(), list = items.filter((i): i is Piece => i.kind === "piece" && !i.hidden && !isProp(i) && (!ids.length || ids.includes(i.id))).filter((i) => { const k = JSON.stringify([i.tpl, i.raw, i.looks, i.own]); return !seen.has(k) && !!seen.add(k); }), pics: Record<string, string> = {}; setDialog("");
+    if (!list.length) return setNote(t({ en: "Choose a piece that WOODO makes first.", ar: "اختر أولًا قطعة تصنعها وودو." }));
+    for (const [n, i] of list.entries()) { setNote(t({ en: `Drawing sheet ${n + 1} of ${list.length}`, ar: `رسم الورقة ${n + 1} من ${list.length}` })); await new Promise((r) => setTimeout(r, 30)); pics[i.id] = picture({ items: [{ ...i, pos: [0, 0, 0], rot: [0, 0, 0] }], room: null }, 900, 640, 6); }
+    setNote(""); setPaper({ kind: "spec", shot: "", pics, ids: [...ids] });
+  };
   useEffect(() => { if (!paper) return; const id = setTimeout(() => window.print(), 300); return () => clearTimeout(id); }, [paper]); // lets the picture reach the page first
   useEffect(() => setPaper(null), [items, room]); // the set stays ready until something changes, because some phones print after the page has moved on
   const cutCsv = () => download(file("cut-list.csv"), new Blob([csv([["Code", "Board", "Piece", "Qty", "Length mm", "Width mm", "Thickness mm", "Material", "Finish", "Edge banding", "kg each", "Notes", "Cut length mm", "Cut width mm", "Banded edges", "May be turned"].map((h, i) => (ar ? ["الكود", "اللوح", "القطعة", "العدد", "الطول مم", "العرض مم", "السمك مم", "الخامة", "التشطيب", "شريط الحافة", "كجم للقطعة", "ملاحظات", "طول القص مم", "عرض القص مم", "الحواف المغطاة", "يمكن لفه"][i] : h)),
@@ -257,6 +269,8 @@ export default function Workspace({ lang }: { lang: Lang }) {
   const quote = () => { setLink(""); setDialog("quote"); pack(project).then((c) => setLink(`${location.origin}/${lang}/studio/pro#d=${c}`)).catch(() => {}); };
   const options = [
     { label: { en: "Summary for you", ar: "ملخص لك" }, about: { en: "A picture, the floor plan and the list of pieces on A4. Print it or save it as a PDF.", ar: "صورة والمسقط الأفقي وقائمة القطع على A4. اطبعها أو احفظها PDF." }, run: () => print("customer") },
+    { label: { en: "Specification sheets", ar: "أوراق المواصفات" }, about: { en: "One page for each piece: picture, drawings with sizes, materials and fittings. For the chosen pieces, or all of them.", ar: "صفحة لكل قطعة: صورة ورسومات بالمقاسات والخامات والإكسسوارات. للقطع المختارة أو كلها." }, run: specs },
+    { label: { en: "Material board", ar: "لوحة الخامات" }, about: { en: "Every wood, stone, fabric and colour in the design, and where it is used.", ar: "كل الأخشاب والأحجار والأقمشة والألوان في التصميم وأماكن استخدامها." }, run: () => print("board") },
     ...(ui.pro ? [{ label: { en: "Workshop drawings", ar: "رسومات الورشة" }, about: { en: "Scale drawings, cut list, sheet layouts, banding, drilling, work steps, assembly and quality check on A4. No prices.", ar: "رسومات بمقياس وقائمة قطع وتقسيم ألواح وشريط الحافة والثقوب وخطوات العمل والتجميع ومراجعة الجودة على A4. بدون أسعار." }, run: () => print("shop") },
     { label: { en: "Cut list", ar: "قائمة القطع" }, about: { en: "A CSV table that opens in Excel or Google Sheets.", ar: "جدول CSV يفتح في إكسل أو جداول جوجل." }, run: cutCsv }] : []),
     { label: { en: "3D model", ar: "مجسم ثلاثي الأبعاد" }, about: { en: "A GLB mesh in metres with plain colours, for viewers and rendering programs. Not a CAD solid.", ar: "ملف GLB بالمتر وبألوان بسيطة لبرامج العرض. ليس ملف CAD للتصنيع." }, run: glb },
@@ -300,7 +314,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
     ...shows.map((x) => cmd(`show-${x.id}`, `Drawn as: ${x.label.en.toLowerCase()}`, `طريقة العرض: ${x.label.ar}`, undefined, () => setView((v) => ({ ...v, show: x.id })))), cmd("upright", "Keep walls upright", "حافظ على استقامة الحوائط", "U", flip("upright")),
     cmd("ortho", "Perspective or flat", "منظور أو مسطح", "P", flip("ortho")), cmd("alone", "Show only the choice", "عرض المختار وحده", "I", flip("alone")), cmd("apart", "Take apart or put together", "فك أو تركيب", "T", () => setView((v) => ({ ...v, apart: v.apart ? 0 : 0.6 }))),
     cmd("grid", "Floor grid", "شبكة الأرضية", "G", flip("grid")), cmd("dims", "Measurements", "المقاسات", "D", flip("dims")), cmd("snap", "Snapping", "الالتقاط", "S", flip("snap")), cmd("local", "Move along the piece or the room", "التحريك باتجاه القطعة أو الغرفة", "X", flip("local")),
-    cmd("version", "Save a version", "حفظ نسخة", "Ctrl+S", () => saveVersion()), cmd("projects", "Projects", "المشاريع", "Ctrl+O", () => { thumb(); setDialog("projects"); }), cmd("picture", "Picture", "صورة", undefined, () => setDialog("picture"), !items.length), cmd("print", ui.pro ? "Workshop drawings" : "Print a summary", ui.pro ? "رسومات الورشة" : "اطبع ملخصًا", "Ctrl+P", () => print(ui.pro ? "shop" : "customer"), !items.length), cmd("export", "Export", "تصدير", undefined, () => setDialog("export"), !items.length),
+    cmd("version", "Save a version", "حفظ نسخة", "Ctrl+S", () => saveVersion()), cmd("compare", "Compare versions", "قارن النسخ", undefined, () => setDialog("versions")), cmd("details", "Name, customer and stage", "الاسم والعميل والمرحلة", undefined, () => setDialog("details")), cmd("spec", "Specification sheets", "أوراق المواصفات", undefined, specs, !items.length), cmd("matboard", "Material board", "لوحة الخامات", undefined, () => print("board"), !items.length), cmd("projects", "Projects", "المشاريع", "Ctrl+O", () => { thumb(); setDialog("projects"); }), cmd("picture", "Picture", "صورة", undefined, () => setDialog("picture"), !items.length), cmd("print", ui.pro ? "Workshop drawings" : "Print a summary", ui.pro ? "رسومات الورشة" : "اطبع ملخصًا", "Ctrl+P", () => print(ui.pro ? "shop" : "customer"), !items.length), cmd("export", "Export", "تصدير", undefined, () => setDialog("export"), !items.length),
     cmd("p-left", "Library and scene panel", "لوحة المكتبة والمشهد", undefined, () => panel("left")), cmd("p-right", "Properties panel", "لوحة الخصائص", undefined, () => panel("right")), ...(ui.pro ? tabs : []).map(([v, l]) => cmd(`tab-${v}`, l.en, l.ar, undefined, () => { setTab(v); setUi((u) => ({ ...u, open: { ...u.open, dock: true } })); setSheetOpen("dock"); })),
     ...THEMES.map(([v, l]) => cmd(`theme-${v}`, `${l.en} theme`, `مظهر ${l.ar}`, undefined, () => setUi((u) => ({ ...u, theme: v })))), cmd("lang", "العربية (Arabic)", "English", undefined, () => location.assign(`/${other(lang)}/studio/pro`)), cmd("site", "Back to the website", "العودة إلى الموقع", undefined, () => location.assign(`/${lang}`)), cmd("full", "Full screen", "ملء الشاشة", "Shift+F", full),
     cmd("find", "Type what you want", "اكتب ما تريد", "Ctrl+K", () => setDialog("find")), cmd("keys", "Keyboard and mouse", "لوحة المفاتيح والماوس", "?", () => setDialog("keys")), cmd("help", "How do I…", "كيف أقوم بـ…", "F1", () => setDialog("help")),
@@ -471,7 +485,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
         {wide && !showing && <StatusBar items={items} sel={sel} room={room} sizes={sizes} unit={unit} onUnit={(u) => setMeta((m) => ({ ...m, unit: u }))} snap={view.snap} step={view.step} onSnap={flip("snap")} pace={pace} />}
         {!wide && !showing && <nav className="grid flex-none auto-cols-fr grid-flow-col border-t border-(--line) bg-(--panel) pb-[env(safe-area-inset-bottom)]" aria-label={t({ en: "Panels", ar: "اللوحات" })}>{([["lib", { en: "Add", ar: "إضافة" }, "plus"], ["room", { en: "Room", ar: "الغرفة" }, "room"], ["light", { en: "Light", ar: "الإضاءة" }, "sun"], ["props", sel.length ? { en: "Edit", ar: "تعديل" } : { en: "Advice", ar: "نصائح" }, sel.length ? "tune" : "ideas"], ["scene", { en: "List", ar: "القائمة" }, "list"], ...(ui.pro ? [["dock", { en: "Workshop", ar: "الورشة" }, "table"]] : [])] as [typeof sheetOpen, L, IconName][]).map(([v, l, icon]) => <button key={v} type="button" aria-pressed={sheetOpen === v} onClick={() => setSheetOpen(sheetOpen === v ? "" : v)} className="pro-b !min-h-14 flex-col !gap-0.5 text-[12px]"><Icon name={icon} />{t(l)}</button>)}</nav>}
 
-        {welcome && <Welcome lang={lang} recent={start.last && start.last.id === meta.id && (items.length || room) ? meta.name : null} onRoom={() => begin("room")} onPiece={() => begin("piece")} onRecent={() => setWelcome(false)} />}
+        {welcome && <Welcome lang={lang} recent={start.last && start.last.id === meta.id && (items.length || room) ? meta.name : null} onRoom={() => begin("room")} onPiece={() => begin("piece")} onRecent={() => setWelcome(false)} onExample={example} />}
         {wizard && <Wizard key={wizard.fresh ? "new" : "edit"} start={wizard.room} items={items} at={wizard.at} unit={unit} onUnit={(u) => setMeta((m) => ({ ...m, unit: u }))} onClose={() => { if (wizard.fresh) setWelcome(true); setWizard(null); }} onDone={wizardDone} />}
         {dialog === "auto" && room && <AutoDesign room={room} items={items} picture={picture} onClose={() => setDialog("")} onTry={(s, l) => propose({ items: s.items, room: s.room }, l)} onKeep={(s, name) => saveVersion({ items: s.items, room: s.room }, name)} />}
         {dialog === "kitchen" && room && <KitchenDialog room={room} items={items} picture={picture} onClose={() => setDialog("")} onTry={propose} />}
@@ -488,11 +502,15 @@ export default function Workspace({ lang }: { lang: Lang }) {
         {dialog === "keys" && <Keys commands={commands} onClose={() => setDialog("")} />}
         {dialog === "picture" && <Pictures project={project} stage={stage} onClose={() => setDialog("")} onSave={(f, ext, what) => { download(file(ext, what), f); setNote(typeof f === "string" ? t({ en: "Picture saved", ar: "حُفظت الصورة" }) : t({ en: "Film saved", ar: "حُفظ الفيديو" })); }} />}
         {dialog === "export" && <Export options={options} onClose={() => setDialog("")} />}
-        {dialog === "projects" && <Projects current={project} onClose={() => setDialog("")} onNew={newProject} onOpen={(p) => (p.id === meta.id ? setDialog("") : open(p))} onCopy={(p) => open(asCopy(p.id === meta.id ? project : p, t({ en: `${p.name} copy`, ar: `نسخة من ${p.name}` })), "", true)} onDelete={(p) => removeProject(p.id)} onFile={openFile} onLink={openLink}
-          onRestore={(i) => { const v = project.versions[i]; setTrial(null); setHist((h) => record(h, v.items, "", v.room ?? null)); pickIds([]); setDialog(""); setNote(t({ en: "Went back to the saved version. Undo returns to where you were.", ar: "رجعت إلى النسخة المحفوظة. التراجع يعيدك لما كنت عليه." })); }} />}
+        {dialog === "projects" && <Projects current={project} onExample={example} onDetails={() => setDialog("details")} onCompare={() => setDialog("versions")} onClose={() => setDialog("")} onNew={newProject} onOpen={(p) => (p.id === meta.id ? setDialog("") : open(p))} onCopy={(p) => open(asCopy(p.id === meta.id ? project : p, t({ en: `${p.name} copy`, ar: `نسخة من ${p.name}` })), "", true)} onDelete={(p) => removeProject(p.id)} onFile={openFile} onLink={openLink}
+          onRestore={restore} />}
+        {dialog === "details" && <Details project={project} onClose={() => setDialog("")} onSave={(p) => { setMeta((m) => ({ ...m, ...p })); if (p.client?.name && !job_.offer.to) setJob({ ...job_, offer: { ...job_.offer, to: p.client.name } }); setDialog(""); setNote(t({ en: "Saved", ar: "تم الحفظ" })); }} />}
+        {dialog === "versions" && <Versions project={project} picture={(s, w, h) => picture(s, w, h, 6)} cost={ui.pro ? (s) => costs({ items: s.items, hours: meta.hours }, prices, { ...table, held: {}, scraps: openScraps(bench.scraps, meta.id) }, job_.sale) : undefined} onUse={restore} onSave={() => { setDialog(""); saveVersion(); }} onClose={() => setDialog("")} />}
       </div>
       {paper?.kind === "customer" && <Summary project={project} shot={paper.shot} />}
-      {paper && paper.kind !== "customer" && floor && <Papers f={floor} kind={paper.kind} shot={paper.shot} />}
+      {paper?.kind === "spec" && <Specs project={project} ids={paper.ids ?? []} pics={paper.pics ?? {}} />}
+      {paper?.kind === "board" && <MaterialBoard project={project} shot={paper.shot} />}
+      {paper && paper.kind !== "customer" && paper.kind !== "spec" && paper.kind !== "board" && floor && <Papers f={floor} kind={paper.kind} shot={paper.shot} />}
     </Env>
   );
 }

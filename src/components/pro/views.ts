@@ -26,6 +26,12 @@ function mark(items: Item[], at: V3, to: V3, fov: number): number {
   for (const i of items) { if (i.hidden || gen(i) === "curtain") continue; const s = sizeOf(i), v = [i.pos[0] - at[0], i.pos[2] - at[2]], d = Math.hypot(v[0], v[1]); let a = Math.atan2(v[0], v[1]) - dir; a = Math.atan2(Math.sin(a), Math.cos(a)); const big = Math.min(2.2, (s[0] * Math.max(s[1], s[2])) / 1e6) ** 0.6; if (Math.abs(a) < half) { n += big; if (a < 0) l += big; else r += big; } if (d < 900 && s[1] > 700) n -= 3; }
   return n - Math.abs(l - r) * 0.2;
 }
+/** The corner to look into the room from, as a turn in radians: the usual one, unless tall furniture there shows only its back. */
+export function openSide(items: Item[], r: Room): number {
+  const b = bounds(r.pts), mid: P2 = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2], tall = items.filter((i) => !i.hidden && gen(i) !== "curtain" && gen(i) !== "person" && template((i as { tpl?: string }).tpl ?? "")?.on !== "wall").map(footOf).filter((f) => f.hi > 1250 && f.lo < 600);
+  const hides = (a: number) => { const d: P2 = [Math.sin(a), Math.cos(a)]; let n = 0; for (const f of tall) { const out = f.pts.map((p) => (p[0] - mid[0]) * d[0] + (p[1] - mid[1]) * d[1]), side = f.pts.map((p) => p[0] * d[1] - p[1] * d[0]); if (out.reduce((x, y) => x + y, 0) > 0) n += ((Math.max(...side) - Math.min(...side)) * f.hi) / 1e6; } return n; };
+  const all = [-0.62, 0.62, Math.PI - 0.62, Math.PI + 0.62].map((a) => ({ a, n: hides(a) })); return all.reduce((x, y) => (y.n < x.n - 0.5 ? y : x)).a;
+}
 export function shots(items: Item[], r: Room): Shot[] {
   const b = bounds(r.pts), mid: P2 = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2], out: Shot[] = [], tall = tallOf(items), add = (id: string, en: string, ar: string, from: P2, to: P2, y = 1450, ty = 850, fov = 52) => { const p = clear(r, tall, from, to); out.push({ id, label: { en, ar }, at: [p[0], Math.min(y, r.h - 200), p[1]], to: [to[0], ty, to[1]], fov }); };
   const counters = items.filter((i) => !i.hidden).map(footOf).filter((f) => f.hi > 650 && f.hi <= 1250 && f.lo < 300).map((f) => f.pts);

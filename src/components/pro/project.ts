@@ -15,8 +15,12 @@ export type Item = Piece | Board;
 export type Version = { at: number; name: string; items: Item[]; room?: Room | null };
 /** A camera place the person chose to keep. */
 export type Seen = { name: string; at: V3; to: V3; fov: number };
+const both = (en: string, ar: string): L => ({ en, ar });
 export type Project = { v: 1; id: string; name: string; unit: Unit; items: Item[]; updated: number; hours: number; versions: Version[];
-  /** Null while a single piece is designed on its own. */ room: Room | null; /** Advice the person chose to ignore. */ okay: string[]; /** Things left out of the price request. */ out: string[]; seen: Seen[]; /** Materials the person made for it. */ mats: Custom[] };
+  /** Null while a single piece is designed on its own. */ room: Room | null; /** Advice the person chose to ignore. */ okay: string[]; /** Things left out of the price request. */ out: string[]; seen: Seen[]; /** Materials the person made for it. */ mats: Custom[]; /** Who it is for. Never part of a share link. */ client?: Client; stage?: Stage_ };
+export type Client = { name: string; phone: string; place: string; note: string };
+export const STAGES = { idea: both("Idea", "فكرة"), shown: both("Shown to the customer", "عُرض على العميل"), agreed: both("Agreed", "تم الاتفاق"), making: both("Being made", "قيد التصنيع"), done: both("Delivered", "تم التسليم") };
+export type Stage_ = keyof typeof STAGES;
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 export const blank = (name: string, unit: Unit = "mm"): Project => ({ v: 1, id: uid(), name, unit, items: [], updated: Date.now(), hours: 0, versions: [], room: null, okay: [], out: [], seen: [], mats: [] });
@@ -209,6 +213,7 @@ const readItems = (v: unknown): Item[] => {
   return (Array.isArray(v) ? v.slice(0, 1000) : []).map(readItem).filter((i): i is Item => !!i).map((i) => { const id = ids.has(i.id) ? uid() : i.id; ids.add(id); return { ...i, id }; });
 };
 const words = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length < 80).slice(0, 400) : []), spot3 = (v: unknown): v is V3 => Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n) && Math.abs(n) < 1e6);
+const clientOf = (o: Partial<Record<keyof Client, unknown>>): Client => ({ name: text(o.name), phone: text(o.phone, 40), place: text(o.place, 200), note: text(o.note, 2000) });
 export function readProject(v: unknown): Project | null {
   const o = v as Record<string, unknown>;
   if (!o || typeof o !== "object" || o.v !== 1 || !Array.isArray(o.items)) return null;
@@ -217,7 +222,7 @@ export function readProject(v: unknown): Project | null {
     v: 1, id: text(o.id, 20) || uid(), name: text(o.name) || "Untitled", unit: units.includes(o.unit as Unit) ? (o.unit as Unit) : "mm", items: readItems(o.items),
     updated: num(o.updated, 0, 1e14) ?? Date.now(), hours: num(o.hours, 0, 1e5) ?? 0,
     versions: (Array.isArray(o.versions) ? o.versions.slice(0, 20) : []).filter((x) => x && typeof x === "object").map((x) => ({ at: num(x.at, 0, 1e14) ?? 0, name: text(x.name), items: readItems(x.items), room: readRoom(x.room, isFinish) })),
-    room: readRoom(o.room, isFinish), okay: words(o.okay), out: words(o.out), seen: (Array.isArray(o.seen) ? o.seen.slice(0, 30) : []).filter((x) => x && spot3(x.at) && spot3(x.to)).map((x) => ({ name: text(x.name) || "View", at: x.at, to: x.to, fov: num(x.fov, 10, 100) ?? 50 })), mats,
+    room: readRoom(o.room, isFinish), okay: words(o.okay), out: words(o.out), seen: (Array.isArray(o.seen) ? o.seen.slice(0, 30) : []).filter((x) => x && spot3(x.at) && spot3(x.to)).map((x) => ({ name: text(x.name) || "View", at: x.at, to: x.to, fov: num(x.fov, 10, 100) ?? 50 })), mats, ...(o.client && typeof o.client === "object" ? { client: clientOf(o.client as object) } : {}), ...(typeof o.stage === "string" && Object.hasOwn(STAGES, o.stage) ? { stage: o.stage as Stage_ } : {}),
   };
 }
 export const issuesOf = (items: Item[]): { it: Item; issue: Issue }[] => items.filter((i) => !i.hidden).flatMap((it) => make(it).issues.map((issue) => ({ it, issue })));

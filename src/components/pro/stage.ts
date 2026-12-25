@@ -11,6 +11,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { template, type Part, type V3 } from "./furniture.ts";
 import { drop, faults, footOf, meet, nearestWall, riders } from "./fit.ts";
+import { openSide } from "./views.ts";
 import { createLens, drops } from "./lens.ts";
 import { ground, kelvin, LINES, ray as rays } from "./rays.ts";
 import { material, takesFinish } from "./materials.ts";
@@ -111,7 +112,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const gizmo = new TransformControls(persp, el), handles = gizmo.getHelper();
   gizmo.setSize(0.9); gizmo.setColors("#c4472f", "#4f8f3a", "#2f74c0", "#e0a33e"); extras.add(handles);
 
-  let st: StageState | null = null, raf = 0, left = 0, dead = false, stale = true, shots = 0, slow = 0, quick_ = 0, mode: Mode = "studio", prevFrame = 0, away: number[] = [], room_: WebGLRenderTarget | null = null, glassy: WebGLRenderTarget | null = null, fly: ((now: number) => boolean) | null = null;
+  let st: StageState | null = null, raf = 0, left = 0, dead = false, stale = true, shots = 0, slow = 0, quick_ = 0, thin = 1, mode: Mode = "studio", prevFrame = 0, away: number[] = [], room_: WebGLRenderTarget | null = null, glassy: WebGLRenderTarget | null = null, fly: ((now: number) => boolean) | null = null;
   let dark = true, began = 0; // dark: the shadows no longer match the room and must be drawn again
   // The only place that books a frame: moving the camera inside the loop also asks for one, and two bookings would double at every frame
   const book = () => { if (!raf && !dead) raf = requestAnimationFrame(loop); };
@@ -144,17 +145,19 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
     // A slow device stops sooner: a slightly rougher picture beats one that keeps the page busy
     const n = st.quality === "auto" && lens.count >= 16 && lens.count % lap() === 0 && now - began > 3000 ? lens.count : goal(); if (dead) return;
     if (lens.count < n && !document.hidden) { if (sharp(true)) paint(); expose(); if (lens.count >= (st.room ? 6 : 16) || lens.count >= n) develop(); book(); }
+    if (n === 0 && sharp(true)) paint();
     if (n === 0 || lens.count === n) hooks.pace({ fps: 0, mode, done: true });
   }
   /** Chooses a lighter way of drawing when this device cannot keep up, and never flips back and forth. */
   function pace(now: number) {
     const d = prevFrame ? now - prevFrame : 0; prevFrame = now; if (!d) return;
-    if (st?.quality !== "auto") return;
+    if (st?.quality !== "auto" && mode !== "performance") return;
     if (d > 45) slow += d > 120 ? 4 : 1; else { quick_++; slow = Math.max(0, slow - 0.5); }
     if (slow > 14 && mode !== "performance") { slow = 0; mode = "performance"; tune(); hooks.pace({ fps: Math.round(1000 / d), mode, done: false }); }
+    else if (slow > 7 && mode === "performance") thin = 0.55; // still slow: fewer pixels while it moves, sharp again when it rests
   }
   /** Full sharpness once the view rests, fewer pixels while it moves. True when that emptied the picture. */
-  function sharp(on: boolean) { const k = Math.min(ratio, mode === "performance" ? 1 : on ? 2 : 1.25); if (renderer.getPixelRatio() === k) return false; renderer.setPixelRatio(k); return true; }
+  function sharp(on: boolean) { const k = Math.min(ratio, mode === "performance" ? (on ? 1 : thin) : on ? 2 : 1.25); if (renderer.getPixelRatio() === k) return false; renderer.setPixelRatio(k); return true; }
   function tune() {
     const low = mode === "performance"; dark = true; sharp(true);
     for (const [l, n] of [[sun, low ? 2048 : 4096], [window_, low ? 512 : 1024], [bounce, low ? 512 : 1024]] as const) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.set(n, n); l.shadow.map?.dispose(); l.shadow.map = null; }
@@ -412,7 +415,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   function go(to: { view?: ViewName; box?: Box3 }, quick = calm) {
     if (camera === persp && persp.fov !== st?.fov) { persp.fov = st?.fov ?? 30; persp.updateProjectionMatrix(); }
     const s0 = new Spherical().setFromVector3(heading()), t0 = orbit.target.clone(), d0 = reach();
-    const [phi, theta] = to.view ? VIEWS[to.view] : [s0.phi, s0.theta], t1 = to.box ? to.box.getCenter(new Vector3()) : t0;
+    const [phi, side] = to.view ? VIEWS[to.view] : [s0.phi, s0.theta], theta = to.view === "iso" && st?.room ? openSide(st.items, st.room) : side, t1 = to.box ? to.box.getCenter(new Vector3()) : t0;
     let turn = theta - s0.theta; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     const d1 = to.box ? room(to.box, new Vector3().setFromSpherical(new Spherical(1, phi, theta))) : d0;
     const at = (k: number) => { orbit.target.lerpVectors(t0, t1, k); aim(new Vector3().setFromSpherical(new Spherical(1, Math.min(Math.PI - 1e-4, Math.max(1e-4, s0.phi + (phi - s0.phi) * k)), s0.theta + turn * k)), d0 + (d1 - d0) * k); };
@@ -673,7 +676,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   return {
     set(next: StageState) {
       const prev = st; st = next;
-      if (prev?.quality !== next.quality) { mode = next.quality === "auto" ? "studio" : next.quality; slow = 0; tune(); }
+      if (prev?.quality !== next.quality) { mode = next.quality === "auto" ? "studio" : next.quality; slow = 0; thin = 1; tune(); }
       if (prev?.room !== next.room) { shell.set(next.room); away = []; if (prev?.room?.light.preset !== next.room?.light.preset) metered = false; }
       if (prev?.ajar !== next.ajar) shell.swing(next.ajar);
       if (prev?.show !== next.show || prev?.room !== next.room) shell.dress(next.show === "real" ? (m, own) => modes.wear(m, "real", own) : (m, own, seen) => modes.wear(m, next.show, own, seen), lined(next.show));
