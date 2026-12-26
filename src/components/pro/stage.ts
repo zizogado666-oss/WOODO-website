@@ -47,7 +47,7 @@ export type StageState = {
 /** What would happen if the thing being dragged were let go here. "free" is a spot in the open. */
 export type Tell = { level: "ok" | "change" | "no" | "free"; text: L; x: number; y: number };
 /** What lies under the pointer when its menu is asked for. */
-export type Under = { kind: "item"; id: string; part: string } | { kind: "open" | "lamp"; id: string } | { kind: "wall"; id: number };
+export type Under = { kind: "item"; id: string; part: string } | { kind: "open" | "lamp"; id: string } | { kind: "wall"; id: number; /** A tiled part of it. */ patch?: string };
 export type Hooks = {
   /** Says how a dragged thing fits where it is. Null when the drag ends. */
   tell(v: Tell | null): void;
@@ -664,7 +664,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   const caught = (a: { x: number; y: number }, b: { x: number; y: number }) => { const r = el.getBoundingClientRect(), v = new Vector3(), box = new Box3(); return visible().filter((n) => { box.setFromObject(n.group).getCenter(v).project(camera); const x = ((v.x + 1) / 2) * r.width, y = ((1 - v.y) / 2) * r.height; return v.z < 1 && x > Math.min(a.x, b.x) && x < Math.max(a.x, b.x) && y > Math.min(a.y, b.y) && y < Math.max(a.y, b.y); }).map((n) => n.item.id); };
   /* The menu opens when the right button comes up where it went down (dragging with it moves the view), or when a finger rests. */
   let right: { x: number; y: number } | null = null, rest = 0, rested = false;
-  const under_ = (e: PointerEvent): Under | null => { const h = hit(e); if (!st) return null; const bulb = lampAt(h); if (bulb) return { kind: "lamp", id: bulb.id }; const w = st.room ? ray.intersectObjects(shell.targets(), false)[0] : undefined, u = w?.object.userData; if (h && (!w || h.distance <= w.distance || (!u!.open && u!.wall === undefined))) return { kind: "item", id: h.object.userData.id, part: h.object.userData.part }; return u?.open ? { kind: "open", id: u.open } : u?.wall !== undefined ? { kind: "wall", id: u.wall } : null; };
+  const under_ = (e: PointerEvent): Under | null => { const h = hit(e); if (!st) return null; const bulb = lampAt(h); if (bulb) return { kind: "lamp", id: bulb.id }; const w = st.room ? ray.intersectObjects(shell.targets(), false)[0] : undefined, u = w?.object.userData; if (h && (!w || h.distance <= w.distance || (!u!.open && u!.wall === undefined))) return { kind: "item", id: h.object.userData.id, part: h.object.userData.part }; return u?.open ? { kind: "open", id: u.open } : u?.wall !== undefined ? { kind: "wall", id: u.wall, ...(u.patch ? { patch: u.patch } : {}) } : null; };
   const ask_ = (e: PointerEvent) => { if (st && !st.walk && !st.bare && !st.aiming) hooks.menu?.(under_(e), { x: e.clientX, y: e.clientY }); };
   const noMenu = (e: Event) => e.preventDefault();
   const onDown = (e: PointerEvent) => {
@@ -846,6 +846,8 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
       const at: P2 = [p.x, p.z], v = over_cab(it, at, st.items), q = screen({ clientX: x, clientY: y }); if (v) ring(st.items.filter((i) => i.id === v.host), v.level); else if (!st.room) { ring([{ ...it, pos: [p.x, it.pos[1], p.z] }], "free"); return wake(); } else { const n = drop(it, at, st.items, st.room, st.snap), how = stands(n, st.items); ring([n], how.level); hooks.tell({ ...how, ...q }); return wake(); }
       hooks.tell({ level: v.level, text: v.text, ...q }); wake();
     },
+    /** What a material would land on here. A piece is ringed while the pointer is over it. */
+    aimed(x: number, y: number): Under | "floor" | null { const e = { clientX: x, clientY: y } as PointerEvent, u = under_(e), p = !u && st?.room ? over_(e, new Plane(new Vector3(0, 1, 0), 0)) : null; if (u?.kind === "item") ring(st!.items.filter((i) => i.id === u.id), "free"); else unring(); wake(); return u ?? (p && inside(st!.room!.pts, [p.x, p.z]) ? "floor" : null); },
     /** The spot on the floor under a point on the screen. */ floorAt(x: number, y: number): [number, number] | null { const p = over_({ clientX: x, clientY: y } as PointerEvent, new Plane(new Vector3(0, 1, 0), 0)); return p ? [p.x, p.z] : null; },
     where: () => ({ at: camera.position.toArray() as V3, to: orbit.target.toArray() as V3, fov: persp.fov }), busy: () => (traced() ? !trail.on || tracer!.count < PASSES : goal() > 0 && lens.count < goal()),
     focus(ids: string[]) { const its = st?.items.filter((i) => ids.includes(i.id)) ?? []; const b = its.length ? union(its.map(worldBox)) : null; go({ box: b ? new Box3(v3(b.min), v3(b.max)) : frame() }); },

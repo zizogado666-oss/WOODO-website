@@ -1,5 +1,5 @@
 // The camera, the ray traced render and the library check, used the way a person would. Needs the site running:
-//   node tests/photo.cjs http://localhost:3000 [camera|render|check|arabic|phone]     (no name: all of them)
+//   node tests/photo.cjs http://localhost:3000 [camera|light|surface|render|check|arabic|phone]     (no name: all of them)
 const { chromium } = require("playwright"), fs = require("node:fs");
 const base = process.argv[2] ?? "http://localhost:3000", only = process.argv[3];
 let failed = 0;
@@ -9,11 +9,11 @@ const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; session
 
 (async () => {
   const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
-  const open = async (lang = "en", size = { width: 1440, height: 900 }) => {
-    const ctx = await browser.newContext({ viewport: size, acceptDownloads: true, reducedMotion: "reduce" }), p = await ctx.newPage(), errors = []; await ctx.addInitScript(seed); p.setDefaultTimeout(60000);
+  const open = async (lang = "en", size = { width: 1440, height: 900 }, what = null) => {
+    const ctx = await browser.newContext({ viewport: size, acceptDownloads: true, reducedMotion: "reduce" }), p = await ctx.newPage(), errors = []; if (what) await ctx.addInitScript((d) => { if (!localStorage.getItem("woodo-pro/last")) localStorage.setItem("woodo-pro/p/first", JSON.stringify({ v: 1, id: "first", name: "A room", unit: "cm", updated: Date.now(), hours: 0, versions: [], ...d })); if (!localStorage.getItem("woodo-pro/last")) { localStorage.setItem("woodo-pro/last", '"first"'); sessionStorage.setItem("woodo-pro/open", "1"); localStorage.setItem("woodo-pro/ui", JSON.stringify({ quality: "performance", pro: true, open: { left: true, right: true, dock: false } })); } }, what); else await ctx.addInitScript(seed); p.setDefaultTimeout(60000);
     p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => m.type() === "error" && errors.push(m.text())); p.on("dialog", (d) => d.accept());
     await p.goto(`${base}/${lang}/studio/pro`); await p.waitForSelector("[data-ready]"); await p.waitForTimeout(300);
-    return { p, ctx, errors, shot: () => p.locator("canvas").first().screenshot(), saved: async () => { await p.waitForTimeout(900); return p.evaluate(() => JSON.parse(localStorage.getItem("woodo-pro/p/first"))); } };
+    return { p, ctx, errors, shot: () => p.locator("canvas").first().screenshot(), saved: async () => { await p.waitForTimeout(900); await p.getByText(/^Saved/).first().waitFor({ timeout: 20000 }).catch(() => {}); return p.evaluate(() => JSON.parse(localStorage.getItem("woodo-pro/p/first"))); } };
   };
   /** Text that does not fit in its own button or list. */
   const spills = (p) => p.locator("[data-photo] button").evaluateAll((l) => l.filter((b) => b.offsetWidth && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)).map((b) => b.textContent));
@@ -29,6 +29,22 @@ const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; session
       await cam.getByLabel("Guides").selectOption("thirds"); ok("composition lines appear", await p.locator("[data-guides=thirds]").first().isVisible()); await cam.getByLabel("Size", { exact: true }).selectOption("1080x1080"); ok("the frame follows the size", (await p.locator("[data-frame]").getAttribute("data-frame")) === "1080x1080");
       let was = await shot(); for (const k of ["day", "morning", "afternoon", "evening", "warm", "cool", "luxury", "showroom", "bath", "task", "cinema", "photo"]) { await cam.locator(`[data-rig=${k}]`).click(); await p.waitForTimeout(900); const now = await shot(); ok(`the light “${k}” changes the picture`, !was.equals(now)); was = now; }
       ok("each light has its picture", (await cam.locator("[data-rig] img").evaluateAll((l) => l.every((i) => i.complete && i.naturalWidth > 0)))); ok("no errors", !errors.length, errors.join(" | ")); await ctx.close();
+    },
+    async light() {
+      const at = `${__dirname}/../src/components/pro/`, { roomOf } = await import(`${at}rooms.ts`), { design } = await import(`${at}auto.ts`), made = design(roomOf("living", { w: 5200, d: 4200 }), "modern", [], (l) => l.en, 0);
+      const { p, ctx, errors, shot, saved } = await open("en", undefined, made), left = p.locator("aside").first(), lamps = async () => (await saved()).room.lamps ?? [], slide = async (l, v) => { await left.getByLabel(l).fill(v); await p.waitForTimeout(700); }; await left.getByRole("tab", { name: "Light", exact: true }).click();
+      let was = await shot(); for (const k of ["cool", "warm", "evening"]) { await left.locator(`[data-rig=${k}]`).click(); await p.waitForTimeout(900); const now = await shot(); ok(`the kind of light “${k}” changes the room`, !was.equals(now)); was = now; }
+      await p.getByRole("button", { name: "Top", exact: true }).first().click(); await p.waitForTimeout(700); const before = (await lamps()).length; await left.locator("[data-addlamp=spot]").click(); await p.waitForTimeout(700); const all = await lamps(), id = all.at(-1).id, one = async () => (await lamps()).find((l) => l.id === id); ok("a light can be added", all.length === before + 1); was = await shot();
+      await slide(/^Brightness/, "2600"); ok("it can be made brighter", (await one()).lm === 2600 && !was.equals(await shot())); await slide(/^Colour temperature/, "6000"); ok("and colder", (await one()).k === 6000); await slide(/^Beam/, "20"); ok("and narrower", (await one()).beam === 20);
+      const box = await p.locator("canvas").first().boundingBox(), first = (await one()).p, x = box.x + box.width / 2; let y = 0; for (const dy of [0, -10, 10, -20, 20]) { await p.mouse.move(x, box.y + box.height / 2 + dy); await p.mouse.down(); await p.mouse.move(x + 60, box.y + box.height / 2 + dy, { steps: 4 }); await p.mouse.move(x + 120, box.y + box.height / 2 + dy, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(300); if ((await one()).p[0] !== first[0]) { y = dy; break; } } const now = await one();
+      ok("a light is dragged in the picture, at its own height", now.p[0] > first[0] + 300 && Math.abs(now.p[1] - first[1]) < 1, JSON.stringify([first, now.p, y])); ok("what it shines at goes with it", Math.abs(now.a[0] - first[0] - (now.p[0] - first[0])) < 2, JSON.stringify(now)); await p.keyboard.press("Control+z"); await p.waitForTimeout(200); ok("undo brings it back", (await one()).p[0] === first[0]);
+      const far = left.getByRole("textbox", { name: "Above the floor" }).first(); await far.fill("230"); await far.press("Enter"); ok("a height can be typed", (await one()).p[1] === 2300); await left.getByRole("checkbox", { name: "On", exact: true }).uncheck(); await p.waitForFunction((id) => JSON.parse(localStorage.getItem("woodo-pro/p/first")).room.lamps.find((l) => l.id === id)?.off, id, { timeout: 15000 }).catch(() => {}); ok("it switches off", (await one()).off === true); await left.getByRole("button", { name: "Delete this light" }).or(left.getByRole("button", { name: /^(Take|Remove).*light/ })).first().click(); ok("and can be taken away", !(await one()));
+      ok("no errors", !errors.length, errors.join(" | ")); await ctx.close();
+    },
+    async surface() {
+      const at = `${__dirname}/../src/components/pro/`, { roomOf } = await import(`${at}rooms.ts`), { p, ctx, errors, shot, saved } = await open("en", undefined, { items: [], room: roomOf("living", { w: 5200, d: 4200 }) }), left = p.locator("aside").first(); let was;
+      await left.getByRole("tab", { name: "Room", exact: true }).click(); await left.getByRole("button", { name: /^Floor\s*[A-Z]/ }).first().click(); const props = left.locator("button[data-surface]").first(); await props.click(); was = await shot(); const adj = left.locator("[data-adj=rough]").first(); await adj.fill("0.05"); await p.waitForTimeout(900); ok("the roughness of the floor is the person's to set", (await saved()).room.floor.adj?.rough === 0.05 && !was.equals(await shot()), JSON.stringify((await saved()).room.floor));
+      was = await shot(); await left.locator("[data-adj=turn]").first().fill("90"); await p.waitForTimeout(900); ok("so is the direction of its pattern", (await saved()).room.floor.adj?.turn === 90 && !was.equals(await shot())); await left.getByRole("button", { name: "Back to how the material comes" }).first().click(); ok("one button takes it all back", !(await saved()).room.floor.adj); ok("no errors", !errors.length, errors.join(" | ")); await ctx.close();
     },
     async render() {
       const { p, ctx, errors, saved } = await open(); const bar = p.locator("[data-render]"), box = p.locator("dialog"), files = []; p.on("download", (d) => files.push(d));

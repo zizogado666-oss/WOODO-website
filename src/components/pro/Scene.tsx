@@ -10,7 +10,7 @@ type Pick = (hit: { id: string; part: string } | null, more: boolean, whole?: bo
 type SceneProps = {
   /** Whether single boards are listed under each piece. */ boards?: boolean; items: Item[]; ids: string[]; part: string | null; room: Room | null; /** What the checker says about a piece. */ trouble: Map<string, L>;
   onPick: Pick; onPickAll: (ids: string[], more: boolean) => void; onFlag: (ids: string[], flag: "hidden" | "locked") => void; onPart: (id: string, part: string) => void; onRename: (id: string, name: string) => void; renaming: string | null; onRenaming: (id: string | null) => void;
-  onMenu: (at: { x: number; y: number }, id: string) => void; /** A door, a window, a wall or a light of the room. */ onRoom: (kind: "open" | "wall" | "lamp", id: string | number) => void; chosen: string | null; onShowAll: () => void;
+  onMenu: (at: { x: number; y: number }, id: string) => void; /** A door, a window, a wall or a light of the room. */ onRoom: (kind: "open" | "wall" | "lamp", id: string | number) => void; onRoomMenu: (at: { x: number; y: number }, kind: "open" | "wall" | "lamp", id: string | number) => void; chosen: string | null; onShowAll: () => void;
 };
 type Row = { it: Item; deep: boolean };
 const plain = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[\u064B-\u0652\u0300-\u036f]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
@@ -18,7 +18,7 @@ const Arrow = ({ open, label, onClick }: { open: boolean; label: string; onClick
 const flag_ = "grid h-8 w-7 shrink-0 cursor-pointer place-items-center max-[999px]:h-11 max-[999px]:w-11";
 
 /** Everything in the design as a tree: the room with its walls, openings and lights, then groups, pieces and boards. */
-export function Scene({ boards, items, ids, part, room, trouble, onPick, onPickAll, onFlag, onPart, onRename, renaming, onRenaming, onMenu, onRoom, chosen, onShowAll }: SceneProps) {
+export function Scene({ boards, items, ids, part, room, trouble, onPick, onPickAll, onFlag, onPart, onRename, renaming, onRenaming, onMenu, onRoom, onRoomMenu, chosen, onShowAll }: SceneProps) {
   const t = useT(), say = useSay(), [open, setOpen] = useState<string[]>([]), [shut, setShut] = useState<string[]>([]), [q, setQ] = useState(""), [kind, setKind] = useState<"all" | "made" | "scene" | "hidden" | "look">("all"), last = useRef<string | null>(null);
   const kinds: [typeof kind, L, (i: Item) => boolean][] = [["all", { en: "Everything", ar: "الكل" }, () => true], ["made", { en: "Made by the workshop", ar: "من صنع الورشة" }, (i) => !isProp(i)], ["scene", { en: "Bought or for the scene", ar: "مُشترى أو للمشهد" }, isProp], ["hidden", { en: "Hidden or locked", ar: "مخفي أو مقفل" }, (i) => !!i.hidden || !!i.locked], ["look", { en: "With a warning", ar: "عليه ملاحظة" }, (i) => trouble.has(i.id)]];
   const test = kinds.find((k) => k[0] === kind)![2], word = plain(q.trim()), seen = useMemo(() => items.filter((i) => test(i) && (!word || plain(`${i.name} ${i.kind === "piece" ? `${template(i.tpl)!.label.en} ${template(i.tpl)!.label.ar}` : ""}`).includes(word))), [items, word, kind, trouble]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -53,7 +53,7 @@ export function Scene({ boards, items, ids, part, room, trouble, onPick, onPickA
       </li>
     );
   };
-  const part_ = (kind_: "open" | "wall" | "lamp", id: string | number, icon: IconName, name: string, about: string, on: boolean) => <li key={`${kind_}${id}`}><button type="button" aria-pressed={on} className={`flex min-h-8 w-full cursor-pointer items-center gap-2 pe-3 ps-9 text-start max-[999px]:min-h-11 ${on ? "bg-(--mark) text-(--mark-ink)" : "hover:bg-(--lift)"}`} onClick={() => onRoom(kind_, id)}><Icon name={icon} /><span className="flex-1 truncate">{name}</span><span className={`tabular-nums text-[13px] ${on ? "" : "text-(--dim)"}`}>{about}</span></button></li>;
+  const part_ = (kind_: "open" | "wall" | "lamp", id: string | number, icon: IconName, name: string, about: string, on: boolean) => <li key={`${kind_}${id}`}><button type="button" aria-pressed={on} className={`flex min-h-8 w-full cursor-pointer items-center gap-2 pe-3 ps-9 text-start max-[999px]:min-h-11 ${on ? "bg-(--mark) text-(--mark-ink)" : "hover:bg-(--lift)"}`} onClick={() => onRoom(kind_, id)} onContextMenu={(e) => { e.preventDefault(); onRoomMenu({ x: e.clientX, y: e.clientY }, kind_, id); }}><Icon name={icon} /><span className="flex-1 truncate">{name}</span><span className={`tabular-nums text-[13px] ${on ? "" : "text-(--dim)"}`}>{about}</span></button></li>;
   const roomOpen = open.includes("room"), n = room?.pts.length ?? 0;
   return (
     <div className="flex h-full flex-col" data-scene>

@@ -24,8 +24,8 @@ test("ceilings: pitched, lowered and coffered ones know their height at every po
   assert.equal(ceilingAt(gable, [0, 0]), 4000); assert.equal(faces(gable).length, 2); assert.equal(topOf(gable, 1).length, 3); assert.ok(Math.abs(ceilingAt(slope, [0, -1999]) - 2000) < 2); assert.equal(ceilingAt(slope, [0, 2000]), 2800);
   assert.equal(ceilingAt(frame, [0, 0]), 2800); assert.equal(ceilingAt(frame, [-2900, 0]), 2600); assert.equal(headroom(frame, [[-2900, -100], [-2000, -100], [-2000, 100], [-2900, 100]]), 2600); assert.equal(builtIn(frame).length, 4); assert.ok(slabs({ ...r, roof: { ...roofStart, kind: "coffer" } }).length > 4);
 });
-test("the check finds each fault, and its cure really cures it", () => {
-  const cured = (r: Room, key: string) => { const f = examine(r).find((x) => x.key.startsWith(key)); assert.ok(f, `${key} was not found: ${examine(r).map((x) => x.key)}`); if (f.fixes[0]) assert.ok(!examine(f.fixes[0].room).some((x) => x.key.startsWith(key)), `${key} is still there`); return f; };
+test("the check finds each fault, and every cure offered really cures it", () => {
+  const cured = (r: Room, key: string) => { const f = examine(r).find((x) => x.key.startsWith(key)); assert.ok(f, `${key} was not found: ${examine(r).map((x) => x.key)}`); for (const [i, x] of f.fixes.entries()) assert.ok(!examine(x.room).some((y) => y.key.startsWith(key)), `${key} is still there after way out ${i + 1}`); return f; };
   const box = outline("rect", 5000, 4000), door = putOpening(bare(box), "door", 0)!.room;
   cured(bare([[0, 0], [5000, 0], [5000, 4000], [4900, 4060], [0, 4000]]), "short"); cured(bare([[0, 0], [5000, 0], [0, 4000], [5000, 4000], [2500, 6000]]), "cross"); cured(bare([[0, 0], [2500, 0], [5000, 0], [5000, 4000], [0, 4000]]), "flat");
   cured(bare([[0, 0], [5000, 60], [5000, 4000], [0, 4000]]), "square"); cured(bare(box), "way"); cured({ ...door, h: 2100 }, "low"); cured({ ...door, roof: { ...roofStart, kind: "full", drop: 900 } }, "roof");

@@ -34,7 +34,7 @@ import { Advice, AutoDesign, FindingCard } from "./Ideas";
 import { finish, know, material, type Custom } from "./materials";
 import { Library, type Shelf } from "./Library";
 import { Scene } from "./Scene";
-import type { Surface } from "./Surfaces";
+import { plainLook, type Surface } from "./Surfaces";
 import LibraryCheck from "./LibraryCheck";
 import Lights from "./Lights";
 import { entries, fresh as spawn, fromCsv, LIMIT, matches, merge, OWN, ranked, readCatalogue, saveOwn, toCsv, type Catalogue } from "./catalogue";
@@ -46,7 +46,7 @@ import { blank, breakApart, clashes, copies, fromSpec, isProp, issuesOf, make, n
 import Present from "./Present";
 import Properties from "./Properties";
 import Quote, { Summary } from "./Quote";
-import { bounds, centreOf, openKinds, type Room, type RoomLamp } from "./room";
+import { bounds, centreOf, openKinds, ownWall, type Room, type RoomLamp } from "./room";
 import BathPanel from "./BathPanel";
 import RoomPanel from "./RoomPanel";
 import { pack, unpack } from "./share";
@@ -486,9 +486,20 @@ export default function Workspace({ lang }: { lang: Lang }) {
     targets: one?.locked ? [] : [...(one?.kind === "board" ? [["board", one.name] as [string, string]] : []), ...on1.map((x): [string, string] => [`role:${x}`, `${one!.name}: ${t(roles[x])}`]), ...(room ? ([["floor", t({ en: "The floor", ar: "الأرضية" })], ["walls", t({ en: "The walls", ar: "الحوائط" })], ["ceiling", t({ en: "The ceiling", ar: "السقف" })]] as [string, string][]) : [])],
     put: (to, look) => { if (to === "board" || to.startsWith("role:")) change((all) => patch(all, [one!.id], (i) => (i.kind === "board" ? { ...i, look } : { ...i, looks: { ...i.looks, [to.slice(5)]: look } }))); else if (room) setRoom({ ...room, [to]: look }); setNote(t({ en: `${material(look.m).label.en} is on now. Undo takes it off.`, ar: `وُضعت خامة ${material(look.m).label.ar}. التراجع يزيلها.` })); },
   };
+  /** A material dropped on the picture goes on exactly what is under it: one kind of part of a piece, one wall, a tiled part of it, a door, the floor. */
+  const dropSurface = (id: string, u: Under | "floor" | null) => {
+    const m = material(id), look = plainLook(m), said = (en: string, a: string) => setNote(t({ en: `${m.label.en} is on ${en}. Undo takes it off.`, ar: `وُضعت خامة ${m.label.ar} على ${a}. التراجع يزيلها.` }));
+    if (u === "floor" && room) { setRoom({ ...room, floor: look }); return said("the floor", "الأرضية"); }
+    if (u && u !== "floor" && u.kind === "wall" && room) { setRoom(u.patch ? { ...room, patches: room.patches!.map((q) => (q.id === u.patch ? { ...q, look } : q)) } : ownWall(room, u.id, { look })); return said(`wall ${u.id + 1}`, `حائط ${u.id + 1}`); }
+    if (u && u !== "floor" && u.kind === "open" && room) { const o = room.open.find((x) => x.id === u.id)!; setRoom({ ...room, open: room.open.map((x) => (x.id === u.id ? { ...x, look } : x)) }); return said(openKinds[o.kind].label.en.toLowerCase(), openKinds[o.kind].label.ar); }
+    const i = u && u !== "floor" && u.kind === "item" ? items.find((x) => x.id === u.id) : undefined, part = i?.kind === "piece" ? make(i).parts.find((p) => p.key === (u as { part: string }).part) : undefined;
+    if (!i) return setNote(t({ en: "Let the material go over a board, a wall or the floor.", ar: "اترك الخامة فوق لوح أو حائط أو الأرضية." })); if (i.locked) return setNote(t({ en: `${i.name} is locked.`, ar: `${i.name} مقفلة.` }));
+    if (i.kind === "piece" && (!part || part.fixed)) return setNote(t({ en: "This part comes in its own material and cannot be changed.", ar: "هذا الجزء يأتي بخامته ولا يمكن تغييرها." }));
+    change((all) => patch(all, [i.id], (x) => (x.kind === "board" ? { ...x, look } : { ...x, looks: { ...x.looks, [part!.role]: look } }))); pickIds([i.id]); said(part ? `${i.name}: ${roles[part.role].en.toLowerCase()}` : i.name, part ? `${i.name}: ${roles[part.role].ar}` : i.name);
+  };
   const library = <Library {...shelf} surface={surface} onKitchen={() => (room ? setDialog("kitchen") : setNote(t({ en: "Choose a room first: a kitchen is planned along its walls.", ar: "اختر غرفة أولًا: يُخطط المطبخ على حوائطها." })))} onAdd={(id) => { addPiece(id); if (!wide) setSheetOpen(""); }} onBoard={ui.pro ? (s) => { add([newBoard(items, s, t(s === "box" ? { en: "Board", ar: "لوح" } : { en: "Round bar", ar: "عمود دائري" }))]); if (!wide) setSheetOpen("props"); } : undefined} />;
   const inRoom_ = (kind: "open" | "wall" | "lamp", id: string | number) => (kind === "open" ? on.opening(id as string) : kind === "wall" ? hold({ kind: "wall", id }) : (setLamp(id as string), openLeft("light")));
-  const scene = <Scene boards={ui.pro} items={items} ids={ids} part={part} room={room} trouble={trouble_} onPick={pick} onPickAll={(l, more) => pickIds(more ? [...new Set([...ids, ...l])] : l)} onFlag={flag} onPart={partFlag} onRename={(id, name) => change((all) => all.map((i) => (i.id === id ? { ...i, name: name.slice(0, 120) } : i)))} renaming={renaming} onRenaming={setRenaming} onMenu={(at, id) => openMenu({ kind: "item", id, part: "" }, at)} onRoom={inRoom_} chosen={chosen ? `open${chosen}` : spot?.kind === "wall" ? `wall${spot.id}` : lamp ? `lamp${lamp}` : null} onShowAll={() => run("show")} />;
+  const scene = <Scene boards={ui.pro} items={items} ids={ids} part={part} room={room} trouble={trouble_} onPick={pick} onPickAll={(l, more) => pickIds(more ? [...new Set([...ids, ...l])] : l)} onFlag={flag} onPart={partFlag} onRename={(id, name) => change((all) => all.map((i) => (i.id === id ? { ...i, name: name.slice(0, 120) } : i)))} renaming={renaming} onRenaming={setRenaming} onMenu={(at, id) => openMenu({ kind: "item", id, part: "" }, at)} onRoom={inRoom_} onRoomMenu={(at, kind, id) => openMenu({ kind, id } as Under, at)} chosen={chosen ? `open${chosen}` : spot?.kind === "wall" ? `wall${spot.id}` : lamp ? `lamp${lamp}` : null} onShowAll={() => run("show")} />;
   const roomTab = room ? <RoomPanel room={room} onRoom={setRoom} chosen={chosen} onChosen={setChosen} ajar={ajar} onSwing={swing} onPlan={() => setWizard({ mode: "edit", room })} wall={spot?.kind === "wall" ? (spot.id as number) : null} onWall={(i) => setSpot(i === null ? null : { kind: "wall", id: i })} onNote={setNote}
     onRestyle={(id) => { const st = styleOf(id); propose(inStyle(items, room, id), t({ en: `${st.label.en} style`, ar: `طراز ${st.label.ar}` })); }}
     bath={room.type === "bathroom" && <BathPanel room={room} items={items} found={found} onRoom={setRoom} onBoth={(s, tag) => { setTrial(null); setHist((h) => record(h, s.items, tag, s.room)); }} onTry={propose} onSee={(id) => { const s = shots(items, room).find((x) => x.id === id); if (s) stage.current?.look(s.at, s.to, s.fov, 1100); if (!wide) setSheetOpen(""); }} onLights={() => openLeft("light")} onIgnore={(key) => setMeta((m) => ({ ...m, okay: [...m.okay, key] }))} onShow={(its) => { pickIds(its.map((i) => i.id)); stage.current?.focus(its.map((i) => i.id)); if (!wide) setSheetOpen(""); }} onNote={setNote} />}
@@ -559,7 +570,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="relative min-h-0 flex-1">
-              <View state={state} stage={stage} lang={lang} unit={unit} on={on} bar={bar} fresh={freshPiece} onDrop={addPiece} onPick={pick} onPickAll={(l, more) => { const all = wholeGroups(items, l.filter((id) => !items.find((i) => i.id === id)?.locked)); pickIds(more ? [...new Set([...ids, ...all])] : all); }} onCommit={(next) => change((all) => all.map((i) => next.find((n) => n.id === i.id) ?? i))} sizes={sizes} editable={editable} onSize={onSize} hot={hot}
+              <View state={state} stage={stage} lang={lang} unit={unit} on={on} bar={bar} fresh={freshPiece} onDrop={addPiece} onSurface={dropSurface} onPick={pick} onPickAll={(l, more) => { const all = wholeGroups(items, l.filter((id) => !items.find((i) => i.id === id)?.locked)); pickIds(more ? [...new Set([...ids, ...all])] : all); }} onCommit={(next) => change((all) => all.map((i) => next.find((n) => n.id === i.id) ?? i))} sizes={sizes} editable={editable} onSize={onSize} hot={hot}
                 label={t({ en: `3D view: ${items.map((i) => i.name).join(", ") || "empty"}`, ar: `عرض ثلاثي الأبعاد: ${items.map((i) => i.name).join("، ") || "فارغ"}` })}>
                 {flat && room && !showing && <div data-flat className="absolute inset-0 z-[1] bg-(--bg)"><Plan room={room} items={items} free held={chosen ? { kind: "open", id: chosen } : ids.length === 1 ? { kind: "item", id: ids[0] } : spot} onHold={hold} onRoom={setRoom} onItem={(it, tag) => change((all) => all.map((i) => (i.id === it.id ? it : i)), tag)} onMenu={(u, at) => openMenu(u?.kind === "item" ? { kind: "item", id: u.id as string, part: "" } : u?.kind === "wall" ? { kind: "wall", id: u.id as number } : u?.kind === "open" ? { kind: "open", id: u.id as string } : null, at)} className="h-full w-full p-3 pt-14 pb-16" /></div>}
                 {(view.guide || photo) && !showing && !walk && <Frame guide={view.guide} size={view.shape} />}
