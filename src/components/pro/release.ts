@@ -3,6 +3,7 @@ import { isProp, type Item } from "./project.ts";
 import { stale, type Costs, type Sale } from "./costing.ts";
 import type { Sheet } from "./nest.ts";
 import type { Buy } from "./buying.ts";
+import type { Paid, Quoted, Snap } from "./roomcost.ts";
 import { madeOf, rule, unconfirmed, type Shop } from "./making.ts";
 
 /* Whether a design may go to the workshop, and what was sent when. */
@@ -35,7 +36,7 @@ export const stages: Record<Stage, L> = { cut: { en: "Cut", ar: "قُص" }, band
 /** What a quotation says besides the price. Only what the owner types is printed: nothing is promised for them. */
 export type Offer = { to: string; days: number; ready: string; terms: string; each: boolean; sure: boolean };
 export const newOffer: Offer = { to: "", days: 14, ready: "", terms: "", each: false, sure: false };
-export type Offered = { no: number; on: string; to: string; net: number; final: number; sure: boolean; print: string };
+export type Offered = { no: number; on: string; to: string; net: number; final: number; sure: boolean; print: string; /** The quotation as it was given, and the costing behind it. Those from before this was kept have only their totals. */ paper?: Quoted; snap?: Snap };
 /** What the owner decides about one project. Kept in this browser, apart from the project, so nothing of it travels in a link to a customer. */
-export type Job = { sale: Sale; held: Record<string, Sheet[]>; releases: Release[]; /** Cutting already recorded, so leftovers are not booked twice. */ cut?: string; /** By board key. */ at: Record<string, Stage>; offer: Offer; offers: Offered[] };
-export const newJob = (): Job => ({ sale: { buyer: "retail", off: 0 }, held: {}, releases: [], at: {}, offer: newOffer, offers: [] });
+export type Job = { sale: Sale; held: Record<string, Sheet[]>; releases: Release[]; /** Cutting already recorded, so leftovers are not booked twice. */ cut?: string; /** By board key. */ at: Record<string, Stage>; offer: Offer; offers: Offered[]; /** Costings kept on purpose. */ snaps: Snap[]; paid: Paid[] };
+export const newJob = (): Job => ({ sale: { buyer: "retail", off: 0 }, held: {}, releases: [], at: {}, offer: newOffer, offers: [], snaps: [], paid: [] });

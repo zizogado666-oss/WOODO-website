@@ -1,3 +1,4 @@
+import { eachOf, type Price, type Rates } from "./money.ts";
 import type { L } from "@/lib/i18n";
 import { material, takesFinish, type Look } from "./materials.ts";
 import { add, isProp, make, turn, type Item } from "./project.ts";
@@ -76,7 +77,7 @@ export type Scrap = { id: string; m: string; t: number; l: number; w: number; va
 /** How the workshop is set up to cut and count. */
 export type Bench = { shop: Shop; sheet: SheetSet; aim: Aim; scraps: Scrap[]; /** Layouts set by hand, by price key of the sheet. */ held: Record<string, Sheet[]> };
 export const benchDefaults: Bench = { shop: shopDefaults, sheet: sheetDefaults, aim: "sheets", scraps: [], held: {} };
-type SheetPrices = { unit?: Record<string, { v: number }>; sizes?: Record<string, [l: number, w: number]> };
+type SheetPrices = Rates & { unit?: Record<string, Price>; sizes?: Record<string, [l: number, w: number]> };
 export type Stock = { /** Price key. */ key: string; m: string; t: number; /** The usual sheet for this material. */ size: SheetSet; sheets: Sheet[]; tooBig: Row[]; used: number; now: Measure; /** What was searched, and what it found for every aim. */ ask: Ask; found: Found | null; /** No layout can need fewer new sheets than this. */ least: number; /** Boards set by hand that no longer fit the design. */ lost: number };
 export const sheetKey = (m: string, t: number) => `sheet:${m}:${t}`;
 /** Results already worked out, by what was asked. A longer search replaces the quick one here, so drawings, costs and prints all agree. */
@@ -89,8 +90,8 @@ export function sheetPlan(rows: Row[], o: Partial<Bench> = {}, prices: SheetPric
   const b = { ...benchDefaults, ...o }, stock = new Map<string, Row[]>(), perSheet = rule(b.shop, "tSheet"), perMetre = rule(b.shop, "tCut");
   for (const r of rows) if (material(r.look.m).kind === "sheet") { const k = sheetKey(r.look.m, r.t); stock.set(k, [...(stock.get(k) ?? []), r]); }
   return [...stock.entries()].map(([key, rs]) => {
-    const [, m, t] = key.split(":"), own = prices.sizes?.[key], size = own ? { ...b.sheet, l: own[0], w: own[1] } : b.sheet, sizes: Size[] = [{ key, l: size.l, w: size.w, price: prices.unit?.[key]?.v ?? null }];
-    for (const k of Object.keys(prices.unit ?? {})) if (k.startsWith(`${key}@`)) { const [l, w] = k.slice(key.length + 1).split("x").map(Number); if (l && w) sizes.push({ key: k, l, w, price: prices.unit![k].v }); }
+    const [, m, t] = key.split(":"), own = prices.sizes?.[key], size = own ? { ...b.sheet, l: own[0], w: own[1] } : b.sheet, sizes: Size[] = [{ key, l: size.l, w: size.w, price: eachOf(prices.unit?.[key], prices) }];
+    for (const k of Object.keys(prices.unit ?? {})) if (k.startsWith(`${key}@`)) { const [l, w] = k.slice(key.length + 1).split("x").map(Number); if (l && w) sizes.push({ key: k, l, w, price: eachOf(prices.unit![k], prices) }); }
     const fits = (r: Row) => sizes.some((z) => { const L = z.l - 2 * size.trim, W = z.w - 2 * size.trim; return (r.cl <= L && r.cw <= W) || (r.turn && r.cw <= L && r.cl <= W); });
     let needs: Need[] = rs.filter(fits).flatMap((r) => r.keys.map((k, i) => ({ key: k, code: r.qty > 1 ? `${r.code}-${i + 1}` : r.code, l: r.cl, w: r.cw, turn: r.turn }))), lost = 0; const held: Sheet[] = [];
     for (const s of b.held[key] ?? []) { // a layout set by hand stays only while every board on it is still in the design at that size

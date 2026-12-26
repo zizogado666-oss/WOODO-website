@@ -22,7 +22,7 @@ export default function LookPicker({ look, onChange, only, disabled }: { look: L
   const dot = (x: Material) => <button key={x.id} type="button" data-mat={x.id} title={t(x.label)} aria-label={t(x.label)} aria-pressed={x.id === look.m} onClick={() => pick(x)} className={tile} style={{ background: patchOf(x) }} />;
   const mine = customs.find((c) => c.id === look.m), kept = used.filter((l) => fits(material(l.m))).slice(0, 14), own = found.filter((x) => x.rev !== undefined);
   if (edit) return <OwnMaterial start={edit} onClose={() => setEdit(null)} onSave={(c) => { onMat!(c); setEdit(null); onChange({ m: c.id, f: "raw" }); }} />;
-  const make = () => setEdit({ id: `my-${Date.now().toString(36)}`, name: "", kind: (["sheet", "solid", "stone", "fabric"] as const).find((k) => !only || only.includes(k)) ?? "sheet", core: "mdf", light: "#b08d62", dark: "#7f6240", rough: 0.55, grain: false, on: 0 });
+  const make = () => setEdit(newOwn((["sheet", "solid", "stone", "fabric"] as const).find((k) => !only || only.includes(k))));
   return (
     <fieldset disabled={disabled} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <label className="relative block"><span className="sr-only">{t({ en: "Find a material", ar: "ابحث عن خامة" })}</span><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={t({ en: "Find a material", ar: "ابحث عن خامة" })} className="pro-in" /></label>
@@ -55,7 +55,8 @@ async function shrink(file: File): Promise<{ img: string; light: string; dark: s
   return { img, light: hex(r, gr, b), dark: hex(r * 0.8, gr * 0.8, b * 0.8), shape: c.height / c.width };
 }
 
-function OwnMaterial({ start, onSave, onClose }: { start: Custom; onSave: (c: Custom) => void; onClose: () => void }) {
+export const newOwn = (kind: Custom["kind"] = "sheet"): Custom => ({ id: `my-${Date.now().toString(36)}`, name: "", kind, core: "mdf", light: "#b08d62", dark: "#7f6240", rough: 0.55, grain: false, on: 0 });
+export function OwnMaterial({ start, onSave, onClose }: { start: Custom; onSave: (c: Custom) => void; onClose: () => void }) {
   const t = useT(), [c, setC] = useState(start), [note, setNote] = useState(""), set = (x: Partial<Custom>) => setC((o) => ({ ...o, ...x })), nameId = useId(), byId = useId(), codeId = useId(), toneId = useId(), shineId = useId(), mm = c.mm ?? [600, 600];
   const take = async (f?: File) => { if (!f) return; try { const { img, light, dark, shape } = await shrink(f); set({ img, light, dark, mm: [mm[0], Math.min(5000, Math.max(10, Math.round(mm[0] * shape)))], name: c.name || f.name.replace(/\.[^.]+$/, "").slice(0, 60) }); setNote(""); } catch { setNote(t({ en: "That picture could not be opened. Use a JPG, PNG or WebP file.", ar: "تعذر فتح الصورة. استخدم ملف JPG أو PNG أو WebP." })); } };
   const line = (id: string, label: L, v: string, on: (s: string) => void, max: number) => <div className="grid grid-cols-[1fr_var(--choice,150px)] items-center gap-x-3"><label htmlFor={id} className="leading-tight text-(--dim)">{t(label)}</label><input id={id} className="pro-in" value={v} maxLength={max} onChange={(e) => on(e.target.value)} /></div>;

@@ -1,19 +1,19 @@
 import type { L } from "@/lib/i18n";
 import type { Item } from "./project.ts";
-import { type CostLine, type Costs, type Part, type Price, type Prices } from "./costing.ts";
+import { eachOf, type CostLine, type Costs, type Part, type Price, type Prices } from "./costing.ts";
 import { cutList, hardware } from "./workshop.ts";
 import type { Shop } from "./making.ts";
 
 /* What has to be bought: needs of one or several projects, less what is on the shelf, rounded up to packs and smallest orders. */
 export type Buy = { key: string; name: L; part: Part; per: L; need: number; have: number; short: number; buy: number; /** Left on the shelf afterwards. */ left: number; price: Price | null; total: number; /** The projects or pieces that need it. */ for: string[] };
-const WHOLE = new Set(["sheet", "each"]), SKIP = /^(finish:|labour|machine:|pack$|delivery$|scrap$)/; // work, delivery and what the finisher uses up are not ordered line by line
+const WHOLE = new Set(["sheet", "each"]), SKIP = /^(finish:|labour|op:|own:|machine:|pack$|delivery$|scrap$)/; // work, delivery and what the finisher uses up are not ordered line by line
 const up = (v: number, step: number) => Math.ceil(v / step - 1e-9) * step;
 
 export function buyList(jobs: { name: string; costs: Costs; users?: Map<string, string[]> }[], prices: Prices): Buy[] {
   const all = new Map<string, Buy>();
   const put = (l: Pick<CostLine, "key" | "name" | "part" | "per">, need: number, from: string[]) => { const o = all.get(l.key); if (o) { o.need += need; o.for = [...new Set([...o.for, ...from])]; } else all.set(l.key, { key: l.key, name: l.name, part: l.part, per: l.per, need, have: 0, short: 0, buy: 0, left: 0, price: prices.unit[l.key] ?? null, total: 0, for: from }); };
   for (const { name, costs, users } of jobs) for (const l of costs.lines) { if (SKIP.test(l.key)) continue; const whole = l.key.startsWith("sheet:") ? costs.plan.reduce((n, s) => n + s.sheets.filter((x) => !x.from && x.key === l.key).length + (s.key === l.key ? s.tooBig.reduce((k, r) => k + r.qty, 0) : 0), 0) : l.qty; put(l, whole, users ? (users.get(l.key.split("@")[0]) ?? []) : [name]); } // sheets are bought whole, however the job is charged for them
-  for (const b of all.values()) { const p = b.price, whole = WHOLE.has(b.per.en); b.have = p?.have ?? 0; b.short = Math.max(0, b.need - b.have); if (b.short > 1e-9) { const n = Math.max(b.short, p?.min ?? 0); b.buy = p?.pack ? up(n, p.pack) : whole ? Math.ceil(n - 1e-9) : Math.ceil(n * 100 - 1e-6) / 100; } b.left = b.have + b.buy - b.need; b.total = b.buy * (p?.v ?? 0); }
+  for (const b of all.values()) { const p = b.price, whole = WHOLE.has(b.per.en); b.have = p?.have ?? 0; b.short = Math.max(0, b.need - b.have); if (b.short > 1e-9) { const n = Math.max(b.short, p?.min ?? 0); b.buy = p?.pack ? up(n, p.pack) : whole ? Math.ceil(n - 1e-9) : Math.ceil(n * 100 - 1e-6) / 100; } b.left = b.have + b.buy - b.need; b.total = b.buy * (eachOf(p, prices) ?? 0); }
   return [...all.values()].sort((a, b) => a.part.localeCompare(b.part) || +(b.short > 0) - +(a.short > 0) || b.total - a.total);
 }
 /** Which pieces use each thing, for "where is this for?". */

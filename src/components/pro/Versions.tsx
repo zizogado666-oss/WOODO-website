@@ -13,10 +13,10 @@ import { isProp, issuesOf, looksIn, make, sizeOf, type Project } from "./project
 import { area } from "./room";
 import { gap, type Scene } from "./versions";
 
-type Props = { project: Project; picture: (s: Scene, w: number, h: number) => string; /** Left out in the simple view, which shows no money. */ cost?: (s: Scene) => Costs; onUse: (i: number) => void; onSave: () => void; onClose: () => void };
+type Props = { project: Project; picture: (s: Scene, w: number, h: number) => string; /** Left out in the simple view, which shows no money. */ cost?: (s: Scene) => Costs; /** The currency of those costs. */ cu: L; onUse: (i: number) => void; onSave: () => void; onClose: () => void };
 const comma: L = { en: ", ", ar: "، " };
 /** Two or three saved versions of a design next to each other: pictures, figures from the design itself, and what changed. */
-export default function Versions({ project, picture, cost, onUse, onSave, onClose }: Props) {
+export default function Versions({ project, picture, cost, cu, onUse, onSave, onClose }: Props) {
   const t = useT(), look = useLook(), say = useSay(), { versions } = project, title = t({ en: "Compare versions", ar: "قارن النسخ" });
   const when = (n: number) => new Date(n).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const [at, setAt] = useState<number[]>(() => [-1, ...versions.slice(0, 2).map((_, i) => i)]), scene = (i: number): Scene => (i < 0 ? { items: project.items, room: project.room } : { items: versions[i].items, room: versions[i].room ?? null }), name = (i: number) => (i < 0 ? t({ en: "Now", ar: "الآن" }) : `${versions[i].name}${t(comma)}${when(versions[i].at)}`);
@@ -29,7 +29,7 @@ export default function Versions({ project, picture, cost, onUse, onSave, onClos
       [t({ en: "Pieces WOODO makes", ar: "قطع تصنعها وودو" }), `${made.length}`], ...(s.room ? [[t({ en: "Room", ar: "الغرفة" }), `${(Math.abs(area(s.room.pts)) / 1e6).toFixed(1)} ${t({ en: "m²", ar: "م²" })}`] as [string, string]] : []),
       [t({ en: "Widest piece", ar: "أعرض قطعة" }), made.length ? say(Math.max(...made.map((x) => sizeOf(x)[0]))) : "0"], [t({ en: "Doors", ar: "الأبواب" }), `${parts.filter((p) => p.role === "front" && p.swing).length}`], [t({ en: "Drawers", ar: "الأدراج" }), `${parts.filter((p) => p.role === "front" && p.slide).length}`],
       [t({ en: "Weight, about", ar: "الوزن تقريبًا" }), `${Math.round(parts.reduce((n, p) => n + kgOf(p), 0))} ${t({ en: "kg", ar: "كجم" })}`], [t({ en: "Built-in light", ar: "الإضاءة المدمجة" }), lit.length ? `${Math.round(lit.reduce((n, x) => n + x.watts, 0))} ${t({ en: "W", ar: "وات" })}` : t({ en: "none", ar: "لا توجد" })],
-      ...(c ? [[t({ en: "Sheets", ar: "الألواح" }), `${c.plan.reduce((n, p) => n + p.sheets.length, 0)}`], [t({ en: "Cost to make, EGP", ar: "تكلفة التصنيع بالجنيه" }), c.missing ? t({ en: `${c.missing} prices missing`, ar: `ينقص ${c.missing} سعر` }) : egp(c.total)], [t({ en: "Customer price, EGP", ar: "سعر العميل بالجنيه" }), c.missing || !c.final ? t({ en: "after the price list is filled", ar: "بعد ملء قائمة الأسعار" }) : egp(c.final)]] as [string, string][] : []),
+      ...(c ? [[t({ en: "Sheets", ar: "الألواح" }), `${c.plan.reduce((n, p) => n + p.sheets.length, 0)}`], [t({ en: `Cost to make, ${cu.en}`, ar: `تكلفة التصنيع (${cu.ar})` }), c.missing ? t({ en: `${c.missing} prices missing`, ar: `ينقص ${c.missing} سعر` }) : egp(c.total)], [t({ en: `Customer price, ${cu.en}`, ar: `سعر العميل (${cu.ar})` }), c.missing || !c.final ? t({ en: "after the price list is filled", ar: "بعد ملء قائمة الأسعار" }) : egp(c.final)]] as [string, string][] : []),
       [t({ en: "Checker", ar: "المراجعة" }), bad ? t({ en: `${bad} to look at`, ar: `${bad} للمراجعة` }) : t({ en: "clear", ar: "سليم" })],
     ];
     return [i, { rows, looks: looksIn(made).slice(0, 5) }] as const;

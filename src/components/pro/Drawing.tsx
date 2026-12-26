@@ -2,6 +2,7 @@
 import type { L } from "@/lib/i18n";
 import { useT } from "./bits";
 import type { Floor } from "./Dock";
+import { curOf } from "./money";
 import { usePaperHead, WorkPages } from "./Papers";
 import { isProp, worldBox, type Item } from "./project";
 import { chains, flat, SCALES, type Flat } from "./workshop";
@@ -54,7 +55,7 @@ export function Views({ views, s }: { views: Block[]; s: number }) {
 
 /** The printed workshop set: scale drawings on A4, then a page for each kind of work. It never contains prices. */
 export default function Drawing({ f, shot }: { f: Floor; shot: string }) {
-  const t = useT(), head = usePaperHead(f), shown = f.items.filter((i) => !i.hidden && !isProp(i)), loose = shown.filter((i) => i.kind === "board");
+  const t = useT(), cu = curOf(f.prices), head = usePaperHead(f), shown = f.items.filter((i) => !i.hidden && !isProp(i)), loose = shown.filter((i) => i.kind === "board");
   const pages: { name: string; items: Item[] }[] = [...shown.filter((i) => i.kind === "piece").map((i) => ({ name: i.name, items: [{ ...i, pos: [0, 0, 0], rot: [0, 0, 0] } as Item] })), ...(loose.length ? [{ name: t({ en: "Loose boards", ar: "ألواح مفردة" }), items: loose }] : [])];
   const mm = t({ en: "All sizes in millimetres", ar: "كل المقاسات بالملليمتر" });
   return (
@@ -78,7 +79,7 @@ export default function Drawing({ f, shot }: { f: Floor; shot: string }) {
         {head(t({ en: "Price from another workshop", ar: "سعر من ورشة أخرى" }))}
         <div className="mt-6 break-inside-avoid">
           <p className="mb-1 text-[14px] font-medium">{t({ en: "Workshop quote", ar: "عرض سعر الورشة" })}</p>
-          <table className="text-[11px]"><tbody>{([[{ en: "Boards and wood", ar: "الألواح والخشب" }], [{ en: "Cutting and edge banding", ar: "القص وشريط الحافة" }], [{ en: "Making and assembly", ar: "التصنيع والتجميع" }], [{ en: "Finishing", ar: "التشطيب" }], [{ en: "Hardware", ar: "الإكسسوارات" }], [{ en: "Delivery and installation", ar: "التوصيل والتركيب" }], [{ en: "Total", ar: "الإجمالي" }], [{ en: "Ready in, days", ar: "مدة التنفيذ بالأيام" }], [{ en: "Workshop, name and phone", ar: "الورشة: الاسم والهاتف" }]] as const).map(([l], i) => <tr key={l.en}><td className="w-1/2">{t(l)}</td><td className="n text-(--dim)">{i < 7 ? t({ en: "EGP", ar: "جنيه" }) : ""}</td></tr>)}</tbody></table>
+          <table className="text-[11px]"><tbody>{([[{ en: "Boards and wood", ar: "الألواح والخشب" }], [{ en: "Cutting and edge banding", ar: "القص وشريط الحافة" }], [{ en: "Making and assembly", ar: "التصنيع والتجميع" }], [{ en: "Finishing", ar: "التشطيب" }], [{ en: "Hardware", ar: "الإكسسوارات" }], [{ en: "Delivery and installation", ar: "التوصيل والتركيب" }], [{ en: "Total", ar: "الإجمالي" }], [{ en: "Ready in, days", ar: "مدة التنفيذ بالأيام" }], [{ en: "Workshop, name and phone", ar: "الورشة: الاسم والهاتف" }]] as const).map(([l], i) => <tr key={l.en}><td className="w-1/2">{t(l)}</td><td className="n text-(--dim)">{i < 7 ? t({ en: `${cu.en}`, ar: `${cu.ar}` }) : ""}</td></tr>)}</tbody></table>
         </div>
       </div>
     </>

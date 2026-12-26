@@ -2,7 +2,7 @@ import type { L } from "@/lib/i18n";
 import { material, type Look } from "./materials.ts";
 import { add, isProp, make, turn, type Item, type Piece, type Project } from "./project.ts";
 import { defsOf, resolve, template, type Raw } from "./furniture.ts";
-import { costs, type Costs, type Prices, type Sale } from "./costing.ts";
+import { costs, eachOf, type Costs, type Job_, type Prices, type Sale } from "./costing.ts";
 import type { Bench } from "./workshop.ts";
 
 /* Ways to make the same design for less. Every idea is a real change to the design, costed by the same engine, and nothing happens until it is chosen. */
@@ -13,7 +13,7 @@ type Try = Omit<Idea, "was" | "now">;
 const edit = (it: Piece, r: Raw): Piece => { const next = { ...it, raw: { ...it.raw, ...r } }; return { ...next, pos: add(it.pos, turn([0, 0, make(it).box.min[2] - make(next).box.min[2]], it.rot)) }; };
 
 function* tries(items: Item[], prices: Prices, now: Costs): Generator<Try> {
-  const pieces = items.filter((i): i is Piece => i.kind === "piece" && !i.hidden && !i.locked && !isProp(i)), perM2 = (key: string) => { const p = prices.unit[key]; if (!p) return null; const [l, w] = prices.sizes?.[key] ?? [2440, 1220]; return p.v / ((l * w) / 1e6); }, name = (m: string) => material(m).label;
+  const pieces = items.filter((i): i is Piece => i.kind === "piece" && !i.hidden && !i.locked && !isProp(i)), perM2 = (key: string) => { const p = eachOf(prices.unit[key], prices); if (p === null) return null; const [l, w] = prices.sizes?.[key] ?? [2440, 1220]; return p / ((l * w) / 1e6); }, name = (m: string) => material(m).label;
   if (now.plan.length) yield { id: "aim", label: { en: "Lay the boards out for the lowest cost", ar: "قسّم الألواح لأقل تكلفة" }, effect: { en: "Nothing changes in the furniture.", ar: "لا يتغير شيء في الأثاث." }, items, bench: { aim: "cost" } };
   // Boards behind doors, in drawers and at the back: a cheaper sheet that is already priced at the same thickness
   for (const [role, where, whereAr] of [["body", "cabinet bodies", "أجسام الوحدات"], ["inner", "drawer boxes", "صناديق الأدراج"], ["back", "back panels", "الظهور"], ["front", "doors and drawer fronts", "الأبواب وواجهات الأدراج"]] as const) {
@@ -34,7 +34,7 @@ function* tries(items: Item[], prices: Prices, now: Costs): Generator<Try> {
 }
 const bad = (items: Item[]) => items.reduce((n, i) => n + (isProp(i) ? 0 : make(i).issues.length), 0);
 /** Works through the ideas one by one, so the screen stays free. Only ideas that save money, use known prices and cause no new problem are kept. */
-export function* savings(project: Pick<Project, "items" | "hours">, prices: Prices, bench: Bench, sale: Sale): Generator<{ done: number; found: Idea[] }> {
+export function* savings(project: Job_, prices: Prices, bench: Bench, sale: Sale): Generator<{ done: number; found: Idea[] }> {
   const now = costs(project, prices, bench, sale), had = bad(project.items), found: Idea[] = []; let done = 0;
   for (const t of tries(project.items, prices, now)) { done++; const c = costs({ ...project, items: t.items }, prices, { ...bench, ...t.bench }, sale); if (c.missing <= now.missing && c.total < now.total - 0.5 && bad(t.items) <= had) { const same = found.findIndex((f) => f.id.split("-").slice(0, 3).join() === t.id.split("-").slice(0, 3).join() && f.id.startsWith("size-")); const idea = { ...t, was: now.total, now: c.total }; if (same < 0) found.push(idea); else if (c.total < found[same].now) found[same] = idea; } yield { done, found: [...found].sort((a, b) => a.now - b.now) }; }
 }

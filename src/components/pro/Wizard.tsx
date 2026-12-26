@@ -29,16 +29,17 @@ export type Step = (typeof STEPS)[number][0];
 type Fill = "me" | "empty" | "mine";
 /** A room to be set up: a new one, one more for the open project, or changes to the room that is open. */
 export type Setup = { mode: "new" | "more" | "edit" | "around"; at?: Step; room?: Room; first?: Choice_; /** Start on the drawing board. */ draw?: boolean; /** A floor plan to begin from. */ file?: File; fill?: Fill };
-type Props = { setup: Setup; items: Item[]; unit: Unit; onUnit: (u: Unit) => void; onClose: () => void; onDone: (r: Room, items: Item[], name: string) => void };
+type Props = { setup: Setup; /** The owner’s usual ceiling, or 0 for what suits the room. */ tall: number; items: Item[]; unit: Unit; onUnit: (u: Unit) => void; onClose: () => void; onDone: (r: Room, items: Item[], name: string) => void };
 
 /** Things designed without a room, each put where it fits in one. Building parts stay where they were put. */
 function moveIn(items: Item[], r: Room) { const c = centreOf(r), out: Item[] = []; for (const it of items) { if (it.kind === "piece" && template(it.tpl)!.group === "build") { out.push(it); continue; } const x = { ...it, pos: [c[0], it.pos[1], c[2]] as Item["pos"] }; out.push(findPlace(x, out, r) ?? x); } return out; }
 
 /** Sets a room up step by step. Every step has a sensible answer already, and going back loses nothing. */
-export default function Wizard({ setup, items: had, unit, onUnit, onClose, onDone }: Props) {
+export default function Wizard({ setup, tall, items: had, unit, onUnit, onClose, onDone }: Props) {
   const t = useT(), say = useSay(), both = useSize(), edit = setup.mode === "edit", steps = edit ? STEPS.slice(2, 6) : STEPS, own = setup.mode === "around";
+  const high = (r: Room) => (tall ? refit({ ...r, h: tall }) : r); // the owner’s own usual ceiling
   const [at, setAt] = useState<Step>(setup.at ?? (setup.draw ? "layout" : edit ? "size" : setup.first ? "size" : "kind")), i = steps.findIndex((s) => s[0] === at);
-  const [room, setRoom_] = useState<Room>(() => { const kind = setup.first?.kind ?? "living", style = setup.first?.style ?? kindById(kind).styles[0]; return setup.room ?? restyleRoom(roomOf(kind, { style }), styleOf(style)); });
+  const [room, setRoom_] = useState<Room>(() => { const kind = setup.first?.kind ?? "living", style = setup.first?.style ?? kindById(kind).styles[0]; return setup.room ?? high(restyleRoom(roomOf(kind, { style }), styleOf(style))); });
   const [shape, setShape] = useState<Shape | "usual" | "own">(edit ? "own" : "usual"), [mine, setMine] = useState(false), [drawing, setDrawing] = useState(!!setup.draw), [under, setUnder] = useState<Under | null>(null), [file, setFile] = useState<File | null>(setup.file ?? null), pickFile = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<Item[]>(edit ? had : []), [held, setHeld] = useState<Held>(null), [note, setNote] = useState(""), [group, setGroup] = useState<Group | "all">("all"), [leave, setLeave] = useState(false);
   const [fill, setFill] = useState<Fill>(setup.fill ?? (own ? "mine" : "me")), [turn, setTurn] = useState(0), [name, setName] = useState<string | null>(null), [made, setMade] = useState<{ key: object; room: Room; items: Item[] } | null>(null);
@@ -47,7 +48,7 @@ export default function Wizard({ setup, items: had, unit, onUnit, onClose, onDon
   /** Any change to its walls makes them the person's own: choosing another kind of room then keeps them. */
   const setRoom = (r: Room) => { if (r.pts !== room.pts || r.open !== room.open || r.h !== room.h) setMine(true); setRoom_(r); };
   const size = (nw: number, nd: number) => setRoom(refit({ ...room, pts: sizeTo(room.pts, nw, shape === "square" ? nw : nd) }));
-  const usual = (kind: string, style: string) => restyleRoom(roomOf(kind, { style }), styleOf(style));
+  const usual = (kind: string, style: string) => high(restyleRoom(roomOf(kind, { style }), styleOf(style)));
   const setKind = (id: string) => { const next = kindById(id), style = next.styles.includes(room.style) ? room.style : next.styles[0]; setTurn(0); if (mine) setRoom_({ ...room, type: next.type, kind: id }); else { setRoom_(usual(id, style)); setShape("usual"); } };
   const setStyle = (id: string) => { setTurn(0); setRoom_(restyleRoom({ ...room, style: id }, styleOf(id))); };
   const setForm = (v: Shape | "usual") => { setHeld(null); setShape(v); setItems(edit ? items : []); if (v === "usual") { setRoom_({ ...room, ...(({ pts, open: o, h }) => ({ pts, open: o, h }))(roomOf(k.id, { style: room.style })), each: undefined, zones: undefined }); setMine(false); } else { setRoom_({ ...room, ...(edit ? refit({ ...room, pts: outline(v, w, d) }) : (({ pts, open: o }) => ({ pts, open: o }))(roomOf(k.id, { shape: v, w: mine ? w : undefined, d: mine ? d : undefined }))), each: undefined, zones: undefined }); setMine(true); } };

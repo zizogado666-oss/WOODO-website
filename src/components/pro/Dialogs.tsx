@@ -13,10 +13,14 @@ export const Head = ({ title, onClose }: { title: string; onClose: () => void })
 
 /* ---------- Find any command ---------- */
 export type Command = { id: string; label: L; keys?: string; icon?: IconName; run: () => void; off?: boolean };
+export function KeyList({ commands }: { commands: Command[] }) {
+  const t = useT();
+  const mouse: [L, L][] = [[{ en: "Turn the view", ar: "تدوير المنظر" }, { en: "Drag", ar: "سحب" }], [{ en: "Slide the view", ar: "تحريك المنظر" }, { en: "Right-drag", ar: "سحب بالزر الأيمن" }], [{ en: "Zoom", ar: "تقريب" }, { en: "Wheel or pinch", ar: "العجلة أو الإصبعان" }], [{ en: "Choose several", ar: "اختيار أكثر من قطعة" }, { en: "Shift-click, or Shift-drag a box over the floor", ar: "Shift مع النقر، أو سحب مربع على الأرضية" }], [{ en: "Nudge the choice, or turn the view when nothing is chosen", ar: "تحريك المختار قليلًا، أو تدوير المنظر عند عدم الاختيار" }, { en: "Arrow keys", ar: "الأسهم" }], [{ en: "Nudge up and down", ar: "تحريك لأعلى وأسفل" }, { en: "Alt and arrows", ar: "Alt مع الأسهم" }]];
+  return <><dl className="gap-x-10 min-[700px]:columns-2">{[...mouse.map(([a, b]) => [t(a), t(b)]), ...commands.filter((c) => c.keys).map((c) => [t(c.label), c.keys!])].map(([a, b]) => <div key={a} className="flex break-inside-avoid justify-between gap-4 border-b border-(--line) py-1.5"><dt>{a}</dt><dd className="text-(--dim) whitespace-nowrap"><bdi>{b}</bdi></dd></div>)}</dl><p className="mt-3 text-(--dim)">{t({ en: "On a Mac, Cmd works as well as Ctrl.", ar: "على ماك، مفتاح Cmd يعمل مثل Ctrl." })}</p></>;
+}
 export function Keys({ commands, onClose }: { commands: Command[]; onClose: () => void }) {
   const t = useT(), title = t({ en: "Keyboard and mouse", ar: "لوحة المفاتيح والماوس" });
-  const mouse: [L, L][] = [[{ en: "Turn the view", ar: "تدوير المنظر" }, { en: "Drag", ar: "سحب" }], [{ en: "Slide the view", ar: "تحريك المنظر" }, { en: "Right-drag", ar: "سحب بالزر الأيمن" }], [{ en: "Zoom", ar: "تقريب" }, { en: "Wheel or pinch", ar: "العجلة أو الإصبعان" }], [{ en: "Choose several", ar: "اختيار أكثر من قطعة" }, { en: "Shift-click, or Shift-drag a box over the floor", ar: "Shift مع النقر، أو سحب مربع على الأرضية" }], [{ en: "Nudge the choice, or turn the view when nothing is chosen", ar: "تحريك المختار قليلًا، أو تدوير المنظر عند عدم الاختيار" }, { en: "Arrow keys", ar: "الأسهم" }], [{ en: "Nudge up and down", ar: "تحريك لأعلى وأسفل" }, { en: "Alt and arrows", ar: "Alt مع الأسهم" }]];
-  return <Modal label={title} onClose={onClose} className=""><Head title={title} onClose={onClose} /><dl className="gap-x-10 p-5 min-[700px]:columns-2">{[...mouse.map(([a, b]) => [t(a), t(b)]), ...commands.filter((c) => c.keys).map((c) => [t(c.label), c.keys!])].map(([a, b]) => <div key={a} className="flex break-inside-avoid justify-between gap-4 border-b border-(--line) py-1.5"><dt>{a}</dt><dd className="text-(--dim) whitespace-nowrap"><bdi>{b}</bdi></dd></div>)}</dl><p className="px-5 pb-5 text-(--dim)">{t({ en: "On a Mac, Cmd works as well as Ctrl.", ar: "على ماك، مفتاح Cmd يعمل مثل Ctrl." })}</p></Modal>;
+  return <Modal label={title} onClose={onClose} className=""><Head title={title} onClose={onClose} /><div className="p-5"><KeyList commands={commands} /></div></Modal>;
 }
 
 /* ---------- Projects ---------- */

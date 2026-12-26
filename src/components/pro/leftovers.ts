@@ -1,4 +1,4 @@
-import type { Price } from "./costing.ts";
+import { eachOf, type Price, type Rates } from "./money.ts";
 import { choice, type Shop } from "./making.ts";
 import { offcuts, type Scrap, type Stock } from "./workshop.ts";
 
@@ -6,9 +6,9 @@ import { offcuts, type Scrap, type Stock } from "./workshop.ts";
 const next = (all: Scrap[]) => Math.max(0, ...all.map((x) => Number(x.id.match(/^R(\d+)$/)?.[1] ?? 0))) + 1;
 export const addScrap = (all: Scrap[], s: Omit<Scrap, "id">): Scrap[] => [...all, { ...s, id: `R${next(all)}` }];
 /** Books a cutting plan as done: the leftovers it used are gone, and what it leaves is written down. When a job pays for whole sheets, what it leaves costs the next job nothing. */
-export function recordCut(all: Scrap[], plan: Stock[], job: { id: string; name: string }, prices: Record<string, Price>, shop: Shop, on: string): Scrap[] {
+export function recordCut(all: Scrap[], plan: Stock[], job: { id: string; name: string }, prices: Record<string, Price>, shop: Shop, on: string, rates: Rates = {}): Scrap[] {
   const used = new Set(plan.flatMap((s) => s.sheets.map((x) => x.from).filter(Boolean))), free = choice(shop, "charge") === "sheets"; let out = all.map((x) => (used.has(x.id) ? { ...x, used: { on, by: job.name, id: job.id } } : x));
-  for (const s of plan) for (const x of s.sheets) for (const f of offcuts(x, s.size.keep)) { const from = x.from ? all.find((k) => k.id === x.from) : null, per = from ? from.value / (from.l * from.w) : free ? 0 : (prices[x.key]?.v ?? 0) / (x.size.l * x.size.w); out = addScrap(out, { m: s.m, t: s.t, l: Math.floor(f.l), w: Math.floor(f.w), value: Math.round(per * f.l * f.w), on, from: job.id }); }
+  for (const s of plan) for (const x of s.sheets) for (const f of offcuts(x, s.size.keep)) { const from = x.from ? all.find((k) => k.id === x.from) : null, per = from ? from.value / (from.l * from.w) : free ? 0 : (eachOf(prices[x.key], rates) ?? 0) / (x.size.l * x.size.w); out = addScrap(out, { m: s.m, t: s.t, l: Math.floor(f.l), w: Math.floor(f.w), value: Math.round(per * f.l * f.w), on, from: job.id }); }
   return out;
 }
 /** Takes that back, as long as nothing it left has been used since. */

@@ -8,25 +8,26 @@ import Costing from "./Costing";
 import Cutting from "./Cutting";
 import { edgeName, type Edge } from "./making";
 import Making from "./Making";
-import PriceList from "./PriceList";
 import type { Item, Project } from "./project";
+import type { Room } from "./room";
+import type { Place } from "./roomcost";
 import { stages, type Finding, type Job, type Stage } from "./release";
 import Review from "./Review";
 import Rules from "./Rules";
 import { show, type Unit } from "./units";
 import type { Bench, Row } from "./workshop";
 
-export type Tab = "cut" | "sheets" | "make" | "buy" | "cost" | "prices" | "rules" | "check";
-export const tabs: [Tab, L][] = [["cut", { en: "Cut list", ar: "قائمة القطع" }], ["sheets", { en: "Sheet layouts", ar: "تقسيم الألواح" }], ["make", { en: "Making", ar: "التصنيع" }], ["buy", { en: "Buying", ar: "المشتريات" }], ["cost", { en: "Cost", ar: "التكلفة" }], ["prices", { en: "Price list", ar: "قائمة الأسعار" }], ["rules", { en: "Workshop rules", ar: "قواعد الورشة" }], ["check", { en: "Checks", ar: "المراجعة" }]];
+export type Tab = "cut" | "sheets" | "make" | "buy" | "cost" | "rules" | "check";
+export const tabs: [Tab, L][] = [["cut", { en: "Cut list", ar: "قائمة القطع" }], ["sheets", { en: "Sheet layouts", ar: "تقسيم الألواح" }], ["make", { en: "Making", ar: "التصنيع" }], ["buy", { en: "Buying", ar: "المشتريات" }], ["cost", { en: "Cost", ar: "التكلفة" }], ["rules", { en: "Workshop rules", ar: "قواعد الورشة" }], ["check", { en: "Checks", ar: "المراجعة" }]];
 export type DockData = { cost: Costs; buy: Buy[]; found: Finding[] };
 /** What can be printed. */
 export type Paper = "customer" | "spec" | "board" | "shop" | "labels" | "orders" | "cost" | "offer";
 /** Everything a workshop panel works with. The panels change the project, the workshop and the job only through these. */
 export type Floor = {
-  items: Item[]; project: Project; data: DockData; unit: Unit; active: string | null; prices: Prices; bench: Bench; job: Job;
-  /** Earlier states of the design to compare the cost with, newest first. */ before: { label: L; items: Item[] }[];
+  items: Item[]; /** The rooms the lists cover, and what is not part of the job. */ rooms: Room[]; out: string[]; /** With several rooms: whether the lists cover all of them. */ whole?: { on: boolean; flip: () => void }; project: Project; data: DockData; unit: Unit; active: string | null; prices: Prices; bench: Bench; job: Job;
+  /** Earlier states of the design to compare the cost with, newest first. */ before: { label: L; items: Item[]; room?: Room | null }[];
   onPrices: (p: Prices) => void; onBench: (b: Bench) => void; onJob: (j: Job) => void; onHours: (n: number) => void;
-  onPick: (key: string) => void; onShow: (items: Item[]) => void; onTry: (items: Item[], label: string, notes: L[]) => void; go: (tab: Tab) => void; print: (kind: Paper) => void; /** After a workshop file was brought in. */ onRestored: () => void; /** After a longer search found its layouts. */ onSearched: () => void;
+  onPick: (key: string) => void; onShow: (items: Item[]) => void; onTry: (items: Item[], label: string, notes: L[]) => void; go: (tab: Tab) => void; /** Opens the settings at a place. */ settings: (at: Place) => void; /** `no`: a quotation given before, as it was. */ print: (kind: Paper, no?: number) => void; /** After a workshop file was brought in. */ onRestored: () => void; /** After a longer search found its layouts. */ onSearched: () => void;
 };
 
 export const edgeText = (r: Pick<Row, "long" | "short">, t: (l: L) => string) => (r.long + r.short === 0 ? "" : r.long === 2 && r.short === 2 ? t({ en: "All round", ar: "كل الجوانب" }) : [r.long && t({ en: `${r.long} long`, ar: `${r.long} طولي` }), r.short && t({ en: `${r.short} short`, ar: `${r.short} عرضي` })].filter(Boolean).join(", "));
@@ -69,7 +70,6 @@ export function Bars({ rows, show: say, label }: { rows: { key: string; name: st
 export default function Dock({ f, tab }: { f: Floor; tab: Tab }) {
   const t = useT(), say = useSay(), { rows } = f.data.cost, { at } = f.job;
   if (tab === "check") return <Review f={f} />;
-  if (tab === "prices") return <PriceList items={f.items} prices={f.prices} onPrices={f.onPrices} />;
   if (tab === "rules") return <Rules f={f} />;
   if (tab === "sheets" && (rows.length || f.bench.scraps.length)) return <Cutting f={f} />;
   if (!rows.length) return <p className="p-4 text-(--dim)">{t({ en: "Add a piece and its boards are listed here.", ar: "أضف قطعة لتظهر ألواحها هنا." })}</p>;
