@@ -4,7 +4,7 @@ import { backTo, faults, footOf, gaps, meet, overlap, squareCorners } from "./fi
 import { appIn, cm, cmA, divide, makeCorner, spare, WIDTHS } from "./fitting.ts";
 import type { Raw } from "./furniture.ts";
 import { sizeOf, type Item, type Piece } from "./project.ts";
-import { along, bounds, isGlass, isWindow, wallsOf, type P2, type Room, type Wall } from "./room.ts";
+import { along, bounds, isGlass, isWay, isWindow, wallsOf, type P2, type Room, type Wall } from "./room.ts";
 import { genOf, isTop, kindOf, paramsOf, retop, slideBy, zoneOf } from "./tops.ts";
 
 /* Lays out a kitchen the way a planner would: corners first, then the things that need water, fire and height, then cabinets of made widths in what is left.
@@ -34,6 +34,7 @@ function layouts(r: Room, shape: Shape, items: Item[]): { shape: Shape; walls: n
   if (two) for (const j of sq) if (w[j].len >= 1500 && w[b(j - 1)].len >= 1500) out.push({ shape: shape === "auto" ? "L" : shape, walls: [b(j - 1), j], corners: [j] });
   if (shape === "auto" || shape === "galley") for (const x of w) for (const y of w) if (y.i > x.i && Math.abs(x.dir[0] * y.dir[0] + x.dir[1] * y.dir[1] + 1) < 0.001 && x.len >= 1500 && y.len >= 1500 && (y.a[0] - x.a[0]) * x.in[0] + (y.a[1] - x.a[1]) * x.in[1] >= 1200 + AISLE) out.push({ shape: "galley", walls: [x.i, y.i], corners: [] });
   if (shape === "auto" || shape === "U") for (const x of w) if (sq.includes(x.i) && sq.includes(b(x.i + 1)) && x.len >= 1200 + AISLE + 200 && w[b(x.i - 1)].len >= 1500 && w[b(x.i + 1)].len >= 1500) out.push({ shape: "U", walls: [b(x.i - 1), x.i, b(x.i + 1)], corners: [x.i, b(x.i + 1)] });
+  const closed = out.filter((o) => o.shape !== "U" || !r.open.some((q) => q.wall === o.walls[1] && isWay(q))); if (closed.length) return closed; // a U opens towards the door, it does not run past it
   return out;
 }
 

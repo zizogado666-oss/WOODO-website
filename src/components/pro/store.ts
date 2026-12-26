@@ -15,6 +15,10 @@ const read = (k: string): unknown => { try { return JSON.parse(localStorage.getI
 export const write = (k: string, v: unknown): boolean => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 
 export const saveProject = (p: Project) => write(P + p.id, p) && write(LAST, p.id);
+/** Changes only the name of a project that is not open. The date stays, so the list keeps its order. */
+export const renameProject = (id: string, name: string) => { const p = loadProject(id); return !!p && write(P + id, { ...p, name }); };
+/** A second one of a project, with its picture. The one that is open stays the one that is open. */
+export const copyProject = (id: string, name: string) => { const p = loadProject(id), n = p && asCopy(p, name), pic = read(THUMB + id); if (!n || !write(P + n.id, n)) return false; if (typeof pic === "string") write(THUMB + n.id, pic); return true; };
 export const saveThumb = (id: string, url: string) => write(THUMB + id, url);
 export const loadProject = (id: string) => readProject(read(P + id));
 export const isKeyOf = (key: string | null, id: string) => key === P + id;

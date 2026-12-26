@@ -3,7 +3,7 @@ import type { Spec } from "../studio/model.ts";
 import { bays } from "../studio/model.ts";
 import { build, defsOf, lookOf, resolve, roles, template, type Build, type Issue, type Looks, type Part, type Raw, type Role, type Side, type V3, type Value } from "./furniture.ts";
 import { customs, know, readCustom, readLook, type Custom, type Look } from "./materials.ts";
-import { readRoom, type Room } from "./room.ts";
+import { readRoom, type P2, type Room } from "./room.ts";
 import { units, type Unit } from "./units.ts";
 
 type Common = { id: string; name: string; pos: V3; rot: V3; hidden?: boolean; locked?: boolean; /** Things with the same group are chosen and moved together. */ group?: string; /** The maker's own note: on the workshop drawings, never on the customer's papers or in a link. */ note?: string };
@@ -12,12 +12,15 @@ export type Piece = Common & { kind: "piece"; tpl: string; raw: Raw; looks: Look
 /** One free board or round part. Its position is its centre. */
 export type Board = Common & { kind: "board"; shape: Part["shape"]; axis?: 0 | 1 | 2; size: V3; look: Look; grain: 0 | 1 | 2; band: Side[] };
 export type Item = Piece | Board;
-export type Version = { at: number; name: string; items: Item[]; room?: Room | null };
+export type Version = { at: number; name: string; items: Item[]; room?: Room | null; /** The other rooms of the project at that moment, and which one was open. */ spaces?: Space[]; here?: string };
 /** A camera place the person chose to keep. */
 export type Seen = { name: string; at: V3; to: V3; fov: number };
 const both = (en: string, ar: string): L => ({ en, ar });
 export type Project = { v: 1; id: string; name: string; unit: Unit; items: Item[]; updated: number; hours: number; versions: Version[];
-  /** Null while a single piece is designed on its own. */ room: Room | null; /** Advice the person chose to ignore. */ okay: string[]; /** Things left out of the price request. */ out: string[]; seen: Seen[]; /** Materials the person made for it. */ mats: Custom[]; /** Who it is for. Never part of a share link. */ client?: Client; stage?: Stage_ };
+  /** Null while a single piece is designed on its own. */ room: Room | null; /** Advice the person chose to ignore. */ okay: string[]; /** Things left out of the price request. */ out: string[]; seen: Seen[]; /** Materials the person made for it. */ mats: Custom[]; /** Who it is for. Never part of a share link. */ client?: Client; stage?: Stage_;
+  /** Every room, once there is more than one (spaces.ts), and the one that is open. */ spaces?: Space[]; here?: string };
+/** A room of a project with several. The open one is empty here: it lies in the project itself. */
+export type Space = { id: string; name: string; /** Where its corner stands on the plan of the home, and which way it is turned. */ at: P2; turn: number; room: Room | null; items: Item[] };
 export type Client = { name: string; phone: string; place: string; note: string };
 export const STAGES = { idea: both("Idea", "فكرة"), shown: both("Shown to the customer", "عُرض على العميل"), agreed: both("Agreed", "تم الاتفاق"), making: both("Being made", "قيد التصنيع"), done: both("Delivered", "تم التسليم") };
 export type Stage_ = keyof typeof STAGES;
@@ -217,6 +220,10 @@ const readItems = (v: unknown): Item[] => {
 };
 const words = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length < 80).slice(0, 400) : []), spot3 = (v: unknown): v is V3 => Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n) && Math.abs(n) < 1e6);
 const clientOf = (o: Partial<Record<keyof Client, unknown>>): Client => ({ name: text(o.name), phone: text(o.phone, 40), place: text(o.place, 200), note: text(o.note, 2000) });
+const readSpaces = (o: Record<string, unknown>): Pick<Project, "spaces" | "here"> => {
+  const list = (Array.isArray(o.spaces) ? o.spaces.slice(0, 40) : []).filter((x) => x && typeof x === "object").map((x): Space => ({ id: text(x.id, 20) || uid(), name: text(x.name) || "Room", at: Array.isArray(x.at) && x.at.length === 2 && x.at.every((n: unknown) => num(n, -1e6, 1e6) !== null) ? x.at : [0, 0], turn: [0, 90, 180, 270].includes(x.turn) ? x.turn : 0, room: readRoom(x.room), items: readItems(Array.isArray(x.items) ? x.items : []) })), here = list.find((s) => s.id === o.here)?.id ?? uid(), rest = list.filter((s) => s.id === here || s.room);
+  if (!rest.length) return {}; return { spaces: rest.some((s) => s.id === here) ? rest : [{ id: here, name: text(o.name) || "Room", at: [0, 0], turn: 0, room: null, items: [] }, ...rest], here }; // no room is ever dropped because the note of the open one is lost
+};
 export function readProject(v: unknown): Project | null {
   const o = v as Record<string, unknown>;
   if (!o || typeof o !== "object" || o.v !== 1 || !Array.isArray(o.items)) return null;
@@ -224,8 +231,8 @@ export function readProject(v: unknown): Project | null {
   return {
     v: 1, id: text(o.id, 20) || uid(), name: text(o.name) || "Untitled", unit: units.includes(o.unit as Unit) ? (o.unit as Unit) : "mm", items: readItems(o.items),
     updated: num(o.updated, 0, 1e14) ?? Date.now(), hours: num(o.hours, 0, 1e5) ?? 0,
-    versions: (Array.isArray(o.versions) ? o.versions.slice(0, 20) : []).filter((x) => x && typeof x === "object").map((x) => ({ at: num(x.at, 0, 1e14) ?? 0, name: text(x.name), items: readItems(x.items), room: readRoom(x.room) })),
-    room: readRoom(o.room), okay: words(o.okay), out: words(o.out), seen: (Array.isArray(o.seen) ? o.seen.slice(0, 30) : []).filter((x) => x && spot3(x.at) && spot3(x.to)).map((x) => ({ name: text(x.name) || "View", at: x.at, to: x.to, fov: num(x.fov, 10, 100) ?? 50 })), mats, ...(o.client && typeof o.client === "object" ? { client: clientOf(o.client as object) } : {}), ...(typeof o.stage === "string" && Object.hasOwn(STAGES, o.stage) ? { stage: o.stage as Stage_ } : {}),
+    versions: (Array.isArray(o.versions) ? o.versions.slice(0, 20) : []).filter((x) => x && typeof x === "object").map((x) => ({ at: num(x.at, 0, 1e14) ?? 0, name: text(x.name), items: readItems(x.items), room: readRoom(x.room), ...readSpaces(x) })),
+    room: readRoom(o.room), okay: words(o.okay), out: words(o.out), seen: (Array.isArray(o.seen) ? o.seen.slice(0, 30) : []).filter((x) => x && spot3(x.at) && spot3(x.to)).map((x) => ({ name: text(x.name) || "View", at: x.at, to: x.to, fov: num(x.fov, 10, 100) ?? 50 })), mats, ...(o.client && typeof o.client === "object" ? { client: clientOf(o.client as object) } : {}), ...(typeof o.stage === "string" && Object.hasOwn(STAGES, o.stage) ? { stage: o.stage as Stage_ } : {}), ...readSpaces(o),
   };
 }
 export const issuesOf = (items: Item[]): { it: Item; issue: Issue }[] => items.filter((i) => !i.hidden).flatMap((it) => make(it).issues.map((issue) => ({ it, issue })));

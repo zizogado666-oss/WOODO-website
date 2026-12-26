@@ -1,5 +1,5 @@
 import type { L } from "@/lib/i18n";
-import { newOpening, outline, putOpening, refit, roomType, newRoom, type OpenKind, type Room, type Shape } from "./room.ts";
+import { newOpening, outline, putOpening, refit, roomType, newRoom, type OpenKind, type P2, type Room, type Shape } from "./room.ts";
 import { styles } from "./styles.ts";
 
 /* The kinds of room people ask for. Each has a size, openings and a furniture layout of its own (layouts.ts), and comes in every style.
@@ -104,10 +104,11 @@ export const kindLabel = (r: Pick<Room, "type" | "kind">): L => (r.kind || r.typ
 /** Rooms with water or crumbs on the floor: tiles instead of timber, and no curtains or plants put in by themselves. */
 export const isWet = (r: Pick<Room, "type" | "kind">) => ["bathroom", "kitchen"].includes(r.type) || ["pantry", "laundry", "utility"].includes(r.kind ?? "");
 
+export const kindById = (id: string) => roomKinds.find((x) => x.id === id) ?? roomKinds.find((x) => x.id === "custom")!;
 /** An empty room of a kind, with its usual openings. Its size and shape may be given; openings that do not fit are left out. */
-export function roomOf(id: string, set: { w?: number; d?: number; h?: number; shape?: Shape; style?: string } = {}): Room {
-  const k = roomKinds.find((x) => x.id === id) ?? roomKinds.find((x) => x.id === "custom")!, shape = set.shape ?? k.shape, pts = outline(shape, set.w ?? k.w, set.d ?? k.d); let r: Room = { ...newRoom(k.type), kind: k.id, style: set.style ?? k.styles[0], pts, h: set.h ?? k.h, open: [] };
-  if (!["rect", "square"].includes(shape)) { for (const [kind] of k.open.slice(0, 3)) r = putOpening(r, kind)?.room ?? r; return r; }
+export function roomOf(id: string, set: { w?: number; d?: number; h?: number; shape?: Shape; style?: string; /** Walls of its own, as drawn or read from a plan. */ pts?: P2[] } = {}): Room {
+  const k = kindById(id), shape = set.shape ?? k.shape, pts = set.pts ?? outline(shape, set.w ?? k.w, set.d ?? k.d); let r: Room = { ...newRoom(k.type), kind: k.id, style: set.style ?? k.styles[0], pts, h: set.h ?? k.h, open: [] };
+  if (set.pts || !["rect", "square"].includes(shape)) { for (const [kind] of k.open.slice(0, 3)) r = putOpening(r, kind)?.room ?? r; return r; }
   for (const [kind, wall, share] of k.open) { const o = newOpening(r, kind, wall); if (o) r = refit({ ...r, open: [...r.open, { ...o, at: Math.round(share * (wall % 2 ? pts[2][1] - pts[1][1] : pts[1][0] - pts[0][0])) }] }); }
   return r;
 }

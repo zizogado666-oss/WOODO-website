@@ -7,7 +7,7 @@ import Modal from "../Modal";
 import { Choice, Icon, IconButton, useT, type IconName } from "./bits";
 import { STAGES, type Client, type Project, type Stage_ } from "./project";
 import type { Stage } from "./stage";
-import { listProjects } from "./store";
+import ProjectList from "./ProjectList";
 
 export const Head = ({ title, onClose }: { title: string; onClose: () => void }) => { const t = useT(); return <div className="flex items-center justify-between border-b border-(--line) py-2 ps-5 pe-2"><h2 className="font-display text-[20px]">{title}</h2><IconButton icon="close" label={t({ en: "Close", ar: "إغلاق" })} onClick={onClose} /></div>; };
 
@@ -20,10 +20,9 @@ export function Keys({ commands, onClose }: { commands: Command[]; onClose: () =
 }
 
 /* ---------- Projects ---------- */
-type ProjectsProps = { current: Project; onClose: () => void; onOpen: (p: Project) => void; onNew: () => void; onCopy: (p: Project) => void; onDelete: (p: Project) => void; onFile: (f: File) => Promise<string | void>; onLink: (link: string) => string | void; onRestore: (i: number) => void; onExample: (d: Demo) => void; onDetails: () => void; onCompare: () => void };
-export function Projects({ current, onClose, onOpen, onNew, onCopy, onDelete, onFile, onLink, onRestore, onExample, onDetails, onCompare }: ProjectsProps) {
-  const t = useT(), [stamp, setStamp] = useState(0), [sure, setSure] = useState(""), [note, setNote] = useState(""), [link, setLink] = useState(""), file = useRef<HTMLInputElement>(null);
-  const { all, broken } = useMemo(() => listProjects(), [stamp, current.id]); // eslint-disable-line react-hooks/exhaustive-deps
+type ProjectsProps = { current: Project; onClose: () => void; onOpen: (p: Project) => void; onNew: () => void; onCopy: (p: Project) => void; onRename: (p: Project, name: string) => void; onDelete: (p: Project) => void; onFile: (f: File) => Promise<string | void>; onLink: (link: string) => string | void; onRestore: (i: number) => void; onExample: (d: Demo) => void; onDetails: () => void; onCompare: () => void };
+export function Projects({ current, onClose, onOpen, onNew, onCopy, onRename, onDelete, onFile, onLink, onRestore, onExample, onDetails, onCompare }: ProjectsProps) {
+  const t = useT(), [note, setNote] = useState(""), [link, setLink] = useState(""), file = useRef<HTMLInputElement>(null);
   const when = (n: number) => new Date(n).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), title = t({ en: "Projects", ar: "المشاريع" });
   return (
     <Modal label={title} onClose={onClose} className="">
@@ -41,16 +40,7 @@ export function Projects({ current, onClose, onOpen, onNew, onCopy, onDelete, on
           <button type="submit" className="pro-b pro-line">{t({ en: "Open it here", ar: "افتحه هنا" })}</button>
         </form>
         {note && <p role="alert" className="text-(--alert)">{note}</p>}
-        <ul>{all.map(({ p, thumb }) => (
-          <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-(--line) py-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <span className="grid h-14 w-20 place-items-center overflow-hidden bg-(--lift)">{thumb && <img src={thumb} alt="" className="h-full w-full object-cover" />}</span>
-            <button type="button" className="min-w-[140px] flex-1 cursor-pointer text-start leading-tight" onClick={() => onOpen(p)}><span className="font-medium">{p.name}</span>{p.id === current.id && <span className="text-(--dim)"> {t({ en: "(open now)", ar: "(مفتوح الآن)" })}</span>}<span className="block text-[13px] text-(--dim)">{[p.stage && t(STAGES[p.stage]), p.client?.name, t({ en: `Changed ${when(p.updated)}`, ar: `آخر تعديل ${when(p.updated)}` })].filter(Boolean).join(t({ en: ", ", ar: "، " }))}</span></button>
-            {sure === p.id ? <><button type="button" className="pro-b text-(--alert)" onClick={() => { onDelete(p); setSure(""); setStamp(stamp + 1); }}>{t({ en: "Delete for good", ar: "احذف نهائيًا" })}</button><button type="button" className="pro-b" onClick={() => setSure("")}>{t({ en: "Keep", ar: "احتفظ به" })}</button></>
-              : <><IconButton icon="copy" label={t({ en: `Copy ${p.name}`, ar: `انسخ ${p.name}` })} onClick={() => onCopy(p)} /><IconButton icon="bin" label={t({ en: `Delete ${p.name}`, ar: `احذف ${p.name}` })} disabled={p.id === current.id} onClick={() => setSure(p.id)} /></>}
-          </li>
-        ))}</ul>
-        {broken > 0 && <p className="text-(--dim)">{t({ en: `${broken} saved projects could not be read. They were left as they are.`, ar: `تعذرت قراءة ${broken} من المشاريع المحفوظة، وتُركت كما هي.` })}</p>}
+        <ProjectList current={current.id} onOpen={onOpen} onCopy={onCopy} onRename={onRename} onDelete={onDelete} />
         {current.versions.length > 0 && <section><h3 className="mb-1 font-medium">{t({ en: `Saved versions of ${current.name}`, ar: `نسخ محفوظة من ${current.name}` })}</h3><ul>{current.versions.map((v, i) => <li key={v.at} className="flex items-center justify-between border-t border-(--line) py-1"><span>{when(v.at)}</span><button type="button" className="pro-b" onClick={() => onRestore(i)}>{t({ en: "Go back to this", ar: "ارجع إلى هذه" })}</button></li>)}</ul></section>}
         <section><h3 className="mb-2 font-medium">{t({ en: "Finished examples", ar: "نماذج جاهزة" })}</h3><Examples about onOpen={onExample} /></section>
         <p className="text-[13px] text-(--dim)">{t({ en: "Projects are kept in this browser on this device. Export a project file to back one up or move it.", ar: "المشاريع محفوظة في هذا المتصفح على هذا الجهاز. صدّر ملف المشروع لحفظ نسخة منه أو نقله." })}</p>

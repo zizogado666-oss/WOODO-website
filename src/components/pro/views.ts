@@ -18,12 +18,14 @@ function clear(r: Room, tall: Tall, [x, z]: P2, to: P2): P2 {
   const b = bounds(r.pts); let best: P2 = [x, z], far = Infinity; for (let X = b.x0 + 250; X < b.x1; X += 150) for (let Z = b.z0 + 250; Z < b.z1; Z += 150) { const n = Math.hypot(X - x, Z - z); if (n < far && free([X, Z])) { far = n; best = [X, Z]; } }
   return best;
 }
+/** What a room is about: a view that shows these says more than one that shows its cupboards. */
+const FOCAL = /sink|hob|oven|bed|sofa|tv|vanity|bath|shower|desk|dining|round|pedestal|oval|island|cash|reception|jewel/;
 /** How well a picture from here shows the room. Rays fan out over the plan; along each one, whatever stands in front hides what is behind it as far up as it reaches.
     Every piece counts for how much of it is really seen, so a view past the back of a wardrobe loses to an open one. */
 export function mark(items: Item[], r: Room, from: P2, to: P2, fov: number, eye = 1450): number {
   const RAYS = 56, half = Math.atan(1.5 * Math.tan((fov * Math.PI) / 360)), mid = Math.atan2(to[1] - from[1], to[0] - from[0]), step = (2 * half) / RAYS, walls = wallsOf(r);
   const cross = (d: P2, a: P2, b: P2) => { const e = [b[0] - a[0], b[1] - a[1]], w = [a[0] - from[0], a[1] - from[1]], k = d[0] * e[1] - d[1] * e[0]; if (Math.abs(k) < 1e-9) return Infinity; const t = (w[0] * e[1] - w[1] * e[0]) / k, u = (w[0] * d[1] - w[1] * d[0]) / k; return t > 1 && u >= 0 && u <= 1 ? t : Infinity; };
-  const all = items.filter((i) => !i.hidden && !["curtain", "rug"].includes(gen(i))).map((i) => { const f = footOf(i), s = sizeOf(i), n = turn([0, 0, 1], [0, i.rot[1], 0]); return { f, seen: 0, l: 0, near: Infinity, big: Math.min(2.2, (s[0] * Math.max(s[1], s[2])) / 1e6) ** 0.6, back: s[1] > 650 && s[2] < 900 && (n[0] * (from[0] - i.pos[0]) + n[2] * (from[1] - i.pos[2])) < 0 }; });
+  const all = items.filter((i) => !i.hidden && !["curtain", "rug"].includes(gen(i))).map((i) => { const f = footOf(i), s = sizeOf(i), n = turn([0, 0, 1], [0, i.rot[1], 0]); return { f, seen: 0, l: 0, near: Infinity, big: Math.min(2.2, (s[0] * Math.max(s[1], s[2])) / 1e6) ** 0.6 * (i.kind === "piece" && FOCAL.test(i.tpl) ? 1.7 : 1), back: s[1] > 650 && s[2] < 900 && (n[0] * (from[0] - i.pos[0]) + n[2] * (from[1] - i.pos[2])) < 0 }; });
   let close = 0, left = 0, right = 0; const glass = new Set<string>();
   for (let k = 0; k < RAYS; k++) {
     const a = mid - half + (k + 0.5) * step, d: P2 = [Math.cos(a), Math.sin(a)]; let end = Infinity, wall = -1; for (const w of walls) { const t = cross(d, w.a, w.b); if (t < end) { end = t; wall = w.i; } }

@@ -4,7 +4,7 @@ import { useSay, useT } from "./bits";
 import { drop, footOf } from "./fit";
 import { isProp, type Item } from "./project";
 import { slabs } from "./ceiling";
-import { addCorner, along, badShape, bounds, changeOpening, dropCorner, isGlass, openKinds, pushWall, refit, thickOf, wallsOf, type Opening, type P2, type Room } from "./room";
+import { addCorner, along, badShape, bounds, changeOpening, dropCorner, isGlass, openKinds, pushWall, refit, rimOf, thickOf, wallsOf, type Opening, type P2, type Room } from "./room";
 
 export type Held = { kind: "wall" | "corner" | "open" | "item"; id: string | number } | null;
 type Props = { room: Room; items?: Item[]; held: Held; onHold: (h: Held) => void; onRoom: (r: Room, tag: string) => void; onItem?: (it: Item, tag: string) => void; /** Corners can be dragged one by one, added and removed. */ free?: boolean; /** Shows what hangs from the ceiling as dashed lines. */ over?: boolean; className?: string };
@@ -14,8 +14,7 @@ const d = (pts: P2[]) => `M${pts.map((p) => p.map(Math.round).join(" ")).join("L
 export default function Plan({ room, items = [], held, onHold, onRoom, onItem, free, over, className = "" }: Props) {
   const t = useT(), say = useSay(), svg = useRef<SVGSVGElement>(null), [frozen, setFrozen] = useState<string | null>(null), [clash, setClash] = useState("");
   const walls = wallsOf(room), b = bounds(room.pts), pad = Math.max(700, (b.x1 - b.x0) * 0.13), box = frozen ?? `${b.x0 - pad} ${b.z0 - pad} ${b.x1 - b.x0 + 2 * pad} ${b.z1 - b.z0 + 2 * pad}`;
-  /** The outer corner, where the outsides of two walls meet. */
-  const mitre = (i: number): P2 => { const n = walls.length, b = walls[i % n], a = walls[(i + n - 1) % n], ta = thickOf(room, a.i), tb = thickOf(room, b.i), s = a.dir[0] * b.dir[1] - a.dir[1] * b.dir[0], c = a.dir[0] * b.dir[0] + a.dir[1] * b.dir[1], k = Math.abs(s) < 0.05 ? 0 : Math.max(-3 * tb, Math.min(3 * tb, (ta - tb * c) / s)); return [b.a[0] - b.dir[0] * k - b.in[0] * tb, b.a[1] - b.dir[1] * k - b.in[1] * tb]; };
+  const rim = rimOf(room), mitre = (i: number) => rim[i % rim.length];
   const u = Math.max(b.x1 - b.x0 + 2 * pad, b.z1 - b.z0 + 2 * pad) / 1000, on = (kind: string, id: string | number) => held?.kind === kind && held.id === id;
   const shape = (pts: P2[], tag: string) => { const bad = badShape(pts); setClash(bad ? t(bad) : ""); if (!bad) onRoom(refit({ ...room, pts }), tag); };
   const put = (o: Opening) => { const was = room.open.find((x) => x.id === o.id), next = was && changeOpening(room, was, o); if (next) onRoom(next, `open${o.id}`); };

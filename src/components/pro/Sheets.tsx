@@ -1,5 +1,5 @@
 "use client";
-import { roomType } from "./room";
+import { kindLabel } from "./rooms";
 import { Swatch, useLook, useSay, useT } from "./bits";
 import { Views, blocksOf, scaleFor } from "./Drawing";
 import { kgOf } from "./making";
@@ -18,7 +18,7 @@ function Spec({ line, it, project, pic }: { line: Line; it: Item; project: Proje
   const rows: [string, React.ReactNode][] = [[t({ en: "Width", ar: "العرض" }), say(size[0])], [t({ en: "Height", ar: "الارتفاع" }), say(size[1])], [t({ en: "Depth", ar: "العمق" }), say(size[2])], [t({ en: "Quantity", ar: "العدد" }), line.ids.length], ...(count("swing") ? [[t({ en: "Doors", ar: "الأبواب" }), count("swing")] as [string, number]] : []), ...(count("slide") ? [[t({ en: "Drawers and pull-outs", ar: "الأدراج والوحدات المنزلقة" }), count("slide")] as [string, number]] : []),
     [t({ en: "Weight, about", ar: "الوزن تقريبًا" }), `${Math.max(1, Math.round(parts.reduce((n, p) => n + kgOf(p), 0)))} ${t({ en: "kg", ar: "كجم" })}`], ...(lit.length ? [[t({ en: "Built-in light", ar: "الإضاءة المدمجة" }), `${Math.round(watts)} ${t({ en: "W", ar: "وات" })}`] as [string, string]] : [])];
   return (
-    <div className="page" data-spec={line.tpl}><Head name={line.name} sub={`${project.name}${project.room ? `${t({ en: ", ", ar: "، " })}${t(roomType(project.room.type).label)}` : ""}`} />
+    <div className="page" data-spec={line.tpl}><Head name={line.name} sub={`${project.name}${project.room ? `${t({ en: ", ", ar: "، " })}${t(kindLabel(project.room))}` : ""}`} />
       <div className="grid grid-cols-[1fr_74mm] items-start gap-[6mm]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {pic ? <img src={pic} alt="" className="w-full" /> : <span />}
@@ -38,7 +38,7 @@ export function MaterialBoard({ project, shot }: { project: Project; shot: strin
   const t = useT(), look = useLook(), used = whereUsed(project).filter((u) => u.room.length || u.m2 > 0.02);
   return (
     <div className="sheet hidden bg-white p-[12mm] text-[11pt] text-black print:block" data-paper="board" style={INK}>
-      <div className="page"><Head name={t({ en: `${project.name}, materials`, ar: `خامات ${project.name}` })} sub={project.room ? t(roomType(project.room.type).label) : ""} />
+      <div className="page"><Head name={t({ en: `${project.name}, materials`, ar: `خامات ${project.name}` })} sub={project.room ? t(kindLabel(project.room)) : ""} />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {shot && <img src={shot} alt="" className="mb-[6mm] max-h-[92mm] w-full object-cover" />}
         <ul className="grid grid-cols-3 gap-[5mm]">{used.map((u, i) => <li key={i} className="break-inside-avoid text-[9pt] leading-snug" data-material={u.look.m}><Swatch look={u.look} className={i < 3 ? "h-[34mm] w-full" : "h-[22mm] w-full"} /><p className="mt-1 text-[10.5pt] font-medium">{look(u.look)}{u.look.c && <span className="font-normal text-(--dim)" dir="ltr"> {u.look.c}</span>}</p>

@@ -14,6 +14,8 @@ export const useT = () => { const { lang } = useContext(Env); return (l: L) => w
 export const unitName: Record<Unit, L> = { mm: { en: "mm", ar: "مم" }, cm: { en: "cm", ar: "سم" }, m: { en: "m", ar: "م" }, ft: { en: "ft and in", ar: "قدم وبوصة" }, in: { en: "in", ar: "بوصة" } };
 export const lengthText = (mm: number, unit: Unit, lang: Lang) => (unit === "ft" ? show(mm, unit) : `${show(mm, unit)} ${unitName[unit][lang]}`);
 export const useSay = () => { const { lang, unit } = useContext(Env); return (mm: number) => lengthText(mm, unit, lang); };
+/** Length by width, with the unit written once. */
+export const useSize = () => { const { lang, unit } = useContext(Env); return (w: number, d: number) => `${show(w, unit)} × ${lengthText(d, unit, lang)}`; };
 
 const ICONS = {
   back: "M12.5 4L6.5 10l6 6", about: "M10 17.500a7.500 7.500 0 1 0 0-15 7.500 7.500 0 0 0 0 15zM10 9v4.500M10 6v.500",

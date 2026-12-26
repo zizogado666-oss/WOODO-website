@@ -10,7 +10,7 @@ const pipe = async (b: Uint8Array, s: CompressionStream | DecompressionStream, m
 /** Shorter numbers, and no workshop notes: those are for the maker, and a link goes to a customer. */
 const tidy = (k: string, v: unknown) => (k === "note" ? undefined : typeof v === "number" ? Math.round(v * 100) / 100 : v);
 export async function pack(p: Project): Promise<string> {
-  const { v, name, unit, items, room } = p, mats = p.mats.map(({ img, mm, ...m }) => (void img, void mm, m)), z = await pipe(new TextEncoder().encode(JSON.stringify({ v, name, unit, items, room, ...(mats.length ? { mats } : {}) }, tidy)), new CompressionStream("deflate-raw"));
+  const { v, name, unit, items, room, spaces, here } = p, mats = p.mats.map(({ img, mm, ...m }) => (void img, void mm, m)), z = await pipe(new TextEncoder().encode(JSON.stringify({ v, name, unit, items, room, spaces, here, ...(mats.length ? { mats } : {}) }, tidy)), new CompressionStream("deflate-raw"));
   let s = ""; for (const b of z) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 export async function unpack(code: string): Promise<Project | null> {

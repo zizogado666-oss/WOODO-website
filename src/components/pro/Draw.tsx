@@ -13,7 +13,7 @@ function Wanted({ label, value, onChange }: { label: string; value: number | nul
 type Aim = { p: P2; shut: boolean; lines: [P2, P2][] };
 
 /** The drawing board for a room of any shape. Click or drag from corner to corner, or type each wall's length and direction. It hands over the outline once it is closed. */
-export default function Draw({ under, onUnder, onDone, className = "" }: { under: Under | null; onUnder: (u: Under | null) => void; onDone: (pts: P2[]) => void; className?: string }) {
+export default function Draw({ file, under, onUnder, onDone, className = "" }: { /** A plan to start from, chosen before the board opened. */ file?: File | null; under: Under | null; onUnder: (u: Under | null) => void; onDone: (pts: P2[]) => void; className?: string }) {
   const t = useT(), say = useSay(), svg = useRef<SVGSVGElement>(null), board = useRef<HTMLDivElement>(null), first = useRef<HTMLDivElement>(null);
   const [pts, setPts] = useState<P2[]>([]), [undone, setUndone] = useState<P2[]>([]), [raw, setRaw] = useState<P2 | null>(null), [note, setNote] = useState("");
   const [grid, setGrid] = useState(100), [ortho, setOrtho] = useState(true), [seen, setSeen] = useState({ x: 0, y: 0, w: 9000 }), [box, setBox] = useState({ w: 900, h: 600 });
@@ -64,6 +64,7 @@ export default function Draw({ under, onUnder, onDone, className = "" }: { under
     if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(f.type)) return setNote(t({ en: "Choose a picture (PNG, JPG, WebP or SVG) or a DXF drawing. For a PDF, take a picture of the page first.", ar: "اختر صورة (PNG أو JPG أو WebP أو SVG) أو رسم DXF. لملف PDF التقط صورة للصفحة أولًا." }));
     const url = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(f); }), img = new Image(); img.onload = () => { const w = img.naturalWidth || 1000, h = img.naturalHeight || 700, k = 8000 / w; onUnder({ url, name: f.name, w, h, k, x: -4000, y: (-h * k) / 2, turn: 0, fade: 0.5, sure: false }); setMode("scale"); setMark([]); setSeen({ x: 0, y: 0, w: 10000 }); }; img.onerror = () => setNote(t({ en: "That picture could not be opened.", ar: "تعذر فتح الصورة." })); img.src = url;
   };
+  useEffect(() => { if (file && !under && !pts.length) bring(file); }, [file]); // eslint-disable-line react-hooks/exhaustive-deps
   const setScale = () => { if (mark.length < 2 || !under) return; const k = known / far(mark[0], mark[1]), m = mark[0]; onUnder({ ...under, k: under.k * k, x: m[0] + (under.x - m[0]) * k, y: m[1] + (under.y - m[1]) * k, sure: true }); setMark([]); setMode("draw"); setNote(""); };
 
   const path = (q: P2[]) => q.map((p, i) => `${i ? "L" : "M"}${p[0]} ${p[1]}`).join(""), live = next && last && mode === "draw" ? next.p : null, big = u > 14 ? 5000 : u > 3 ? 1000 : 500, label = (a: P2, b: P2, key: string | number, hot = false) => { const l = far(a, b); if (l < 40 * u) return null; let r = Math.atan2(b[1] - a[1], b[0] - a[0]) / DEG; if (r > 91 || r < -89) r += 180; const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; return <text key={key} x={x} y={y} dy={-9 * u} fontSize={15 * u} textAnchor="middle" fill={hot ? "var(--mark)" : "var(--text)"} stroke="var(--bg)" strokeWidth={4 * u} paintOrder="stroke" transform={`rotate(${r} ${x} ${y})`} style={{ fontVariantNumeric: "tabular-nums" }}>{say(Math.round(l))}</text>; };

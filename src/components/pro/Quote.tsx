@@ -7,7 +7,7 @@ import { lookOf, template } from "./furniture";
 import type { Look } from "./materials";
 import Plan from "./Plan";
 import { isProp, sizeOf, type Item, type Project } from "./project";
-import { roomType } from "./room";
+import { kindLabel } from "./rooms";
 
 export type Line = { key: string; tpl: string; name: string; ids: string[]; size: string; look: Look; out: boolean };
 const lookFor = (i: Item): Look => (i.kind === "board" ? i.look : lookOf(i.looks, "body"));
@@ -18,7 +18,7 @@ export function useLines(p: Project): Line[] {
 }
 export default function Quote({ project, link, onOut, onPrint, onClose, onShow }: { project: Project; link: string; onOut: (ids: string[], out: boolean) => void; onPrint: () => void; onClose: () => void; onShow: (ids: string[]) => void }) {
   const t = useT(), look = useLook(), say = useSay(), lines = useLines(project), asked = lines.filter((l) => !l.out), props = [...new Set(project.items.filter((i) => !i.hidden && isProp(i) && !["people", "build"].includes(template((i as { tpl: string }).tpl)!.group)).map((i) => i.name.replace(/ \d+$/, "")))], title = t({ en: "Ask for a price", ar: "اطلب السعر" }), r = project.room;
-  const text = [t({ en: `Hello WOODO, I designed “${project.name}” in your studio and would like a price.`, ar: `مرحبًا وودو، صممت «${project.name}» في الاستوديو وأريد معرفة السعر.` }), r && `${t(roomType(r.type).label)}`, ...asked.map((l) => `${l.ids.length} × ${l.name}: ${l.size}${t({ en: ", ", ar: "، " })}${look(l.look)}`), link && link.length < 1800 ? `${t({ en: "Open the design:", ar: "افتح التصميم:" })} ${link}` : ""].filter(Boolean).join("\n");
+  const text = [t({ en: `Hello WOODO, I designed “${project.name}” in your studio and would like a price.`, ar: `مرحبًا وودو، صممت «${project.name}» في الاستوديو وأريد معرفة السعر.` }), r && `${t(kindLabel(r))}`, ...asked.map((l) => `${l.ids.length} × ${l.name}: ${l.size}${t({ en: ", ", ar: "، " })}${look(l.look)}`), link && link.length < 1800 ? `${t({ en: "Open the design:", ar: "افتح التصميم:" })} ${link}` : ""].filter(Boolean).join("\n");
   return (
     <Modal label={title} onClose={onClose} className="!w-[min(860px,calc(100vw-24px))]">
       <Head title={title} onClose={onClose} />
@@ -47,7 +47,7 @@ export function Summary({ project, shot }: { project: Project; shot: string }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {shot && <img src={shot} alt="" className="w-full" />}
         <p className="mt-2 text-[9pt] text-(--dim)">{t({ en: "Computer drawing made in the WOODO studio. Wood varies from board to board.", ar: "رسم بالكمبيوتر من استوديو وودو. الخشب يختلف من لوح لآخر." })}</p></div>
-      <div className="page">{r && <><h2 className="mb-2 font-display text-[16pt]">{t(roomType(r.type).label)}</h2><Plan room={r} items={project.items} held={null} onHold={() => {}} onRoom={() => {}} className="mb-6 h-[105mm]" /></>}
+      <div className="page">{r && <><h2 className="mb-2 font-display text-[16pt]">{t(kindLabel(r))}</h2><Plan room={r} items={project.items} held={null} onHold={() => {}} onRoom={() => {}} className="mb-6 h-[105mm]" /></>}
         <table className="w-full text-start"><thead><tr><th>{t({ en: "Piece", ar: "القطعة" })}</th><th className="n">{t({ en: "Qty", ar: "العدد" })}</th><th>{t({ en: "Width × height × depth", ar: "العرض × الارتفاع × العمق" })}</th><th>{t({ en: "Wood and finish", ar: "الخشب والتشطيب" })}</th></tr></thead><tbody>{lines.map((l) => <tr key={l.key}><td>{l.name}</td><td className="n">{l.ids.length}</td><td dir="ltr">{l.size}</td><td>{look(l.look)}</td></tr>)}</tbody></table>
         <p className="mt-4 text-[9pt] text-(--dim)">{t({ en: `Sizes as designed, shown in ${unitName[project.unit].en}. Prices are given in a written quotation after we check the design and the site.`, ar: "المقاسات كما صُممت. تُحدد الأسعار في عرض مكتوب بعد مراجعة التصميم والموقع." })}</p></div>
     </div>

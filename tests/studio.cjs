@@ -30,8 +30,10 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
   const parts = {
     async auto() { // a beginner lets the studio do it
       const { p, b, errors } = await open(); await reads(p, "welcome");
-      await p.click("[data-start=room]"); await p.click("[data-room=living]"); await reads(p, "room size");
-      await b(/^Next: doors/, false).click(); await b(/^Next: style/, false).click(); await p.click("[data-style=japandi]"); await b("Design it for me").click();
+      await p.click("[data-start=room]"); await reads(p, "choosing the room"); await p.click("[data-room=living]"); await p.waitForSelector("[data-style]"); await reads(p, "choosing the style"); await p.click("[data-style=japandi]"); await p.waitForSelector("[data-shape]"); await reads(p, "choosing the shape");
+      for (const [at, name] of [["size", "sizes"], ["open", "walls and openings"], ["check", "check of the plan"], ["see", "3D preview"], ["make", "last step"]]) { await p.click("[data-next]"); await p.waitForSelector(`[data-step=${at}]`); if (at === "see") await p.waitForSelector("[data-another]:not([disabled])"); await reads(p, name); }
+      await p.click("[data-back]"); await p.waitForSelector("[data-step=see]"); await p.click("[data-go=size]"); ok("going back keeps what was chosen", (await p.getByLabel("Length", { exact: true }).first().inputValue()) === "500"); await p.click("[data-go=make]"); await p.fill("[data-name]", "My living room"); await p.click("[data-create]"); await p.waitForSelector("[data-create]", { state: "detached" });
+      const made = await saved(p); ok("the steps end in a furnished room with the name that was given", made.name === "My living room" && made.room.style === "japandi" && made.items.length > 5, `${made.name} ${made.room?.style} ${made.items.length}`); await b("Design for me").click();
       await p.waitForFunction(() => document.querySelectorAll("[data-idea]").length >= 3); await p.waitForFunction(() => !document.querySelector("dialog [role=status]"));
       ok("at least three rooms are proposed", (await p.locator("[data-idea]").count()) >= 3);
       const seen = [];
@@ -53,8 +55,9 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
     async fit() { // a 4 by 5 metre room, furnished by hand
       const { p, b, errors } = await open();
       await p.click("[data-start=room]"); await p.click("[data-room=living]");
+      await p.click("[data-style=scandi]"); await p.click("[data-shape=rect]"); await p.click("[data-next]");
       for (const [n, v] of [["Length", "500"], ["Width", "400"]]) { const f = p.getByLabel(n, { exact: true }).first(); await f.fill(v); await f.press("Enter"); }
-      await b(/^Next: doors/, false).click(); await b(/^Next: style/, false).click(); await b("Start with an empty room").click(); await p.waitForTimeout(500);
+      await p.click("[data-go=see]"); await p.click("[data-fill=empty]"); await p.click("[data-next]"); await p.click("[data-create]"); await p.waitForTimeout(500);
       const r = await saved(p), xs = r.room.pts.map((q) => q[0]), zs = r.room.pts.map((q) => q[1]);
       ok("the room is 5 by 4 metres with a door and a window", Math.max(...xs) - Math.min(...xs) === 5000 && Math.max(...zs) - Math.min(...zs) === 4000 && r.room.open.length >= 2, JSON.stringify(r.room.pts));
       for (const t of ["sofa3", "coffee", "tv"]) { await p.locator("aside").first().getByRole("searchbox").fill(t === "sofa3" ? "sofa" : t === "tv" ? "TV unit" : "coffee table"); await p.locator(`aside [data-tpl="${t}"]`).first().click(); await p.waitForTimeout(500); }
@@ -108,8 +111,8 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
     async phone() {
       const { p, b, errors } = await open("/en/studio/pro", { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
       const inside = (where) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth).then((x) => ok(`phone: ${where} fits the screen`, x)), pic = (n) => process.env.SHOTS && p.screenshot({ path: `${process.env.SHOTS}/${n}.jpg`, type: "jpeg" });
-      await inside("welcome"); await pic("p1"); await p.locator("[data-start=room]").tap(); await p.locator("[data-room=bedroom]").tap(); await inside("room size"); await pic("p2");
-      await b(/^Next/, false).tap(); await inside("doors and windows"); await pic("p3"); await b(/^Next/, false).tap(); await inside("style"); await b("Design it for me").tap();
+      await inside("welcome"); await pic("p1"); await p.locator("[data-start=gallery]").tap(); await inside("gallery"); await pic("p1b"); await p.locator("[data-kind=bedroom] button").first().tap(); await p.waitForSelector("[data-open-design]:not([disabled])"); await inside("one design"); await pic("p1c"); await p.keyboard.press("Escape"); await p.locator("[data-home]").tap(); await p.locator("[data-start=room]").tap(); await inside("rooms"); await pic("p2"); await p.locator("[data-room=bedroom]").tap(); await inside("style"); await p.locator("[data-style=scandi]").tap(); await inside("shape");
+      for (const at of ["size", "open", "check", "see", "make"]) { await p.locator("[data-next]").tap(); await p.waitForTimeout(400); if (at === "see") await p.waitForSelector("[data-another]:not([disabled])"); await inside(at); await pic("p3-" + at); } await p.locator("[data-create]").tap(); await p.waitForTimeout(1500); await b("Design for me").tap();
       await p.locator("[data-idea]").first().getByRole("button", { name: "Try it in 3D" }).tap(); await p.waitForTimeout(800); await pic("p4"); await p.locator("[data-trial]").getByRole("button", { name: "Keep it" }).tap();
       const n = (await saved(p)).items.length; ok("phone: a furnished room", n > 3, n);
       await b("Add").tap(); await p.waitForTimeout(300); await pic("p5"); await p.getByRole("searchbox").fill("stool"); await p.locator('[data-tpl="stool"]').first().tap(); await p.waitForTimeout(500); ok("phone: a tap adds a piece", (await saved(p)).items.length === n + 1);
@@ -120,8 +123,8 @@ const ok = (name, pass, got = "") => { console.log(`${pass ? "PASS" : "FAIL"}  $
       const { p, errors } = await open("/ar/studio/pro");
       const latin = (where) => p.evaluate(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) { const n = w.currentNode, s = n.textContent.trim(); if (/[A-Za-z]{3,}/.test(s) && !n.parentElement.closest("script,style,[lang=en],[aria-hidden=true]")) out.push(s); } return out.filter((s) => !/^(WOODO|MDF|English|اطبع أو احفظ PDF)$/.test(s)); }).then((x) => ok(`Arabic: ${where}`, !x.length, x.join(" | ")));
       const pic = (n) => process.env.SHOTS && p.screenshot({ path: `${process.env.SHOTS}/${n}.jpg`, type: "jpeg" });
-      await latin("welcome"); await p.click("[data-start=room]"); await latin("rooms"); await p.click("[data-room=dining]"); await latin("size"); await pic("r1"); const next = () => p.locator("button.pro-go:visible").last().click();
-      await next(); await latin("doors and windows"); await next(); await latin("styles"); await next(); await p.waitForSelector("[data-idea]"); await latin("automatic designs"); await p.locator("[data-idea] .pro-go").first().click(); await p.locator("[data-trial] .pro-go").click(); await p.waitForTimeout(500); await latin("studio"); await pic("r2");
+      await latin("welcome"); await p.click("[data-start=room]"); await latin("rooms"); await p.click("[data-room=dining]"); await latin("styles"); await p.click("[data-style=egypt]"); await latin("shapes"); await pic("r1");
+      for (const at of ["size", "open", "check", "see", "make"]) { await p.click("[data-next]"); if (at === "see") await p.waitForSelector("[data-another]:not([disabled])"); await latin(at); await pic("r-" + at); } await p.click("[data-create]"); await p.waitForTimeout(1500); await p.locator("[data-rooms-menu], button[aria-label='غرف المشروع']").first().click(); await latin("rooms menu"); await p.click("[data-rooms-open]"); await latin("rooms of the project"); await pic("r-rooms"); await p.keyboard.press("Escape"); await p.click("[data-see=plan]"); await p.waitForTimeout(400); await latin("2D plan"); await pic("r-plan"); await p.click("[data-see=iso]"); await p.getByRole("button", { name: "صمم لي", exact: true }).first().click(); await p.waitForSelector("[data-idea]"); await latin("automatic designs"); await p.locator("[data-idea] .pro-go").first().click(); await p.locator("[data-trial] .pro-go").click(); await p.waitForTimeout(500); await latin("studio"); await pic("r2");
       await p.getByRole("tab", { name: "الغرفة" }).click(); await latin("room panel"); await p.locator("header .pro-go").click(); await latin("price request"); await reads(p, "Arabic");
       ok("no errors", !errors.length, errors.join(" | "));
     },

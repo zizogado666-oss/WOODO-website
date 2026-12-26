@@ -242,4 +242,6 @@ export function readRoom(v: unknown): Room | null {
     ...(Array.isArray(o.lamps) ? { lamps: o.lamps.slice(0, MAX_LAMPS).map(readLamp).filter((x) => x !== null) } : {}),
   });
 }
+/** The outside of the walls: for each corner, the point where the outer faces of its two walls meet. */
+export const rimOf = (room: Room): P2[] => { const walls = wallsOf(room), n = walls.length; return walls.map((b, i): P2 => { const a = walls[(i + n - 1) % n], ta = thickOf(room, a.i), tb = thickOf(room, b.i), s = a.dir[0] * b.dir[1] - a.dir[1] * b.dir[0], c = a.dir[0] * b.dir[0] + a.dir[1] * b.dir[1], k = Math.abs(s) < 0.05 ? 0 : Math.max(-3 * tb, Math.min(3 * tb, (ta - tb * c) / s)); return [b.a[0] - b.dir[0] * k - b.in[0] * tb, b.a[1] - b.dir[1] * k - b.in[1] * tb]; }); };
 export const centreOf = (r: Room): V3 => { const b = bounds(r.pts); return [(b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2]; };
