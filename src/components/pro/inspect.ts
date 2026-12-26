@@ -21,7 +21,7 @@ export function inspect(id: string): Report {
     if (p.shape === "cyl" && tri < 24 * 4 && Math.max(...p.size) > 12) say("coarse", `Round part drawn too coarsely: ${p.name.en}`, `جزء دائري مرسوم بخشونة: ${p.name.ar}`);
   }
   // Every part has to be held: by the floor, the wall behind, or a part that is held itself
-  const solid = parts.filter((p) => !p.lamp && !p.glow && p.shape !== "leaf"), boxes = solid.map(trueBox), seen = new Set<number>(), hung = ["pendant", "ceiling"].includes(String(t.on)), next = boxes.flatMap((b, i) => (b.min[1] < box.min[1] + 6 || b.min[2] < box.min[2] + 30 || (hung && b.max[1] > box.max[1] - 6) ? [i] : []));
+  const solid = parts.filter((p) => (t.gen === "thing" || (!p.lamp && !p.glow)) && p.shape !== "leaf"), boxes = solid.map(trueBox), seen = new Set<number>(), hung = ["pendant", "ceiling"].includes(String(t.on)), next = boxes.flatMap((b, i) => (b.min[1] < box.min[1] + 6 || b.min[2] < box.min[2] + 30 || (hung && b.max[1] > box.max[1] - 6) ? [i] : []));
   while (next.length) { const i = next.pop()!; if (seen.has(i)) continue; seen.add(i); boxes.forEach((b, j) => { if (!seen.has(j) && near(boxes[i], b, 4)) next.push(j); }); }
   const lost = solid.find((_, i) => !seen.has(i)); if (lost) say("loose", `Held by nothing: ${lost.name.en}`, `غير مثبت بأي شيء: ${lost.name.ar}`);
   if (t.group !== "appliance" && !t.prop) {

@@ -13,6 +13,8 @@ import { bathGens } from "./bathkit.ts";
 import { sanitaryGens } from "./sanitary.ts";
 import { vanityOf } from "./vanity.ts";
 import { bathRows } from "./bathroom.ts";
+import { thing } from "./forms.ts";
+import { libraryRows } from "./library/index.ts";
 import { rows } from "./more.ts";
 import { fitLights, lightDefs, lightGens, PLACES, strip } from "./lights.ts";
 import { evaluate } from "./units.ts";
@@ -328,20 +330,21 @@ const frame: Gen = {
   },
 };
 
-const gens = { cabinet, vanity: vanityOf(cabinet), table, wallShelf, slatted, bed, frame, ...kitchenGens, ...madeGens, ...lightGens, ...propGens, ...familyGens, ...goodsGens, ...sanitaryGens, ...bathGens };
+const gens = { cabinet, vanity: vanityOf(cabinet), table, wallShelf, slatted, bed, frame, ...kitchenGens, ...madeGens, ...lightGens, ...propGens, ...familyGens, ...goodsGens, ...sanitaryGens, ...bathGens, thing };
 export type GenId = keyof typeof gens;
 
-export type Group = "living" | "bedroom" | "dining" | "office" | "kitchen" | "appliance" | "wall" | "seat" | "light" | "decor" | "build" | "people" | "hall" | "kids" | "bath" | "shop" | "free" | "power";
+export type Group = "living" | "bedroom" | "dining" | "office" | "kitchen" | "appliance" | "wall" | "seat" | "light" | "decor" | "build" | "people" | "hall" | "kids" | "bath" | "shop" | "free" | "power" | "hardware";
 export const groups: Record<Group, L> = {
   living: { en: "Living room", ar: "غرفة المعيشة" }, bedroom: { en: "Bedroom", ar: "غرفة النوم" }, dining: { en: "Dining room", ar: "غرفة الطعام" },
   office: { en: "Office", ar: "المكتب" }, kitchen: { en: "Kitchen", ar: "المطبخ" }, appliance: { en: "Built-in appliances", ar: "أجهزة مدمجة" }, wall: { en: "Walls and frames", ar: "الحوائط والإطارات" },
   seat: { en: "Sofas and armchairs", ar: "كنب وكراسي" }, light: { en: "Lamps", ar: "الإضاءة" }, decor: { en: "Rugs, plants, objects", ar: "سجاد ونباتات وأشياء" }, build: { en: "Building parts", ar: "عناصر البناء" }, people: { en: "People", ar: "أشخاص" },
-  hall: { en: "Entrance", ar: "المدخل" }, kids: { en: "Children", ar: "الأطفال" }, bath: { en: "Bathroom", ar: "الحمام" }, shop: { en: "Shops, restaurants, hotels", ar: "محلات ومطاعم وفنادق" }, free: { en: "Freestanding appliances", ar: "أجهزة مستقلة" }, power: { en: "Sockets and switches", ar: "مقابس ومفاتيح" },
+  hall: { en: "Entrance", ar: "المدخل" }, kids: { en: "Children", ar: "الأطفال" }, bath: { en: "Bathroom", ar: "الحمام" }, shop: { en: "Shops, restaurants, hotels", ar: "محلات ومطاعم وفنادق" }, free: { en: "Freestanding appliances", ar: "أجهزة مستقلة" }, power: { en: "Sockets and switches", ar: "مقابس ومفاتيح" }, hardware: { en: "Hardware and components", ar: "إكسسوارات ومكونات" },
 };
 export type Template = { id: string; label: L; group: Group; gen: GenId; set: Record<string, number | boolean | string>; looks: Looks;
   prop?: boolean; // dresses the scene; WOODO does not sell it
   on?: "flat" | "wall" | "ceiling" | "top"; // where it goes, when that is not simply on the floor
   up?: number; // usual height above the floor for things on a wall
+  sub?: string; // its place in the catalogue, see taxonomy.ts
   old?: boolean; // kept for projects that already use it, no longer offered
 };
 const T = (id: string, en: string, ar: string, group: Group, gen: GenId, set: Template["set"], looks: Looks = {}): Template => ({ id, label: { en, ar }, group, gen, set, looks });
@@ -477,7 +480,7 @@ export const templates: Template[] = [
     ["glasswall", "Glass partition", "قاطع زجاج", "build", "fixture", { w: 2800, h: 2600, d: 50, kind: "glasswall" }, { glass: { m: "glass", f: "raw" }, metal: { m: "alu-black", f: "raw" } }],
     ["person", "Person", "شخص", "people", "person", {}, { body: { m: "ceramic", f: "raw", c: "#b8ab9a" } }],
   ] as [string, string, string, Group, GenId, Template["set"], Looks, Template["on"]?, number?][]).map(([id, en, ar, g, gen, set, looks, on, up]): Template => ({ ...T(id, en, ar, g, gen, set, looks), prop: true, on, up, old: ["hob", "oven"].includes(id) })),
-  ...[...rows, ...bathRows].map(([id, en, ar, g, gen, set, look, x]): Template => ({ ...T(id, en, ar, g as Group, gen as GenId, set, look), ...x })),
+  ...[...rows, ...bathRows, ...libraryRows].map(([id, en, ar, g, gen, set, look, x]): Template => ({ ...T(id, en, ar, g as Group, gen as GenId, set, look), ...x })),
   ...POWER.map(([kind, en, ar, up]): Template => ({ ...T(`e-${kind}`, en, ar, "power", "power", { kind }), prop: true, ...(up ? { on: "wall" as const, up } : ["tower", "pad", "gromm"].includes(kind) ? { on: "top" as const } : {}) })),
   { ...T("model", "My 3D model", "نموذجي ثلاثي الأبعاد", "decor", "model", {}), prop: true, old: true },
   ...appliances.map((a): Template => ({ ...T(`app-${a.id}`, a.label.en, a.label.ar, "appliance", "loose", { app: a.id }), prop: true, ...(a.slot === "hob" || a.slot === "sink" ? { on: "top" as const } : a.slot === "hood" ? { on: "wall" as const, up: 1500 } : {}) })),
@@ -486,7 +489,11 @@ const byId = new Map(templates.map((t) => [t.id, t]));
 export const template = (id: string) => byId.get(id);
 const known = new Map<Gen, Def[]>();
 /** Fields of a piece. Whatever has handles also has hinges or runners, so it gets a choice of how good they are. */
-export function defsOf(t: Template): Def[] { const g = gens[t.gen]; let d = known.get(g); if (!d) { const h = g.defs.find((x) => x.key === "handle"); known.set(g, (d = h ? [...g.defs, LEVEL(h.when)] : g.defs)); } return d; }
+/** Bought things come in sizes near the one drawn, from half to two and a half times; what is sold by length is cut to any length. */
+const LONG = new Set(["skirting", "architrave", "cornice", "dado", "edge-profile", "led-profile", "rail", "strip-light", "sliding", "moulding", "profile"]), sized = new Map<string, Def[]>();
+export function defsOf(t: Template): Def[] {
+  if (t.gen === "thing") return sized.get(t.id) ?? sized.set(t.id, thing.defs.map((d) => { const v = t.set[d.key]; return d.type !== "len" || typeof v !== "number" ? d : { ...d, min: d.key === "w" && LONG.has(t.sub ?? "") ? 50 : Math.max(1, Math.round(v * 0.5)), max: d.key === "w" && LONG.has(t.sub ?? "") ? 6000 : Math.max(4, Math.round(v * 2.5)) }; })).get(t.id)!;
+  const g = gens[t.gen]; let d = known.get(g); if (!d) { const h = g.defs.find((x) => x.key === "handle"); known.set(g, (d = h ? [...g.defs, LEVEL(h.when)] : g.defs)); } return d; }
 
 /** Turns typed values and formulas into numbers inside their limits. `bad` lists fields whose formula cannot be worked out. */
 export function resolve(t: Template, raw: Raw): { p: P; bad: string[] } {

@@ -4,7 +4,7 @@ import type { Look } from "./materials.ts";
 /* The rest of the library, as data: which family a product comes from and where its sizes start. A new product is one more line here.
    The generators are in furniture.ts, families.ts, cabinetry.ts, goods.ts and props.ts. */
 type Set = Record<string, number | boolean | string>;
-export type Row = [id: string, en: string, ar: string, group: string, gen: string, set: Set, look?: Looks, extra?: { on?: "flat" | "wall" | "ceiling" | "top"; up?: number; prop?: boolean }];
+export type Row = [id: string, en: string, ar: string, group: string, gen: string, set: Set, look?: Looks, extra?: { on?: "flat" | "wall" | "ceiling" | "top"; up?: number; prop?: boolean; sub?: string }];
 const paint = (c: string): Look => ({ m: "mdf", f: "paint", c }), raw = (m: string, c?: string): Look => ({ m, f: "raw", ...(c ? { c } : {}) });
 const oak: Looks = { body: { m: "oak-block", f: "matt" }, top: { m: "oak-block", f: "matt" }, front: { m: "oak-block", f: "matt" }, leg: { m: "oak-euro", f: "oil" } }, solid: Looks = { body: { m: "oak-euro", f: "oil" }, leg: { m: "oak-euro", f: "oil" } };
 const walnut: Looks = { body: { m: "walnut-block", f: "matt" }, leg: { m: "walnut", f: "oil" }, metal: raw("brass") }, white: Looks = { body: raw("melamine-white"), front: paint("#eeeae1"), metal: raw("steel") }, sage: Looks = { body: raw("melamine-white"), front: paint("#8b9384"), metal: raw("steel") };

@@ -306,7 +306,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     floor.visible = !r && !paper && !lined(st!.show);
     // Lamps
     const on = !!r && r.light.lamps && !even, all: { p: Vector3; k: number }[] = [];
-    if (on) for (const n of nodes.values()) if (!n.item.hidden) for (const p of make(n.item).parts) if (p.glow) { const low = n.item.kind === "piece" && template(n.item.tpl)!.on === "ceiling"; all.push({ p: v3(p.pos).add(new Vector3(0, low ? -p.size[1] / 2 - 60 : 0, 0)).applyMatrix4(n.group.matrixWorld), k: p.glow }); }
+    if (on) for (const n of nodes.values()) if (!n.item.hidden) for (const p of make(n.item).parts) if (p.glow && p.glow > 5) { const low = n.item.kind === "piece" && template(n.item.tpl)!.on === "ceiling"; all.push({ p: v3(p.pos).add(new Vector3(0, low ? -p.size[1] / 2 - 60 : 0, 0)).applyMatrix4(n.group.matrixWorld), k: p.glow }); }
     all.sort((x, y) => y.k - x.k); lampsAt(on ? 1.9 : 0);
     bulbs.forEach((l, i) => { l.visible = on; if (all[i]) { l.position.copy(all[i].p); l.intensity = all[i].k * 190; } else l.intensity = 0; });
     shining(); for (const l of leds) l.visible = beams.length > 0; lens.turns(lap()); // lights that take turns shine brighter in their own turn

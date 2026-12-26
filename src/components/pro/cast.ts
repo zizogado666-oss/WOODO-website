@@ -1,5 +1,6 @@
 import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Vector3 } from "three";
 import type { Part, V3 } from "./kit.ts";
+import { moulded } from "./moulds.ts";
 
 /* Moulded forms: ceramic, turned and bent things, which no board can stand for. Each is a few smooth sections joined by a skin, so its edges catch the light the way glaze and metal do.
    What to draw is written in the part's `pose` as a word and a few numbers, so a form is a line of text that is saved, copied and changed like any other property:
@@ -13,6 +14,7 @@ import type { Part, V3 } from "./kit.ts";
      ring                                                   a hoop
      turn r,y r,y …                                         a turned form: radius and height in percent; `!` after a point keeps it sharp
      curve deg                                              a sheet bent round the back left corner
+     loft, prof, mold, relief, strut, coil, holes           see moulds.ts
    `k` is the wall or tube thickness in mm. An outline is o (oval), r40 (corners of 40 mm), d30 (square at the back, round in front), c40 or k40 (one round corner, right or left), a8 (an arch). */
 
 type P2 = [number, number];
@@ -56,7 +58,7 @@ function tidy(g: BufferGeometry): BufferGeometry {
 }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const ring3 = (o: P2[], y: number | ((p: P2) => number), x = 0, z = 0): V3[] => o.map((p) => [p[0] + x, typeof y === "number" ? y : y(p), p[1] + z]);
-const shrink = (code: string, by: number) => (/^[rdcka]\d/.test(code) ? code[0] + Math.max(6, parseFloat(code.slice(1)) - by) : code);
+const shrink = (code: string, by: number) => (/^[rdcka]\d/.test(code) ? code[0] + Math.max(Math.min(6, parseFloat(code.slice(1))), parseFloat(code.slice(1)) - by) : code);
 const upright = (g: BufferGeometry) => g.rotateX(-Math.PI / 2).rotateY(Math.PI);
 
 /** A hollow with a rim. `foot`: size of the foot against the top. `deck`: how much wider the rim is at the back, for a tap. `floor`: thickness under the hollow. `bulge`: 0 straight sides, 100 round like a bowl. `lift`: how much lower the middle of the rim lies than its ends. */
@@ -147,10 +149,12 @@ function curved([w, h, d]: V3, t: number): BufferGeometry {
 }
 export function cast(p: Pick<Part, "size" | "k" | "pose" | "axis">): BufferGeometry {
   const [kind, ...a] = (p.pose ?? "pad o 4").split(" "), size = p.size, r = (p.k ?? 20) / 2;
+  const more = moulded(kind, a, size, p.k, p.axis); if (more) return more;
   if (kind === "basin") return basin(size, a);
   if (kind === "pan") return pan(size, a);
   if (kind === "seat") return seat(size, a);
   if (kind === "rim") return upright(seat([size[0], size[2], size[1]], a));
+  if (kind === "plate" && /^[gsfwbtm]\d*/.test(a[0])) return moulded("loft", [a[0], "0:100!", "100:100!"], [size[0], size[2], size[1]], 0, 1)!.rotateX(Math.PI / 2); // turned the other way than `upright`, so the outline lies as `mold` draws it
   if (kind === "plate") return upright(pad([size[0], size[2], size[1]], a));
   if (kind === "path") return tube(bent(points(a.slice(1), size, r), parseFloat(a[0]) || 1), r);
   if (kind === "hose") return tube(new CatmullRomCurve3(points(a, size, r), false, "centripetal").getSpacedPoints(Math.min(90, 14 * a.length)), r);

@@ -252,7 +252,7 @@ export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "h
     case "taper": g = taper(p.size, k); break;
     case "bend": g = bend(p.size, k); break;
     case "soft": g = p.axis === 1 ? round(p.size, k) : cushion(p.size, k); break;
-    case "ball": g = flat(new SphereGeometry(0.5, 48, 28)); g.scale(w, h, d); break;
+    case "ball": g = flat(Math.max(w, h, d) < 40 ? new SphereGeometry(0.5, 24, 14) : new SphereGeometry(0.5, 48, 28)); g.scale(w, h, d); break;
     case "drape": g = drape(p.size, seed); break;
     case "leaf": g = p.pose?.startsWith("wood-") ? timber(p.size, p.pose.slice(5)) : leaves(p.size, k, p.pose ?? "fig", seed); break;
     case "figure": g = figure(p.size, p.pose ?? "stand"); break;

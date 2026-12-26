@@ -71,7 +71,8 @@ export function make(it: Item): Made {
   } else {
     const b = build(template(it.tpl)!, it.raw, it.looks);
     const parts = b.parts.map((p) => { const o = it.own[p.key]; return { ...p, grain: o?.grain ?? p.grain, look: o?.look ?? p.fixed ?? lookOf(it.looks, p.role), hidden: o?.hidden, ...edgeOf(o?.edge ?? it.edges?.[p.role] ?? it.edges?.all, p), ...(o?.band ? { band: o.band } : {}), ...(o?.turn ? { turn: true } : {}), ...(o?.note ? { say: o.note } : {}) }; });
-    out = { ...b, parts, box: parts.length ? union((parts.some((q) => !q.through) ? parts.filter((q) => !q.through) : parts).map(partBox)) : { min: [0, 0, 0], max: [0, 0, 0] } };
+    const whole = template(it.tpl)!.gen === "thing" && b.p ? b.p : null; // written with its outside size, which tilted parts would not show
+    out = { ...b, parts, box: whole ? { min: [-whole.w / 2, 0, -whole.d / 2], max: [whole.w / 2, whole.h, whole.d / 2] } : parts.length ? union((parts.some((q) => !q.through) ? parts.filter((q) => !q.through) : parts).map(partBox)) : { min: [0, 0, 0], max: [0, 0, 0] } };
   }
   memo.set(it, out);
   return out;

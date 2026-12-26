@@ -38,7 +38,8 @@ const str = (v: unknown) => v as string, ALU: Look = { m: "alu", f: "raw" };
 /** The colour a light looks when you see the lamp itself. */
 export const shade = (p: P) => { const o = str(p.tone), t = o === "own" ? ["2700", "3000", "4000", "5000", "6500"].reduce((a, b) => (Math.abs(+b - p.kelv) < Math.abs(+a - p.kelv) ? b : a)) : o; return t === "pick" ? str(p.tint) : ({ "2700": "#ffc98a", "3000": "#ffd7a3", "4000": "#fff0d9", "5000": "#fdf8f0", "6500": "#eef3ff" } as Record<string, string>)[t] ?? "#ffd7a3"; };
 
-const toneOf = (p: P) => (str(p.tone) === "own" ? p.kelv : +str(p.tone)), tapeOf = (p: P): Tape => { const t = tape(str(p.tape)); return t.id === "own" ? { ...t, w: p.ownw, lm: p.ownlm } : t; };
+export const toneOf = (p: P) => (str(p.tone) === "own" ? p.kelv : +str(p.tone));
+const tapeOf = (p: P): Tape => { const t = tape(str(p.tape)); return t.id === "own" ? { ...t, w: p.ownw, lm: p.ownlm } : t; };
 /** One straight strip. `at` is the middle of the face it is fixed to, `axis` the way it runs, `dir` the way it shines. */
 export function strip(k: Kit, p: P, id: string, en: string, ar: string, at: V3, axis: 0 | 1 | 2, length: number, dir: V3) {
   const t = tapeOf(p), c = channels[str(p.chan)] ?? channels.recess, cover = covers[str(p.cover)] ?? covers.opal, n = Math.hypot(...dir), d = dir.map((v) => v / n) as V3, L0 = Math.floor(length); if (L0 < 60) return;
