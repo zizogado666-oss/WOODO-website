@@ -92,7 +92,7 @@ It keeps sizes. If one would change, it says so beforehand.
 
 | Test | What was done | Result |
 | --- | --- | --- |
-| Graphics | Being drawn | |
+| Graphics | A kitchen and a bathroom with walnut, stone, steel, brass, glass, lit strips and sunlight, drawn as finished pictures and looked at closely | Pass after two repairs. See "What the pictures showed" |
 | Library | Every product built, drawn and compared; search, categories, filters, pictures, dragging and own models used by hand in the browser | Pass |
 | Bathroom | Vanity, mirror, basin, toilet, shower, glass, lights, wall and floor tiles in one room; all 17 kinds laid out and checked | Pass |
 | Drawing a room | Rectangle, L-shape of 5.2 by 3 m, a room with slanting walls; doors, windows, plan and 3D | Pass, to the millimetre |
@@ -114,9 +114,29 @@ Measured without a graphics card, where the processor has to draw everything. A 
 
 It answers and does not freeze. It is not smooth on a computer like this one.
 
+## What the pictures showed
+
+![Kitchen with one stone slab, walnut, glass, steel and lit strips](graphics/10-kitchen.jpg)
+
+![Bathroom with marble, brass, glass and a lit ceiling edge](graphics/11-bathroom.jpg)
+
+Quality "High Quality", 1920 by 1080, straight from the studio. Looking at them, and at the 240 pictures of the room gallery, brought out faults that no automatic test had seen. All are repaired:
+
+- Stone had a joint wherever the photograph of it ended, so a worktop looked tiled. A slab is now 1.6 by 3.2 m and lies in the middle of the piece.
+- In a picture from above, ceiling spots hung in the air as grey discs. They are left out when the ceiling is.
+- Shelves in the pantry, the shops, the cafés and the dressing rooms held books. They now hold what the room is for.
+- 26 gallery pictures of small rooms showed mostly wall. They are drawn from a better place.
+- After typing a number and pressing Enter, a slow computer pulled the cursor back into the field when another one had already been clicked.
+- The last column of the cost table was cut off on a window 1440 wide.
+
 ## Numbers of this run
 
-To follow.
+| | |
+| --- | --- |
+| Rules and sums | 263 of 263 pass |
+| Steps in the browser | 67 parts with more than 700 checks, every one passes in its latest run |
+| Run again after the last repairs | RERUN |
+| Desktop program | DESKTOP |
 
 ## Known limits
 

@@ -178,6 +178,7 @@ void slab(vec2 q, vec2 gx, vec2 gy, float seed, float px, out vec3 c, out vec3 d
 }
 /* p: the place in the material, n: which way the surface faces there, e: whether this is a raw edge of a sheet, how deep, and which part it is. */
 Skin skin(vec3 p, vec3 n, vec3 e, vec3 gx, vec3 gy){
+  e.z = floor(e.z * 64. + .5) / 64.; // the number of the piece is read off its corners, and the last digit wavers from point to point: enough for hsh() to give each point another part of the photograph
   vec4 k0 = K(0), k1 = K(1), k3 = K(3), k6 = K(6); Skin o; o.col = k0.rgb; o.rough = k0.w; o.bump = vec3(0.); o.joint = 0.;
   mat2 turn = mat2(K(10).x, K(10).y, -K(10).y, K(10).x); /* the pattern turned on the face */ if (K(10).y != 0.) { p.xy = turn * p.xy; n.xy = turn * n.xy; gx.xy = turn * gx.xy; gy.xy = turn * gy.xy; } float px = max(max(length(gx), length(gy)), 1e-3);
   if (k6.x > 1.5 && k6.x < 3.5) { // metal and glass

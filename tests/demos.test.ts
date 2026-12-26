@@ -42,3 +42,8 @@ test("the isometric view shows all three directions at one scale, from whichever
     assert.ok(Math.max(...seen) - Math.min(...seen) < 1e-9, seen.join()); assert.ok(Math.abs(Math.atan2(Math.sin(a - side), Math.cos(a - side))) < Math.PI / 4 + 1e-9);
   }
 });
+
+test("the shelves of the living room example hold books, not folded clothes", () => {
+  const { items } = demos.find((d) => d.id === "living")!.build((l) => l.en), of = (id: string) => items.filter((i) => i.kind === "piece" && i.tpl === id).length;
+  assert.equal(of("afolded"), 0); assert.ok(of("books") > 2, `${of("books")}`);
+});

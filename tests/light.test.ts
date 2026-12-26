@@ -7,7 +7,7 @@ import { answer, coves, lampKinds, lightAs, moodIds, moods, newLamp } from "../s
 import { formats, patterns, readLay } from "../src/components/pro/patterns.ts";
 import { blank, make, newPiece, readProject } from "../src/components/pro/project.ts";
 import { inside, lampAxes, MAX_LAMPS, newRoom, outline, readRoom, roomTypes, type LampKind } from "../src/components/pro/room.ts";
-import { numbers, ROWS } from "../src/components/pro/skin.ts";
+import { numbers, ROWS, SKIN } from "../src/components/pro/skin.ts";
 
 test("a surface keeps what was changed on it, and only that", () => {
   const plain: Look = { m: "walnut", f: "oil" }, rough = adjusted(plain, "rough", 0.8); assert.deepEqual(rough.adj, { rough: 0.8 }); assert.ok(!sameLook(plain, rough)); assert.deepEqual(adjusted(rough, "rough", undefined), plain);
@@ -45,4 +45,11 @@ test("the studio lights can be turned and dimmed round a piece", () => {
 });
 test("a strip of light takes the figures from its packet", () => {
   const it = newPiece([], "kwall", "kwall", { w: 1000, under: true, lunder: true, tape: "own", ownw: 20, ownlm: 2000, tone: "own", kelv: 3450 }), lamp = make(it).parts.find((p) => p.lamp?.fit?.tape === "own")?.lamp; if (lamp) { assert.equal(lamp.k, 3450); assert.ok(Math.abs(lamp.fit!.w / (lamp.fit!.mm / 1000) - 20) < 0.5); } else assert.fail(JSON.stringify(Object.keys(it.raw)));
+});
+
+test("a last digit that wavers does not give each point of a surface another part of the photograph", () => {
+  const F = Math.fround, fr = (v: number) => F(v - Math.floor(v)), hsh = (v: number[]) => { const [x, y, z] = v.map((c) => F(fr(F(F(c * F(0.3183099)) + F(0.1))) * 17)); return fr(F(F(F(x * y) * z) * F(F(x + y) + z))); }; // hsh() as a graphics card counts it
+  const rule = /e\.z = floor\(e\.z \* (\d+)\. \+ \.5\) \/ \1\.;/.exec(SKIN); assert.ok(rule, "the number of the piece is rounded first"); const k = +rule[1], steady = (v: number) => Math.floor(v * k + 0.5) / k;
+  let raw = 0; for (let i = 0; i < 200; i++) { const a = F(i * 0.4513 + 0.3), b = F(a + a * 1.2e-7), at = (v: number) => hsh([F(v + 0.71), 3.7, 9.1]); raw = Math.max(raw, Math.abs(at(a) - at(b))); if (Math.abs((a * k) % 1 - 0.5) > 0.01) assert.equal(at(steady(a)), at(steady(b)), `piece ${a}`); }
+  assert.ok(raw > 0.05, `without rounding the place jumps by ${raw}`);
 });
