@@ -436,6 +436,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
 
   /* ---------- Camera ---------- */
   const half = () => Math.tan(MathUtils.degToRad(persp.fov / 2));
+  let was: [number, number] | null = null; // the size of the picture the camera was last placed for
   const reach = () => (camera === persp ? persp.position.distanceTo(orbit.target) : flatCam.top / flatCam.zoom / half());
   function aim(dir: Vector3, dist: number) {
     if (camera === persp) persp.position.copy(orbit.target).addScaledVector(dir, dist);
@@ -469,7 +470,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     let turn = theta - s0.theta; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     const d1 = to.box ? room(to.box, new Vector3().setFromSpherical(new Spherical(1, phi, theta))) : d0;
     const at = (k: number) => { orbit.target.lerpVectors(t0, t1, k); aim(new Vector3().setFromSpherical(new Spherical(1, Math.min(Math.PI - 1e-4, Math.max(1e-4, s0.phi + (phi - s0.phi) * k)), s0.theta + turn * k)), d0 + (d1 - d0) * k); };
-    if (quick) { fly = null; at(1); return wake(3); }
+    if (to.box) was = [host.clientWidth, host.clientHeight]; if (quick) { fly = null; at(1); return wake(3); }
     const start = performance.now();
     fly = (now) => { const k = Math.min(1, Math.max(0, (now - start) / 420)); at(1 - (1 - k) ** 3); return k < 1; };
     wake(3);
@@ -702,9 +703,10 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   function size() {
     const W = host.clientWidth, H = host.clientHeight;
     if (!W || !H || filming) return;
-    const d = reach(), dir = heading();
+    // The design keeps its share of the shorter side, so opening a panel on a phone does not make it tiny. Whoever stands inside a room stays where they are.
+    const d = reach(), dir = heading(), free = !fly && !st?.walk && (!st?.room || away.length > 0), k = was && free ? (H * Math.min(...was)) / (was[1] * Math.min(W, H)) : 1; if (!was || free) was = [W, H];
     renderer.setSize(W, H, false); persp.aspect = W / H; persp.updateProjectionMatrix();
-    if (camera === flatCam) aim(dir, d);
+    if (camera === flatCam || k !== 1) aim(dir, d * k);
     wake(2);
   }
   persp.position.set(-1800, 1500, 2900);

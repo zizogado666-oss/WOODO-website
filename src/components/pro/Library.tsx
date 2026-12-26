@@ -16,7 +16,7 @@ export const lifted = { tpl: "" };
 export const Thumb = ({ id, src, className = "" }: { id: string; src?: string; className?: string }) => <img src={src ?? `/images/studio/t-${id}.webp`} alt="" loading="lazy" draggable={false} width={240} height={180} className={`aspect-[4/3] w-full bg-(--paper) object-cover ${className}`} />; // eslint-disable-line @next/next/no-img-element
 
 /** The picture that stands for a category. */
-const FACE: Record<CatId, string> = { kitchen: "ksink", bath: "vanity", bedroom: "bed", living: "tv", seating: "sofa3", dining: "dining", office: "desk", hall: "console", kids: "bunk", doors: "door", parts: "lg-taper", hardware: "h-round", lighting: "pendant", bathware: "toilet", kitchenware: "fridge", decor: "plant", outdoor: "gd-bench", shop: "reception", services: "outlet", people: "person" };
+const FACE: Record<CatId, string> = { kitchen: "ksink", bath: "vanity", bedroom: "bed", living: "tv", seating: "sofa3", dining: "dining", office: "desk", hall: "console", kids: "bunk", doors: "door", parts: "lg-taper", hardware: "h-round", lighting: "pendant", bathware: "toilet", kitchenware: "fridge", decor: "fig", outdoor: "gd-bench", shop: "reception", services: "outlet", people: "person" };
 /** Good pieces to begin with, until this device has its own history. */
 const FIRST = ["wardrobe", "nil", "bookcase", "tv", "bed", "coffee", "desk"], PAGE = 24;
 

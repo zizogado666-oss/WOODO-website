@@ -17,18 +17,18 @@ Started 26 December 2026 from commit `243ce16` (version 1.1.0). This page says w
 
 ## Gaps, and how each is closed
 
-| Asked for | State at the start | Design |
-|---|---|---|
-| Ten kinds of light | Eleven skies, but indoor sets looked alike because rooms had no light of their own | `moods.ts`: each kind sets the sky and lays out real ceiling lights in the room. Lights are part of the room, can be moved, aimed, dimmed and removed |
-| Material properties | Species, colour, finish, cut | `Look.adj`: roughness, relief, metal, polish, clearness, pattern size, turn, variation. Read by both ways of drawing |
-| Four qualities | Four, under other names | Fast preview, high quality, photorealistic, presentation render |
-| Start screen | Two cards and examples | Full start screen: projects with picture, size, date, search, sort, copy, rename, delete; gallery of rooms; guided steps |
-| Rooms | One room, one wall height, four shapes | Per-wall settings, any outline, columns and recesses, ceilings, floor levels, more openings, several rooms in one project. Old projects open as a project with one room |
-| Drawing | Drag a ready shape | Draw wall by wall with typed length and angle, snaps, plan picture underneath |
-| Corner corrector | None | `corners.ts` finds bad corners on boards, pieces and brought models; shows them; applies only after a yes; one step of undo |
-| Bathroom | A toilet, a tub, a screen and a cabinet | Own designer: layouts, fixtures made from numbers, tiles by wall, clearances, views, styles |
-| Library of 2,001 | 342 | More makers with real differences of build, one validated list, no renamed copies |
-| Final room cost and settings | Costs live in a workshop panel | A button on the main screen with a full report, and a settings screen that holds the price list, labour, waste, profit and exports |
+| Asked for | State at the start | Design | Result |
+|---|---|---|---|
+| Ten kinds of light | Eleven skies, but indoor sets looked alike because rooms had no light of their own | `moods.ts`: each kind sets the sky and lays out real ceiling lights in the room. Lights are part of the room, can be moved, aimed, dimmed and removed | Done. Twelve. `light`, `photo light` |
+| Material properties | Species, colour, finish, cut | `Look.adj`: roughness, relief, metal, polish, clearness, pattern size, turn, variation. Read by both ways of drawing | Done. `light`, `photo surface` |
+| Four qualities | Four, under other names | Fast preview, high quality, photorealistic, presentation render | Done. `photo render` |
+| Start screen | Two cards and examples | Full start screen: projects with picture, size, date, search, sort, copy, rename, delete; gallery of rooms; guided steps | Done. `rooms start` |
+| Rooms | One room, one wall height, four shapes | Per-wall settings, any outline, columns and recesses, ceilings, floor levels, more openings, several rooms in one project. Old projects open as a project with one room | Done. `shape`, `spaces`, `rooms spaces` |
+| Drawing | Drag a ready shape | Draw wall by wall with typed length and angle, snaps, plan picture underneath | Done. `rooms draw`, `rooms import` |
+| Corner corrector | None | `corners.ts` finds bad corners on boards, pieces and brought models; shows them; applies only after a yes; one step of undo | Done. `corners` in both kinds of test |
+| Bathroom | A toilet, a tub, a screen and a cabinet | Own designer: layouts, fixtures made from numbers, tiles by wall, clearances, views, styles | Done. `bath` in both kinds of test |
+| Library of 2,001 | 342 | More makers with real differences of build, one validated list, no renamed copies | Done. 2,513 offered, 2,180 by the strictest count |
+| Final room cost and settings | Costs live in a workshop panel | A button on the main screen with a full report, and a settings screen that holds the price list, labour, waste, profit and exports | Done. `cost` in both kinds of test |
 
 ## Decisions
 
@@ -36,3 +36,5 @@ Started 26 December 2026 from commit `243ce16` (version 1.1.0). This page says w
 - **No invented numbers.** A missing price is named, never guessed. A size nobody confirmed says so.
 - **Change only with a yes.** Corrections, layouts and fixes go through the existing try-out bar: keep, go back, compare.
 - **Counting products.** Two products count as two only if their build differs: another maker, another arrangement of parts, or another type of thing. A colour or a size alone is a variant of the same product.
+
+What each check showed, with the figures and what is still weak, is in `acceptance.md`.

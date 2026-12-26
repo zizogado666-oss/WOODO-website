@@ -56,7 +56,7 @@ State on 26 December 2026, branch `studio-pro`, page `/en/studio/pro` and `/ar/s
 
 | Requirement | State | Notes |
 | --- | --- | --- |
-| 138 materials: 40 solid woods, 38 boards, metals, glass, stone, fabrics, leather | Done | Drawn by formula: true scale, grain along the board, end grain, knots, four cuts |
+| 147 materials: 40 solid woods, 38 boards, metals, glass, stone, fabrics, leather | Done | Wood, stone and cloth cut from photographs at true scale, grain along the board, end grain, four cuts |
 | HDF, OSB, fire-retardant, moisture-resistant, marine, veneered and laminate boards | Done | Weights and stiffness are typical book values |
 | 11 finishes, any paint colour, own material from a photo | Done | |
 | Put on one part, a piece, all alike, the choice, the whole project; copy and paste a look; compare; exchange everywhere | Done | One look for a whole board. Two faces of the same board cannot differ |
@@ -145,15 +145,17 @@ One list of items is the only truth. The picture, the cut list, the light, the c
 
 | Layer | Files in `src/components/pro/` |
 | --- | --- |
-| Project, undo, saving, links | `project.ts`, `store.ts`, `saving.ts`, `versions.ts`, `share.ts` |
-| Models from settings | `kit.ts`, `furniture.ts`, `families.ts`, `cabinetry.ts`, `bays.ts`, `joinery.ts`, `goods.ts`, `props.ts`, `more.ts` |
-| Catalogue and own models | `catalogue.ts`, `models.ts` |
-| Materials, shapes and drawing | `materials.ts`, `wood.ts`, `shapes.ts`, `stage.ts`, `rays.ts`, `lens.ts`, `modes.ts`, `section.ts`, `film.ts` |
-| Light | `lights.ts`, `glow.ts` |
-| Rooms and fitting | `room.ts`, `shell.ts`, `fit.ts`, `fitting.ts`, `rules.ts`, `kitchen.ts`, `robes.ts`, `tops.ts`, `appliances.ts` |
-| Automatic design and commands | `auto.ts`, `styles.ts`, `demos.ts`, `assist.ts`, `arrange.ts` |
+| Project, undo, saving, links | `project.ts`, `spaces.ts`, `store.ts`, `saving.ts`, `versions.ts`, `share.ts`, `pack.ts` |
+| Models from settings | `kit.ts`, `furniture.ts`, `families.ts`, `cabinetry.ts`, `bays.ts`, `joinery.ts`, `goods.ts`, `props.ts`, `more.ts`, `moulds.ts`, `solid.ts`, `made.ts`, and `library/`: products written as short texts, one file for each family |
+| Catalogue and own models | `catalogue.ts`, `taxonomy.ts`, `facts.ts`, `models.ts`, `mend.ts`, `library/tally.ts` (written by `scripts/library.mjs`) |
+| Materials, shapes and drawing | `materials.ts`, `scans.ts`, `skin.ts`, `wood.ts`, `patterns.ts`, `shapes.ts`, `stage.ts`, `views.ts`, `camera.ts`, `rays.ts`, `trace.ts`, `lens.ts`, `tone.ts`, `modes.ts`, `section.ts`, `film.ts` |
+| Light | `moods.ts`, `lights.ts`, `glow.ts`, `cast.ts` |
+| Rooms and fitting | `room.ts`, `rooms.ts`, `ceiling.ts`, `roomcheck.ts`, `planfile.ts`, `homes.ts`, `shell.ts`, `fit.ts`, `fitting.ts`, `rules.ts`, `kitchen.ts`, `robes.ts`, `tops.ts`, `appliances.ts` |
+| Bathroom | `bath.ts`, `bathroom.ts`, `bathkit.ts`, `sanitary.ts`, `vanity.ts`, `bathlook.ts`, `bathlight.ts`, `bathcheck.ts` |
+| Corner corrector | `corners.ts` |
+| Automatic design and commands | `auto.ts`, `planner.ts`, `layouts.ts`, `styles.ts`, `demos.ts`, `assist.ts`, `arrange.ts` |
 | Workshop | `making.ts`, `workshop.ts`, `nest.ts`, `files.ts`, `release.ts` |
-| Money | `pricelist.ts`, `costing.ts`, `buying.ts` |
+| Money | `pricelist.ts`, `costing.ts`, `roomcost.ts`, `pricing.ts`, `money.ts`, `buying.ts` |
 | Screens | the `.tsx` files, joined in `Workspace.tsx` |
 
 - A new product is one line in `more.ts`; the bought or imported ones need no code at all.
@@ -163,13 +165,10 @@ One list of items is the only truth. The picture, the cut list, the light, the c
 
 ## 4. Quality report
 
-Tested on 25 December 2026 in Chromium, on a computer without a graphics card, on the finished build.
+The run of the present version, with what was asked for and what showed it, is in `acceptance.md`. The rows below were measured on 25 December 2026, on an earlier version, and have not been repeated. The picture has become 16 to 33% heavier to draw since then, because of the better light and materials.
 
 | Test | Result |
 | --- | --- |
-| Rules and sums (`node --test tests/*.test.ts`) | 146 of 146 pass |
-| Used like a person would, in the browser: 33 groups | 400 of 400 checks pass |
-| After the last printing fix, the 8 groups that touch printing again | 158 of 158 pass |
 | Printed papers measured in the real PDF, English and Arabic | A 53.3 mm line prints as 53.3 to 53.4 mm. No page is shrunk |
 | DXF files read by a separate program (ezdxf) | 0 errors |
 | Label codes read back from pictures | 20 of 21 |
