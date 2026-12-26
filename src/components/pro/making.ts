@@ -83,7 +83,9 @@ const unturned = (p: Plank, { x, z, a }: NonNullable<Plank["swing"]>): Plank => 
 /** The edge of a board that is not a plain rectangle, measured like its holes: x from S1, y from L1. */
 export const outlineOf = (p: Plank): [number, number][] | null => (p.shape === "snip" ? snipped(p).map(([x, z]) => (p.grain === 0 ? [x, z] : [z, x])) : null);
 /** Weight of one board in kilograms. */
-export const kgOf = (p: Plank) => ((p.size[0] * p.size[1] * p.size[2] * bulk(p)) / 1e9) * material(p.look.m).density;
+/** Metal from 16 mm up is tube or folded sheet, never a solid block. shortcut: walls taken as 2 mm for tube and 4 mm for shaped bases, ask for a figure per part once a metal workshop has given one. */
+const hollow = (p: Plank) => { const [t, w, l] = [...p.size].sort((a, b) => a - b); return material(p.look.m).kind !== "metal" || t < 16 ? 1 : p.shape === "cast" ? Math.min(1, (8 * 0.8 * (l * w + l * t + w * t)) / (l * w * t)) : 1 - ((w - 4) * (t - 4)) / (w * t); };
+export const kgOf = (p: Plank) => ((p.size[0] * p.size[1] * p.size[2] * bulk(p) * hollow(p)) / 1e9) * material(p.look.m).density;
 
 function work(it: Item, s: Shop): Made {
   const out: Made = { works: [], ware: [], joints: 0, extra: {}, hinges: [], warn: [] }; if (it.kind !== "piece" || isProp(it)) return out;
@@ -102,7 +104,7 @@ function work(it: Item, s: Shop): Made {
       const pt = (along: number, across = mid, depth = 0) => { const q = [0, 0, 0]; q[c] = along; q[fa.thin] = across; q[a] = side > 0 ? hi(A, a) - depth : lo(A, a) + depth; return q; }, tA = fa.t, tB = F.get(B)!.t, onB = face(B, a, -side as 1 | -1), onA = face(A, a, side);
       if (gap > 0.4) { // a loose shelf: it stands on pins
         if (A.role !== "body" || a === 1 || fa.thin !== 1 || !has("pin")) continue; const under = lo(A, 1), rows = to - from < 150 ? [(from + to) / 2] : [from + rule(s, "row"), to - rule(s, "row")]; // measured on the shelf, whose front is set back with the cabinet's own
-        for (const z of rows) for (let n = -rule(s, "spare"); n <= rule(s, "spare"); n++) { const y = under - 2.5 + n * 32; if (y > lo(B, 1) + 20 && y < hi(B, 1) - 20) put(B, onB, "pin", pt(z, y), 5, 12); } continue;
+        for (const z of rows) for (let n = -rule(s, "spare"); n <= rule(s, "spare"); n++) { const y = under - 2.5 + n * 32; if (y > lo(B, 1) + 20 && y < hi(B, 1) - 20) put(B, onB, "pin", pt(z, y), 5, Math.min(12, tB - 3)); } continue;
       }
       if (tB < 12 || tA < 12) { // a thin back or drawer bottom is screwed on
         const at = spread(from, to, rule(s, "back")); if (tB < 12 && tA >= 12) { for (const q of at) put(B, onB, "screw", pt(q), 4, 0); need(WARE.back(), at.length); out.joints++; } continue;
@@ -117,7 +119,7 @@ function work(it: Item, s: Shop): Made {
       if (joint === "confirmat") { for (const q of at) { put(B, onB, "screw", pt(q), 7, 0); put(A, onA, "pilot", pt(q), 5, 50 - tB); } need(WARE.confirmat(), at.length); if (tA < 16) out.warn.push(both(["A 7 mm confirmat screw splits boards thinner than 16 mm.", "مسمار الكونفيرمات ٧ مم يشق الألواح الأرفع من ١٦ مم."])); }
       if (joint === "screw") { for (const q of at) { put(B, onB, "screw", pt(q), 4.5, 0); put(A, onA, "pilot", pt(q), 3, 50 - tB); } need(WARE.screw(), at.length); }
       if (joint === "pocket") { for (const q of at) put(A, "back", "pocket", pt(q, mid, 38), 9.5, tA * 0.75); need(WARE.pocket(), at.length); }
-      if (joint === "biscuit") { for (const q of at) { put(B, onB, "slot", pt(q), 4, 12); put(A, onA, "slot", pt(q), 4, 12); } need(WARE.biscuit(), at.length); }
+      if (joint === "biscuit") { for (const q of at) { put(B, onB, "slot", pt(q), 4, Math.min(12, tB - 3)); put(A, onA, "slot", pt(q), 4, 12); } need(WARE.biscuit(), at.length); }
       if (joint === "dado") { const deep = Math.min(rule(s, "dado"), tB / 2), fb = F.get(B)!, e = (out.extra[A.key] ??= [0, 0]); put(B, onB, "groove", pt((from + to) / 2), r1(tA), deep, c === fb.grain ? [r1(to - from), r1(tA)] : [r1(tA), r1(to - from)]); e[a === fa.grain ? 0 : 1] += deep; }
     }
   }

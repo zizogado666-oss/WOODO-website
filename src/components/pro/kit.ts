@@ -29,6 +29,7 @@ export type Part = {
   through?: boolean; // hangs through an opening in what lies on top, so meeting it is no clash
   fixed?: Look; // a bought part keeps its own material
   into?: number; // how far it goes into a groove on every side, beyond the size drawn
+  faces?: number; // drawn once, right through a door: really a piece this thick on each of its two faces
   /** Edges shaped other than usual, and mitred ends. */ edge?: Edge; mitre?: Mitre[];
   size: V3; pos: V3; grain: 0 | 1 | 2; band?: Side[]; note?: L;
 };

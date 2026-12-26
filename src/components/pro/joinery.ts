@@ -51,8 +51,8 @@ export function handle(k: Kit, id: string, style: string, x: number, y: number, 
     metal("", "Cup pull", "مقبض نصف دائرة", [96, 40, 26], [x, y, z + 13], { shape: "ware", pose: "cup" });
     k.need("cup", "Cup pull, 96 mm", "مقبض نصف دائرة ٩٦ مم", 1);
   } else if (style === "tab") {
-    metal("", "Leather strap", "سير جلد", [130, 24, 3], [x, y, z + 9], { shape: "bend", k: -16, fixed: { m: "leather", f: "raw" }, ...(upright ? { tilt: [0, 0, 90] as V3 } : {}) });
-    for (const [n, a] of [["a", -1], ["b", 1]] as const) metal(`-${n}`, "Strap screw", "برغي السير", [11, 11, 5], [x + (upright ? 0 : a * 56), y + (upright ? a * 56 : 0), z + 11], { ...rod(2), ...small });
+    metal("", "Leather strap", "سير جلد", [130, 24, 3], [x, y, z + 1.6], { shape: "bend", k: -16, fixed: { m: "leather", f: "raw" }, ...(upright ? { tilt: [0, 0, 90] as V3 } : {}) });
+    for (const [n, a] of [["a", -1], ["b", 1]] as const) metal(`-${n}`, "Strap screw", "برغي السير", [11, 11, 5], [x + (upright ? 0 : a * 56), y + (upright ? a * 56 : 0), z + 4.4], { ...rod(2), ...small });
     k.need("strap-pull", "Leather strap handle, 130 mm", "مقبض سير جلد ١٣٠ مم", 1);
   } else if (style === "edge") { // a folded plate over the edge that opens
     if (!s) upright = false; // a pull-out opens towards you, so its edge pull goes on top

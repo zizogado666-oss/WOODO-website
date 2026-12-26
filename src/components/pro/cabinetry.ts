@@ -203,7 +203,7 @@ const unit: Gen = {
     if (kind === "blind") { // one end runs into the corner; the next run of units covers it
       const s = p.side === ("left" as unknown as number) ? -1 : 1, hide = Math.min(p.bw, w - 300), x0 = s < 0 ? -w / 2 + hide : -w / 2, x1 = s < 0 ? w / 2 : w / 2 - hide; body(true); door("door", x0, x1, y0, h, 1, s < 0);
       k.add("cover", "Fixed front", "واجهة ثابتة", "front", [hide - gap, h - y0 - gap, t], [s * (w / 2 - hide / 2), (h + y0) / 2, zf + 2 + t / 2], 1, ["x-", "x+", "y-", "y+"]);
-      if (p.inside === ("trays" as unknown as number)) { for (const [i, y] of [yb + 60, (yb + yt) / 2 + 20].entries()) bought(k, `tray${i}`, "Swing-out tray", "صينية دوارة", STEEL, [Math.min(w - 80, 760), 60, 420], [s * 40, y, zf - 260], { shape: "soft", axis: 1, k: 60 }); k.need("corner-trays", "Swing-out corner trays (set of two)", "صواني ركن دوارة للخارج (طقم)", 1); } else shelves("shelf", yb, yt, p.shelves);
+      if (p.inside === ("trays" as unknown as number)) { for (const [i, y] of [yb + 60, (yb + yt) / 2 + 20].entries()) bought(k, `tray${i}`, "Swing-out tray", "صينية دوارة", STEEL, [Math.min(w - 80, 760), 60, 420], [s * 40, y, zf - 260], { shape: "soft", axis: 1, k: 60 }); bought(k, "swing-post", "Swing post", "عمود دوران", STEEL, [22, yt - yb, 22], [s * 40, (yb + yt) / 2, zf - 260], { shape: "cyl", axis: 1 }); k.need("corner-trays", "Swing-out corner trays (set of two)", "صواني ركن دوارة للخارج (طقم)", 1); } else shelves("shelf", yb, yt, p.shelves);
       if (w - hide < 380) k.warn("The door is narrow for reaching into the corner. 400 mm or more is easier.", "الباب ضيق للوصول إلى الركن. ٤٠٠ مم أو أكثر أسهل.");
     }
     plinth();

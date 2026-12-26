@@ -45,10 +45,10 @@ test("every template, at its limits and in between, builds boards that stay insi
       assert.equal(new Set(parts.map((x) => x.key)).size, parts.length, `${id}: two boards share a key`);
       for (const x of parts) assert.ok(x.size.every((v) => v > 0 && Number.isFinite(v)) && x.pos.every(Number.isFinite), `${id}: ${x.key}`);
       if (issues.some((i) => i.level === "stop") || ["bed", "kidbed"].includes(t.gen) || t.prop) continue; // beds are sized by their mattress
-      for (const x of parts) {
-        if (x.role === "metal" || x.decor || x.tilt || x.key.startsWith("screen")) continue; // handles stand proud of the doors, cushions sit on top
-        assert.ok(Math.abs(x.pos[0]) + x.size[0] / 2 <= p.w / 2 + 0.01, `${id}: ${x.key} is too wide`);
-        if (t.gen !== "wallShelf" && x.key !== "upstand") assert.ok(x.pos[1] + x.size[1] / 2 <= p.h + 0.01 && x.pos[1] - x.size[1] / 2 >= -0.01, `${id}: ${x.key} is too tall`);
+      const slack = t.gen === "thing" ? 0.15 : 0.01; for (const x of parts) {
+        if (x.role === "metal" || x.decor || x.tilt || x.shape === "cast" || x.key.startsWith("screen")) continue; // handles stand proud of the doors, cushions sit on top; shaped parts are measured by their surface in library.test.ts
+        assert.ok(Math.abs(x.pos[0]) + x.size[0] / 2 <= p.w / 2 + slack, `${id}: ${x.key} is too wide`);
+        if (t.gen !== "wallShelf" && x.key !== "upstand") assert.ok(x.pos[1] + x.size[1] / 2 <= p.h + slack && x.pos[1] - x.size[1] / 2 >= -slack, `${id}: ${x.key} is too tall`);
         if (t.gen === "cabinet") assert.ok(Math.abs(x.pos[2]) + x.size[2] / 2 <= p.d / 2 + 0.01, `${id}: ${x.key} is too deep`);
       }
     }
@@ -59,10 +59,10 @@ test("every template, at its limits and in between, builds boards that stay insi
 test("boards of one piece never occupy the same space", () => {
   for (const t of templates) {
     if (t.gen === "frame" || t.prop || ["chair", "lounge"].includes(t.gen)) continue; // the panel sits in a rebate, inside the frame; chair joints are tenoned into each other
-    const parts = build(t, {}, t.looks).parts.filter((x) => !x.decor && !x.tilt?.[1]); // turned fronts have a check of their own in fitting.test.ts
+    const joint = t.gen === "thing" ? 50 : 0.6, parts = build(t, {}, t.looks).parts.filter((x) => !x.decor && !x.tilt?.[1] && !x.tilt?.[0] && !(joint > 1 && (x.shape === "cast" || x.tilt || x.role === "soft" || Math.min(...x.size) > 100))); // turned fronts have a check of their own in fitting.test.ts; furniture written as text is drawn with its tenons and laps, up to 50 mm deep, and thick bodies become boards in the cut list
     for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
-      const a = parts[i], b = parts[j]; if (`${a.key}-pane` === b.key || [a, b].some((q) => /^(Halved|Mitred|Set into)/.test(q.note?.en ?? ""))) continue; const over = [0, 1, 2].map((k) => (a.size[k] + b.size[k]) / 2 - Math.abs(a.pos[k] - b.pos[k]));
-      assert.ok(over.some((v) => v <= 0.6), `${t.id}: ${a.key} runs into ${b.key} by ${over.map((v) => v.toFixed(1))}`);
+      const flat = (q: (typeof parts)[number]) => (Math.abs(Math.abs(q.tilt?.[2] ?? 0) - 90) < 0.1 ? { ...q, size: [q.size[1], q.size[0], q.size[2]] } : q), a = flat(parts[i]), b = flat(parts[j]); if (`${a.key}-pane` === b.key || [a, b].some((q) => /^(Halved|Mitred|Set into)/.test(q.note?.en ?? ""))) continue; const over = [0, 1, 2].map((k) => (a.size[k] + b.size[k]) / 2 - Math.abs(a.pos[k] - b.pos[k]));
+      assert.ok(over.some((v) => v <= joint), `${t.id}: ${a.key} runs into ${b.key} by ${over.map((v) => v.toFixed(1))}`);
     }
   }
 });

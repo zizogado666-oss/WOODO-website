@@ -19,15 +19,16 @@ export const costParts: Record<Part, L> = { boards: { en: "Boards and materials"
 export type CostLine = { key: string; name: L; qty: number; per: L; price: Price | null; total: number; part: Part; /** How the quantity was found. */ how: L };
 export type Sale = { buyer: Buyer; /** % off the price. */ off: number };
 export const saleDefaults: Sale = { buyer: "retail", off: 0 };
-export const PER = { sheet: { en: "sheet", ar: "لوح" }, m3: { en: "m³", ar: "م³" }, m: { en: "m", ar: "م" }, m2: { en: "m²", ar: "م²" }, each: { en: "each", ar: "قطعة" }, hour: { en: "hour", ar: "ساعة" }, order: { en: "order", ar: "طلب" } };
+export const PER = { sheet: { en: "sheet", ar: "لوح" }, m3: { en: "m³", ar: "م³" }, m: { en: "m", ar: "م" }, m2: { en: "m²", ar: "م²" }, kg: { en: "kg", ar: "كجم" }, each: { en: "each", ar: "قطعة" }, hour: { en: "hour", ar: "ساعة" }, order: { en: "order", ar: "طلب" } };
 const n1 = (v: number) => `${+v.toFixed(v < 10 ? 2 : 1)}`;
 
+export const FOAM = { en: "Foam or filling", ar: "إسفنج أو حشو" };
 /** Quantities of everything a job uses, before any price. The same function serves the whole project and one piece of it. */
 function counted(rows: Row[], ware: Ware[]) {
-  const sum = (pick: (r: Row) => [string, number] | null) => { const m = new Map<string, number>(); for (const r of rows) { const x = pick(r); if (x && x[1] > 0) m.set(x[0], (m.get(x[0]) ?? 0) + x[1]); } return m; }, kind = (r: Row) => material(r.look.m).kind, flat = (r: Row) => (r.qty * r.l * r.w) / 1e6;
+  const sum = (pick: (r: Row) => [string, number] | null) => { const m = new Map<string, number>(); for (const r of rows) { const x = pick(r); if (x && x[1] > 0) m.set(x[0], (m.get(x[0]) ?? 0) + x[1]); } return m; }, kind = (r: Row) => material(r.look.m).kind, flat = (r: Row) => (r.qty * r.l * r.w) / 1e6, round = (r: Row) => (r.qty * 2 * (r.l * r.w + r.l * r.t + r.w * r.t)) / 1e6;
   return {
     sheet: sum((r) => (kind(r) === "sheet" ? [`sheet:${r.look.m}:${r.t}`, (r.qty * r.cl * r.cw) / 1e6] : null)), solid: sum((r) => (kind(r) === "solid" ? [`solid:${r.look.m}`, (r.qty * r.l * r.w * r.t) / 1e9] : null)), band: sum((r) => [`band:${r.look.m}`, (r.qty * (r.long * r.l + r.short * r.w + (r.snip ?? 0))) / 1000]), glass: sum((r) => (kind(r) === "glass" ? [`glass:${r.look.m}`, flat(r)] : null)),
-    other: sum((r) => (["stone", "fabric"].includes(kind(r)) ? [`${kind(r)}:${r.look.m}`, flat(r)] : null)), finish: sum((r) => (r.bought || r.look.f === "raw" ? null : [`finish:${r.look.f}`, (r.qty * 2 * (r.l * r.w + r.l * r.t + r.w * r.t)) / 1e6])), ware,
+    other: sum((r) => (kind(r) === "fabric" && r.t > 25 ? [`fabric:${r.look.m}`, round(r)] : ["stone", "fabric"].includes(kind(r)) || (r.own && kind(r) === "other" && r.look.m !== "led") ? [`${kind(r)}:${r.look.m}`, flat(r)] : null)), foam: sum((r) => (kind(r) === "fabric" && r.t > 25 ? ["foam", (r.qty * r.l * r.w * r.t) / 1e9] : null)), metal: sum((r) => (r.own && kind(r) === "metal" ? [`metal:${r.look.m}`, r.qty * r.kg] : null)), finish: sum((r) => (r.bought || r.look.f === "raw" ? null : [`finish:${r.look.f}`, round(r)])), ware,
   };
 }
 export type Costs = ReturnType<typeof costs>;
@@ -46,6 +47,8 @@ export function costs(project: Pick<Project, "items" | "hours">, prices: Prices,
   for (const [k, v] of q.solid) line(k, { en: `${M(k).en}, with ${prices.waste}% waste`, ar: `${M(k).ar}، مع هالك ${prices.waste}%` }, v * (1 + prices.waste / 100), PER.m3, "boards", { en: `${v.toFixed(4)} m³ finished, plus ${prices.waste}%`, ar: `${v.toFixed(4)} م³ صافي، زائد ${prices.waste}%` });
   for (const [k, v] of q.band) line(k, { en: `Edge banding, ${M(k).en}`, ar: `شريط حافة، ${M(k).ar}` }, v, PER.m, "finish", { en: "Every banded edge in the cut list", ar: "كل الحواف المغطاة في قائمة القطع" });
   for (const [k, v] of [...q.glass, ...q.other]) line(k, M(k), v, PER.m2, "boards", { en: "Finished area of its parts", ar: "المساحة الصافية للقطع" });
+  for (const [k, v] of q.metal) line(k, { en: `Metal work, ${M(k).en}`, ar: `شغل معادن، ${M(k).ar}` }, v, PER.kg, "boards", { en: "Weight worked out from the shapes, as tube and sheet", ar: "الوزن محسوب من الأشكال، كمواسير وصاج" });
+  for (const [k, v] of q.foam) line(k, FOAM, v, PER.m3, "boards", { en: "Inside of the upholstered parts", ar: "حشو الأجزاء المنجدة" });
   for (const w of ware) line(`ware:${w.key}`, w.name, w.qty, w.per ? PER[w.per] : PER.each, "hardware", { en: "Counted in the design", ar: "معدود من التصميم" });
   for (const [k, v] of q.finish) { const f = finish(k.split(":")[1] as Look["f"]).label; line(k, { en: `Finishing: ${f.en}`, ar: `تشطيب: ${f.ar}` }, v, PER.m2, "finish", { en: "Both faces and all edges of the boards", ar: "الوجهان وكل حواف الألواح" }); }
   line("labour", { en: "Labour", ar: "المصنعية" }, hours, PER.hour, "work", project.hours > 0 ? { en: `Hours you typed. The work steps come to ${n1(worked)}.`, ar: `ساعات كتبتها. خطوات العمل تعطي ${n1(worked)}.` } : { en: "Estimated from the work steps", ar: "تقدير من خطوات العمل" });

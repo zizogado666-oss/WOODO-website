@@ -11,7 +11,7 @@ test("every product in the library meets the standard: sound surfaces, rounded e
 });
 
 test("a product added by hand starts above the floor and under the ceiling", () => {
-  const bad = templates.filter((t) => t.gen !== "model" && t.id !== "stairs").filter((t) => { const b = worldBox(newPiece([], t.id, t.id)); return b.min[1] < -3 || b.max[1] > 2800; }).map((t) => t.id);
+  const bad = templates.filter((t) => t.gen !== "model" && t.id !== "stairs" && t.sub !== "stairs").filter((t) => { const b = worldBox(newPiece([], t.id, t.id)); return b.min[1] < -3 || b.max[1] > 2800; }).map((t) => t.id);
   assert.deepEqual(bad, []);
 });
 

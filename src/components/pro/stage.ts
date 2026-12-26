@@ -73,7 +73,7 @@ export type Stage = ReturnType<typeof createStage>;
 
 const VIEWS: Record<ViewName, [phi: number, theta: number]> = { iso: [1.05, -0.62], front: [Math.PI / 2, 0], back: [Math.PI / 2, Math.PI], left: [Math.PI / 2, -Math.PI / 2], right: [Math.PI / 2, Math.PI / 2], top: [0.0001, 0], bottom: [Math.PI - 0.0001, 0] };
 const EDGES = [0, 1, 1, 3, 3, 2, 2, 0, 4, 5, 5, 7, 7, 6, 6, 4, 0, 4, 1, 5, 2, 6, 3, 7];
-const v3 = (a: V3) => new Vector3(...a);
+const v3 = (a: V3) => new Vector3(...a), EAST = new Vector3(1, 0, 0), HIGH = new Vector3(0, 1, 0);
 
 /** The drawing surface. It draws only when something changes, and throws when WebGL is not available. */
 export function createStage(host: HTMLElement, hooks: Hooks) {
@@ -245,9 +245,9 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
         m.visible = !d.gone && !(st.alone && picked && st.part && st.part !== d.part); m.material = modes.wear(m, st.show, d.lamp ? surface(d.look, burns(n, d.lamp) ? "lamp" : "") : d.own);
         m.position.copy(d.at); m.rotation.set(0, 0, 0); if (d.tilt && !n.one) m.rotation.set(...((d.tilt as V3).map(MathUtils.degToRad) as V3));
         if (st.ajar.includes(n.item.id)) { // doors on their hinges, drawers and sliding doors on their runners
-          if (d.slide) m.position.add(v3(d.slide));
-          else if (d.swing?.up) { const { x, z, a } = d.swing, t = MathUtils.degToRad(a), y = d.at.y - x, q = d.at.z - z; m.position.set(d.at.x, x + y * Math.cos(t) - q * Math.sin(t), z + y * Math.sin(t) + q * Math.cos(t)); m.rotation.x += t; }
-          else if (d.swing) { const { x, z, a } = d.swing, t = MathUtils.degToRad(a); m.position.set(x + (d.at.x - x) * Math.cos(t) + (d.at.z - z) * Math.sin(t), d.at.y, z - (d.at.x - x) * Math.sin(t) + (d.at.z - z) * Math.cos(t)); m.rotation.y += t; }
+          if (d.swing?.up) { const { x, z, a } = d.swing, t = MathUtils.degToRad(a), y = d.at.y - x, q = d.at.z - z; m.position.set(d.at.x, x + y * Math.cos(t) - q * Math.sin(t), z + y * Math.sin(t) + q * Math.cos(t)); m.rotateOnWorldAxis(EAST, t); }
+          else if (d.swing) { const { x, z, a } = d.swing, t = MathUtils.degToRad(a); m.position.set(x + (d.at.x - x) * Math.cos(t) + (d.at.z - z) * Math.sin(t), d.at.y, z - (d.at.x - x) * Math.sin(t) + (d.at.z - z) * Math.cos(t)); m.rotateOnWorldAxis(HIGH, t); }
+          if (d.slide) m.position.add(v3(d.slide)); // a folding leaf turns and travels
         }
         if (st.apart > 0 && n.group.children.length > 1) { const o = (d.at as Vector3).clone().sub(c); m.position.add(o.set(o.x * 0.7, o.y * 0.55, o.z * 1.5).multiplyScalar(st.apart)); }
       }

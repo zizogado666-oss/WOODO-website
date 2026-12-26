@@ -88,13 +88,13 @@ const cabinet: Gen = {
     if (p.base === "wall") k.need("hanger", "Cabinet wall hanger (pair)", "علّاقة حائط (زوج)", Math.max(1, Math.ceil(w / 1000)));
     else if (h > 1000 && h > 3 * d) { k.need("tip", "Anti-tip wall bracket", "زاوية تثبيت بالحائط", 2); k.warn("Tall and shallow: fix it to the wall so it cannot tip over.", "القطعة طويلة وقليلة العمق: ثبّتها في الحائط حتى لا تنقلب."); }
 
-    const F0 = y0, f1 = p.over ? h - t : h, only = p.drawers > 0 && p.doors === 0 && p.shelves === 0; // drawers alone share the whole height
+    const F0 = y0, f1 = p.over ? h - t : h, alone = p.drawers > 0 && p.doors === 0 && p.shelves === 0; // drawers alone share the whole height, and so do drawers that leave less than a hand under them
     if (bays.some((b) => b < 80)) k.stop("A bay is too narrow. Give the bays less width, or widen the cabinet.", "أحد الأقسام ضيق جدًا. قلّل عرض الأقسام أو زد عرض الوحدة.");
     for (let i = 0; i < cols; i++) {
       const bay = bays[i], x0 = at[i], x1 = x0 + bay, cx = (x0 + x1) / 2, own = p[`b${i + 1}`] as unknown as string, loft = p.doors && !sliding && h >= 1600 && p.loft >= 150 ? p.loft : 0;
       const e0 = i === 0 ? -w / 2 : x0 - t / 2, e1 = i === cols - 1 ? w / 2 : x1 + t / 2; // fronts meet over the middle of an upright
       const edge = i === 0 || i === cols - 1, has = p.drawers > 0 && (cols === 1 || p.where === "all" || (p.where === "outer" ? edge : !edge));
-      const n = has ? p.drawers : 0, tile = only ? (f1 - F0) / Math.max(1, n) : p.dh, under = !!p.dlow && n > 0 && !only, f0 = under ? F0 + n * tile : F0, yb = under ? f0 + t / 2 : y0 + t, low = n && !under ? f1 - n * tile : loft ? f1 - loft : f1; // low: where the drawers above end; f0: where the ones below do
+      const n = has ? p.drawers : 0, rest = f1 - F0 - n * p.dh, only = alone || (n > 0 && !sliding && own === "auto" && rest < 120), tile = only ? (f1 - F0) / Math.max(1, n) : p.dh, under = !!p.dlow && n > 0 && !only, f0 = under ? F0 + n * tile : F0, yb = under ? f0 + t / 2 : y0 + t, low = n && !under ? f1 - n * tile : loft ? f1 - loft : f1; // low: where the drawers above end; f0: where the ones below do
       const hung = i < p.rails && h >= 1200;
       if (under && low - f0 < 120) { k.stop("The drawers take all the height. Use fewer or lower drawers.", "الأدراج تأخذ الارتفاع كله. استخدم أدراجًا أقل أو أقصر."); break; }
       for (let j = 0; j < n; j++) {
@@ -333,12 +333,12 @@ const frame: Gen = {
 const gens = { cabinet, vanity: vanityOf(cabinet), table, wallShelf, slatted, bed, frame, ...kitchenGens, ...madeGens, ...lightGens, ...propGens, ...familyGens, ...goodsGens, ...sanitaryGens, ...bathGens, thing };
 export type GenId = keyof typeof gens;
 
-export type Group = "living" | "bedroom" | "dining" | "office" | "kitchen" | "appliance" | "wall" | "seat" | "light" | "decor" | "build" | "people" | "hall" | "kids" | "bath" | "shop" | "free" | "power" | "hardware";
+export type Group = "living" | "bedroom" | "dining" | "office" | "kitchen" | "appliance" | "wall" | "seat" | "light" | "decor" | "build" | "people" | "hall" | "kids" | "bath" | "shop" | "free" | "power" | "hardware" | "outdoor";
 export const groups: Record<Group, L> = {
   living: { en: "Living room", ar: "غرفة المعيشة" }, bedroom: { en: "Bedroom", ar: "غرفة النوم" }, dining: { en: "Dining room", ar: "غرفة الطعام" },
   office: { en: "Office", ar: "المكتب" }, kitchen: { en: "Kitchen", ar: "المطبخ" }, appliance: { en: "Built-in appliances", ar: "أجهزة مدمجة" }, wall: { en: "Walls and frames", ar: "الحوائط والإطارات" },
   seat: { en: "Sofas and armchairs", ar: "كنب وكراسي" }, light: { en: "Lamps", ar: "الإضاءة" }, decor: { en: "Rugs, plants, objects", ar: "سجاد ونباتات وأشياء" }, build: { en: "Building parts", ar: "عناصر البناء" }, people: { en: "People", ar: "أشخاص" },
-  hall: { en: "Entrance", ar: "المدخل" }, kids: { en: "Children", ar: "الأطفال" }, bath: { en: "Bathroom", ar: "الحمام" }, shop: { en: "Shops, restaurants, hotels", ar: "محلات ومطاعم وفنادق" }, free: { en: "Freestanding appliances", ar: "أجهزة مستقلة" }, power: { en: "Sockets and switches", ar: "مقابس ومفاتيح" }, hardware: { en: "Hardware and components", ar: "إكسسوارات ومكونات" },
+  hall: { en: "Entrance", ar: "المدخل" }, kids: { en: "Children", ar: "الأطفال" }, bath: { en: "Bathroom", ar: "الحمام" }, shop: { en: "Shops, restaurants, hotels", ar: "محلات ومطاعم وفنادق" }, free: { en: "Freestanding appliances", ar: "أجهزة مستقلة" }, power: { en: "Sockets and switches", ar: "مقابس ومفاتيح" }, hardware: { en: "Hardware and components", ar: "إكسسوارات ومكونات" }, outdoor: { en: "Garden and terrace", ar: "الحديقة والتراس" },
 };
 export type Template = { id: string; label: L; group: Group; gen: GenId; set: Record<string, number | boolean | string>; looks: Looks;
   prop?: boolean; // dresses the scene; WOODO does not sell it

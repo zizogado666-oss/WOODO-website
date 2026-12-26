@@ -17,7 +17,7 @@ export const sureText: Record<Sure, L> = { yours: { en: "Made to the size you ty
 const appOf = (t: Template) => (t.group === "appliance" ? appliances.find((a) => t.id === `app-${a.id}`) : undefined);
 export const sureOf = (t: Template): Sure => (classOf(t) === "made" ? "yours" : appOf(t)?.from ? "sheet" : "typical");
 export const sourceOf = (t: Template) => appOf(t)?.from;
-const CODE: Record<Group, string> = { living: "LIV", bedroom: "BED", dining: "DIN", office: "OFF", kitchen: "KIT", appliance: "APP", wall: "WAL", seat: "SEA", light: "LIT", decor: "DEC", build: "BLD", people: "PPL", hall: "HAL", kids: "KID", bath: "BTH", shop: "SHP", free: "FRE", power: "PWR", hardware: "HDW" };
+const CODE: Record<Group, string> = { living: "LIV", bedroom: "BED", dining: "DIN", office: "OFF", kitchen: "KIT", appliance: "APP", wall: "WAL", seat: "SEA", light: "LIT", decor: "DEC", build: "BLD", people: "PPL", hall: "HAL", kids: "KID", bath: "BTH", shop: "SHP", free: "FRE", power: "PWR", hardware: "HDW", outdoor: "OUT" };
 /** A steady number for every product, so a list or a drawing can point at it. */
 export const skuOf = (t: Template) => `W-${CODE[t.group]}-${t.id.replace(/^(app|e)-/, "").toUpperCase()}`;
 

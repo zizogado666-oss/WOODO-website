@@ -83,7 +83,7 @@ export function fitLights(k: Kit, p: P) {
     const thin = q.size[0] < q.size[2] ? 0 : 2, f = thin === 0 ? 2 : 0;
     for (const s of q.name.en === "Upright" ? [-1, 1] : [-Math.sign(q.pos[thin])]) {
       const x = q.pos[thin] + (s * q.size[thin]) / 2, near = (b: Part) => Math.abs(b.pos[thin] - (s * b.size[thin]) / 2 - x) < 4, deck = list.find((b) => /-deck$/.test(b.key) && near(b)); if (!deck && k.parts.some((b) => /dr(awer)?\d+-base$/.test(b.key) && Math.abs(b.pos[thin] - (s * b.size[thin]) / 2 - x) < 20)) continue; // drawers fill this bay
-      const top = deck ? deck.pos[1] - deck.size[1] / 2 : lid, at: V3 = [...q.pos], dir: V3 = [0, 0, 0]; at[thin] = x; at[1] = (top + ground) / 2; at[f] += q.size[f] / 2 - 11; dir[thin] = s; dir[f] = -0.55; strip(k, p, `${q.key}-l${s > 0 ? "r" : "l"}`, "Side", "جنب", at, 1, top - ground - 12, dir);
+      const top = deck ? deck.pos[1] - deck.size[1] / 2 : lid, at: V3 = [...q.pos], dir: V3 = [0, 0, 0]; at[thin] = x; at[1] = (top + ground) / 2; at[f] += q.size[f] / 2 - 11; dir[thin] = s; dir[f] = -0.55; if (Number.isFinite(top - ground)) strip(k, p, `${q.key}-l${s > 0 ? "r" : "l"}`, "Side", "جنب", at, 1, top - ground - 12, dir);
     }
   }
   if (p.ctrl === ("door" as unknown as number) && !doors && k.parts.some((q) => q.lamp)) k.warn("A door sensor needs a door. Choose another switch.", "حساس الباب يحتاج بابًا. اختر طريقة تشغيل أخرى.");
