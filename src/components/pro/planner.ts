@@ -151,12 +151,26 @@ export const working = (centre = false): Step => (p, v) => {
   p.top(desk, "tablelamp", -0.95, { back: 0.05 }); if (p.s.much) p.top(desk, "stack", 0.95);
 };
 export const shelves = (tpl: string, widths: number[], raw: Raw = {}): Step => (p) => { if (p.has(tpl)) return; const it = p.wall(tpl, { widths, raw: { ...raw, ...(tpl === "bookcase" || tpl === "shelving" ? { h: Math.min(2300, p.r.h - 100) } : {}) }, from: "corner" }); if (it && p.s.much) fillShelves(p, it); };
-/** Books and objects on the open shelves of a cabinet, every other bay left quieter. */
-export function fillShelves(p: Plan, it: Item) {
-  if (it.kind !== "piece") return; const parts = make(it).parts, boards = parts.filter((x) => /shelf|bottom|hat/.test(x.key) && x.role === "body"); let n = 0;
-  if (parts.some((x) => x.role === "front")) return;
-  const cols = [...new Set(boards.filter((b) => /shelf/.test(b.key)).map((b) => Math.round(b.pos[0])))];
-  for (const c of cols) { const ys = boards.filter((b) => Math.abs(b.pos[0] - c) < 2 || b.key === "bottom").map((b) => b.pos[1] + b.size[1] / 2).sort((a, b) => a - b), w = boards.find((b) => /shelf/.test(b.key) && Math.abs(b.pos[0] - c) < 2)!.size[0]; ys.forEach((y, i) => { n++; if ((i + n) % 5 === 4) return; const space = (ys[i + 1] ?? sizeOf(it)[1]) - y; if (space < 275) return; const k = (i * 3 + n) % 3, kind = k === 2 ? (space > 330 && i % 2 ? "bowl" : "stack") : "books", wide = kind === "books" ? Math.min(w - 40, w * (0.45 + 0.4 * p.rand())) : 240, x = p.new(kind, { w: Math.round(wide) }), off = kind === "books" ? (n % 2 ? -1 : 1) * (w - wide - 30) / 2 : 0, q = turn([c + off, 0, 10], [0, it.rot[1], 0]); p.items.push({ ...x, pos: [it.pos[0] + q[0], it.pos[1] + y, it.pos[2] + q[2]], rot: [0, it.rot[1], 0] }); }); }
+/** What stands on open shelves where books would be wrong. */
+const BAR = ["tw-wine", "tw-bottles", "tw-tumblers", "tw-carafe", "tw-mugs", "tw-teapot", "tw-plates", "tw-jarsglass"], GOODS = ["abottles", "sc-boxes", "ajars", "ca-glass", "tw-jars"], FOLDED = ["afolded", "sc-boxes", "cu-throw"];
+const STOCK: Record<string, string[]> = { pantry: ["tw-jars", "tw-breadbin", "tw-jarsglass", "tw-bottles", "tw-tea", "tw-spice", "tw-plates"], cafe: BAR, restaurant: BAR, pharmacy: GOODS, retail: GOODS, salon: GOODS, boutique: FOLDED };
+/** Stands things on the open shelves of a cabinet, every other bay left quieter: `stock`, or else books and objects. What is behind doors and drawers stays as it is. */
+export function fillShelves(p: Plan, it: Item, stock: string[] | undefined = STOCK[p.r.kind ?? ""]) {
+  if (it.kind !== "piece") return; const parts = make(it).parts, fronts = parts.filter((x) => x.role === "front"); if (fronts.length && !stock) return; let n = 0;
+  const boards = parts.filter((x) => x.role === "body" && /shelf|bottom|hat|deck|^base$/.test(x.key)), side = (z: number) => Math.sign(Math.trunc(z / 100)); // a two-sided shop shelf has a row on each side
+  const rows = [...new Map(boards.filter((b) => /shelf/.test(b.key)).map((b) => [`${Math.round(b.pos[0])} ${side(b.pos[2])}`, b])).values()];
+  for (const { pos: [c, , z], size: [w, , deep] } of rows) {
+    const ys = boards.filter((b) => (Math.abs(b.pos[0] - c) < 2 && [0, side(z)].includes(side(b.pos[2]))) || b.key === "bottom").map((b) => b.pos[1] + b.size[1] / 2).sort((a, b) => a - b);
+    ys.forEach((y, i) => {
+      n++; if ((i + n) % 5 === 4 || fronts.some((f) => Math.abs(f.pos[0] - c) < f.size[0] / 2 && Math.abs(f.pos[1] - y - 60) < f.size[1] / 2)) return; const space = (ys[i + 1] ?? sizeOf(it)[1]) - y;
+      const put = (x: Item, off: number) => { const q = turn([c + off, 0, side(z) ? z : 10], [0, it.rot[1], 0]); p.items.push({ ...x, pos: [it.pos[0] + q[0], it.pos[1] + y, it.pos[2] + q[2]], rot: [0, it.rot[1] + (z < -100 ? 180 : 0), 0] }); };
+      if (stock) {
+        for (let t = 0; t < stock.length; t++) { const x = p.new(stock[(i * 3 + n + t) % stock.length]), s = sizeOf(x), many = Math.min(3, Math.floor((w - 40) / (s[0] + 60))); if (!many || s[1] + 35 > space || s[2] + 20 > deep) continue; for (let m = 0; m < many; m++) put(m ? p.new(x.tpl) : x, (m - (many - 1) / 2) * (w / many)); break; }
+        return;
+      }
+      if (space < 275) return; const k = (i * 3 + n) % 3, kind = k === 2 ? (space > 330 && i % 2 ? "bowl" : "stack") : "books", wide = kind === "books" ? Math.min(w - 40, w * (0.45 + 0.4 * p.rand())) : 240; put(p.new(kind, { w: Math.round(wide) }), kind === "books" ? ((n % 2 ? -1 : 1) * (w - wide - 30)) / 2 : 0);
+    });
+  }
 }
 /** One kitchen in the room's own style. Used by the automatic design, and by "Plan my kitchen" with the person's own choices. */
 export const freshIn = (s: Style, names: (l: L) => string) => (items: Item[], tpl: string, raw: Raw = {}) => newPiece(items, tpl, names(template(tpl)!.label), shaped(tpl, s, raw));
@@ -178,7 +192,7 @@ export function hang(p: Plan, it: Item) {
     const a = r.grain === 2 ? 2 : 0, w = r.size[a] * 0.8, under = Math.max(0, ...parts.filter((x) => x !== r && x.size[a] > 60 && Math.abs(x.pos[a] - r.pos[a]) < (x.size[a] + w) / 2 && Math.abs(x.pos[2 - a] - r.pos[2 - a]) < x.size[2 - a] / 2 + 150 && x.pos[1] + x.size[1] / 2 < r.pos[1] - 60).map((x) => x.pos[1] + x.size[1] / 2)), h = Math.min(1060, Math.round(r.pos[1] - under - 50)); if (h < 300) continue;
     const x = p.new("clothes", { w: Math.round(w), n: Math.min(12, Math.max(1, Math.round(w / 65))), h }), q = turn([r.pos[0], 0, r.pos[2]], [0, it.rot[1], 0]); p.items.push({ ...x, pos: [it.pos[0] + q[0], it.pos[1] + r.pos[1] + 40, it.pos[2] + q[2]], rot: [0, it.rot[1] + (a ? 90 : 0), 0] });
   }
-  fillShelves(p, it);
+  fillShelves(p, it, FOLDED);
 }
 export const showing: Step = (p, v) => { seating(p, v); p.wall("display"); p.wall("bookcase"); dining(6)(p, v); };
 

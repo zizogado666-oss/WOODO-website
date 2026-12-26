@@ -159,7 +159,8 @@ void slab(vec2 q, vec2 gx, vec2 gy, float seed, float px, out vec3 c, out vec3 d
     id += i * 17.3; q.x -= (i + .5) * k4.z;
   }
   if (abs(k6.z) > .5) { // tiles, or slabs of stone set side by side
-    vec2 m = k6.z > 0. ? vec2(k6.z) : 1. / s, i = floor(q / m), e = (.5 - abs(q / m - i - .5)) * m; float w = k6.z > 0. ? 1.1 : .35; gap = (1. - smoothstep(w, w * 1.6 + px, min(e.x, e.y))) * clamp(w * 2. / px, .1, 1.) * (k6.z > 0. ? .8 : .5); id += dot(i, vec2(13.7, 71.3)); q -= i * m;
+    // a slab is 1.6 by 3.2 m and lies in the middle of the piece, so an ordinary worktop is cut from one
+    vec2 m = k6.z > 0. ? vec2(k6.z) : vec2(1600., 3200.), u = q / m + (k6.z > 0. ? 0. : .5), i = floor(u), e = (.5 - abs(u - i - .5)) * m; float w = k6.z > 0. ? 1.1 : .35; gap = (1. - smoothstep(w, w * 1.6 + px, min(e.x, e.y))) * clamp(w * 2. / px, .1, 1.) * (k6.z > 0. ? .8 : .5); id += dot(i, vec2(13.7, 71.3)); q -= i * m;
   }
   float h1 = hsh(vec3(id, 3.7, 9.1)), h2 = hsh(vec3(id, 8.3, 1.7)), knot = 0.; tone = h2 - .5; gx *= s; gy *= s;
   if (k4.y > 0.) { // knots push the grain aside

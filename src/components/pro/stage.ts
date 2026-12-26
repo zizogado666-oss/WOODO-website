@@ -18,7 +18,7 @@ import { lookKey, material, takesFinish } from "./materials.ts";
 import { fetchModel, mended, modelNow } from "./models.ts";
 import { createSection, type Cut_ } from "./section.ts";
 import { turned } from "./camera.ts";
-import { isProp, make, resize, union, worldBox, type Box, type Item } from "./project.ts";
+import { sizeOf, isProp, make, resize, union, worldBox, type Box, type Item } from "./project.ts";
 import { answer } from "./moods.ts";
 import { ceilingAt, lampsOf } from "./ceiling.ts";
 import { along, bounds as extent, inside, isGlass, lampAxes, thickOf, skyOf, sunTurn, wallsOf, type P2, type Room, type RoomLamp } from "./room.ts";
@@ -238,6 +238,8 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   const person = (i: Item) => i.kind === "piece" && template(i.tpl)!.gen === "person";
   /** True for pictures, curtains and the like on a wall that has been taken out of the way. */
   const behind = (i: Item) => { if (!st?.room || !away.length || i.kind !== "piece") return false; const t = template(i.tpl)!; return (t.on === "wall" || t.gen === "curtain" || t.gen === "slatted" || t.gen === "panelling") && away.includes(nearestWall(st.room, [i.pos[0], i.pos[2]]).w.i); };
+  /** Not in a picture: people, and what lies flat in a ceiling that is out of the way, which would float as a disc. */
+  const unseen = (i: Item) => person(i) || (away.length > 0 && i.kind === "piece" && template(i.tpl)!.on === "ceiling" && sizeOf(i)[1] < 150);
   /** Shows, hides and spreads boards according to the current state. */
   function arrange() {
     if (!st) return; dark = trail.old = true; const gone = new Set(away.length ? st.items.filter(behind).flatMap((i) => [i.id, ...riders(i, st!.items).map((x) => x.id)]) : []); // what stands on a hidden piece goes with it
@@ -716,7 +718,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   /** Gets ready to draw at another size, without grid, measurements or handles. What it returns hands over the picture and puts everything back. */
   function setUp(W: number, H: number): (bg: string, type: string, quality?: number) => string {
     const max = renderer.capabilities.maxTextureSize, k = Math.min(1, max / W, max / H), w = Math.round(W * k), h = Math.round(H * k), a0 = persp.aspect, d = reach(), dir = heading(), old = camera;
-    under.visible = false; for (const x of nodes.values()) if (person(x.item)) x.group.visible = false; if (stale) { stale = false; capture(); under.visible = false; }
+    under.visible = false; for (const x of nodes.values()) if (unseen(x.item)) x.group.visible = false; if (stale) { stale = false; capture(); under.visible = false; }
     renderer.setPixelRatio(1); renderer.setSize(w, h, false); persp.aspect = w / h; persp.updateProjectionMatrix();
     if (old === flatCam) { const t = d * half(); Object.assign(flatCam, { top: t, bottom: -t, left: (-t * w) / h, right: (t * w) / h, zoom: 1 }); flatCam.updateProjectionMatrix(); }
     facing(); lens.reset();
@@ -736,7 +738,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   /** Everything that is to be seen, and every lamp, for the ray tracer. `bg`: the colour of the ground when there is no paper. */
   async function gather(t: Tracer, bg: string) {
     const r = st!.room, things: { mesh: Mesh; ghost?: boolean; sheet?: boolean }[] = []; let ground_: ReturnType<typeof sweep> | null = null;
-    for (const n of visible()) if (!person(n.item)) for (const m of n.group.children as Mesh[]) if (m.visible) things.push({ mesh: m });
+    for (const n of visible()) if (!unseen(n.item)) for (const m of n.group.children as Mesh[]) if (m.visible) things.push({ mesh: m });
     if (r) things.push(...shell.solid()); else { ground_ = paper ?? sweep(bg, wide); ground_.position.set(centre.x, -1, centre.z); ground_.updateMatrixWorld(true); things.push({ mesh: ground_, sheet: true }); }
     const lamps: Lamp_[] = [], mul = (c: Color, k: number): [number, number, number] => [c.r * k, c.g * k, c.b * k];
     for (const b of beams) { const I = b.half ? (b.lm / (b.half.length() * 2)) * (r && !b.own ? 300 : 700) : 0; // in a room strips are dimmed, as for a photograph

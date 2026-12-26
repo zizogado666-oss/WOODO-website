@@ -21,7 +21,9 @@ window.light = (k, room) => { if (room) { const x = demos.find((q) => q.id === "
 window.example = (id) => { const x = demos.find((q) => q.id === id).build((l) => l.en); s.set({ ...base, ...x }); const v = shots(x.items, x.room)[0]; s.look(v.at, v.to, v.fov, 0); return 0; };
 window.draw = async (W, H, n, traced) => { await pictured(); return traced ? s.render({ w: W, h: H, bg: "#dedbd5", type: "image/png", passes: n }, () => {}, new AbortController().signal) : s.shot(W, H, "#dedbd5", "image/png", 1, n); };
 window.room = (type, style, preset, seed = 0) => { const r = newRoom(type), x = design(r, style, [], (l) => l.en, seed); x.room = { ...x.room, light: { ...x.room.light, preset, lamps: ["evening", "hotel"].includes(preset) } }; s.set({ ...base, ...x }); const v = shots(x.items, x.room)[0]; s.look(v.at, v.to, v.fov, 0); };
-window.kind = (id, style) => { const k = roomKinds.find((q) => q.id === id), x = design(roomOf(id, { style }), style, [], (l) => l.en, seedOf(k, style)); s.set({ ...base, ...x }); const v = shots(x.items, x.room)[0]; s.look(v.at, v.to, v.fov, 0); return 0; };
+// Too small to show from inside: seen from above, with two walls out of the way. SIDE: rooms that another place shows better
+const TIGHT = ["guestbath", "compactbath", "compactrobe", "pantry", "laundry"], SIDE = { "laundry-scandi": "best", "accessbath-minimal": "corner", "bathroom-med": "corner", "bedroom-japandi": "corner", "bedroom-scandi": "corner", "bedroom-warm": "corner", "child-warm": "corner", "doublebath-contemporary": "corner", "hotel-egypt": "corner", "hotel-hotel": "corner", "hotel-quiet": "corner", "master-quiet": "corner" };
+window.kind = (id, style) => { const k = roomKinds.find((q) => q.id === id), x = design(roomOf(id, { style }), style, [], (l) => l.en, seedOf(k, style)); s.set({ ...base, ...x }); if (TIGHT.includes(id) && !SIDE[id + "-" + style]) { s.view("iso", true); return 0.96; } const all = shots(x.items, x.room), v = all.find((q) => q.id === SIDE[id + "-" + style]) ?? all[0]; s.look(v.at, v.to, v.fov, 0); return 0; };
 window.ready = 1;
 </script>`;
 const server = http.createServer((q, r) => {

@@ -5,6 +5,7 @@ import { concepts, design, finishRoom, isLittle, missing, restyle } from "../src
 import { check, drop, faults, fillWall, findPlace, follow, footOf, improve, settle } from "../src/components/pro/fit.ts";
 import { blank, isProp, newPiece, readProject, setValue, sizeOf, type Item, type Piece } from "../src/components/pro/project.ts";
 import { addCorner, area, badShape, bounds, dropCorner, fitOpening, newOpening, newRoom, outline, pushWall, refit, roomTypes, sizeTo, wallsOf, type P2, type Room } from "../src/components/pro/room.ts";
+import { roomKinds, roomOf, seedOf } from "../src/components/pro/rooms.ts";
 import { pack, unpack } from "../src/components/pro/share.ts";
 import { styles } from "../src/components/pro/styles.ts";
 import { evaluate, show } from "../src/components/pro/units.ts";
@@ -101,4 +102,11 @@ test("a saved project keeps its room; damaged room data is dropped, not trusted"
   const p = { ...blank("x", "mm"), room: newRoom("dining"), okay: ["a"], out: ["b"], items: [setValue(newPiece([], "round", "Table"), "w", 1100)] }, r = readProject(JSON.parse(JSON.stringify(p)))!;
   assert.deepEqual(r.room, p.room); assert.deepEqual([r.okay, r.out], [["a"], ["b"]]);
   assert.equal(readProject({ ...p, room: { ...p.room, pts: [[0, 0], [1, "x"]] } })!.room, null);
+});
+
+test("shelves hold what the room is for: no books in a pantry, a café, a shop or a dressing room, and nothing taller than its shelf space", () => {
+  for (const id of ["pantry", "cafe", "restaurant", "pharmacy", "retail", "boutique", "salon", "walkin", "dressing"]) { const k = roomKinds.find((q) => q.id === id)!; for (const style of k.styles) {
+    const { items } = design(roomOf(id, { style }), style, [], (l) => l.en, seedOf(k, style)), of = (re: RegExp) => items.filter((i) => i.kind === "piece" && re.test(i.tpl));
+    assert.equal(of(/^books$/).length, 0, `${id} ${style}`); if (id === "pantry") { const food = of(/^tw-/); assert.ok(food.length > 10, `${id} ${style}: ${food.length} things`); for (const f of food) assert.ok(f.pos[1] + sizeOf(f)[1] < 2320, f.name); }
+  } }
 });
