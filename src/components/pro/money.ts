@@ -22,3 +22,5 @@ export function rebase<P extends Rates & { unit: Record<string, Price> }>(prices
   const known = { ...(prices.other ? { [prices.other.code]: { rate: prices.other.rate, on: prices.other.on } } : {}), ...prices.rates }, rates = { ...Object.fromEntries(Object.entries(known).filter(([k]) => k !== code).map(([k, r]) => [k, { rate: r.rate * rate, on: r.on }])), [old]: { rate, on } }, { cur: _, other, ...rest } = prices; void _;
   return { ...rest, ...(code === "EGP" ? {} : { cur: code }), rates, ...(other && other.code !== code ? { other: { code: other.code, rate: other.rate * rate, on: other.on } } : {}), unit: Object.fromEntries(Object.entries(prices.unit).map(([k, p]) => [k, { ...put(p), ...(p.was ? { was: p.was.map(put) } : {}) }])) } as unknown as P;
 }
+/** An amount as it is shown: whole, with commas. */
+export const egp = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 0 });

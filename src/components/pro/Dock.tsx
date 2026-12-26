@@ -54,7 +54,7 @@ export function CutTable({ rows, onRow, active, unit, at, onAt }: Table) {
   );
 }
 
-export const egp = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 0 });
+export { egp } from "./money";
 /** One measure across several things: thin bars from one line, each with its name, its figure and its share. */
 export function Bars({ rows, show: say, label }: { rows: { key: string; name: string; v: number; tip?: string; on?: () => void }[]; show: (v: number) => string; label: string }) {
   const most = Math.max(...rows.map((r) => r.v), 1e-9), sum = rows.reduce((n, r) => n + r.v, 0) || 1;

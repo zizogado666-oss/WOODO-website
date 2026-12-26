@@ -5,6 +5,9 @@ import { anything, asked, entries, fitsAsk, matches, ranked, sizeFor, type Ask, 
 import { template } from "./furniture";
 import LibraryFilters from "./LibraryFilters";
 import Product from "./Product";
+import type { Prices } from "./costing";
+import { curOf, egp } from "./money";
+import { usePrices, type Desk } from "./pricing";
 import Surfaces, { surfaceCount, type Surface } from "./Surfaces";
 import { cats, subs, type CatId } from "./taxonomy";
 
@@ -17,21 +20,22 @@ const FACE: Record<CatId, string> = { kitchen: "ksink", bath: "vanity", bedroom:
 /** Good pieces to begin with, until this device has its own history. */
 const FIRST = ["wardrobe", "nil", "bookcase", "tv", "bed", "coffee", "desk"], PAGE = 24;
 
-export type Shelf = { liked: string[]; onLike: (id: string) => void; recent: string[]; used: Record<string, number>; cat: Catalogue; onCat: (c: Catalogue) => void; onFiles: (files: FileList) => void; onSheet: () => void; onCheck: () => void; onKeep?: () => void; onBackup?: () => void; /** Where a material of the list can be put. */ surface?: Surface; /** Plans a whole kitchen. Without a room it says what is missing. */ onKitchen?: () => void };
+export type Shelf = { liked: string[]; onLike: (id: string) => void; recent: string[]; used: Record<string, number>; cat: Catalogue; onCat: (c: Catalogue) => void; onFiles: (files: FileList) => void; onSheet: () => void; onCheck: () => void; onKeep?: () => void; onBackup?: () => void; /** Where a material of the list can be put. */ surface?: Surface; /** Plans a whole kitchen. Without a room it says what is missing. */ onKitchen?: () => void; /** The owner's prices, for finding products by what they cost. */ till?: { prices: Prices; desk: Desk; onPrices: () => void } };
 type LibraryProps = Shelf & { onAdd: (id: string) => void; onBoard?: (shape: "box" | "cyl") => void; /** Only pieces of this kind, to put in place of the chosen one. */ like?: string; /** Room for many tiles beside each other. */ roomy?: boolean };
 type At = { cat: CatId | "surfaces" | ""; sub: string };
-export function Library({ onAdd, onBoard, liked, onLike, recent, used, like, cat, onCat, onFiles, onSheet, onCheck, onKeep, onBackup, roomy, surface, onKitchen }: LibraryProps) {
+export function Library({ onAdd, onBoard, liked, onLike, recent, used, like, cat, onCat, onFiles, onSheet, onCheck, onKeep, onBackup, roomy, surface, onKitchen, till }: LibraryProps) {
   const t = useT(), say = useSay(), [q, setQ] = useState(""), [at, setAt] = useState<At>({ cat: "", sub: "" }), [ask, setAsk] = useState<Ask>(anything), [filters, setFilters] = useState(false), [page, setPage] = useState({ key: "", n: PAGE }), [seen, setSeen] = useState(""), file = useRef<HTMLInputElement>(null), top = useRef<HTMLDivElement>(null);
   const old = like ? template(like)! : null, few = roomy ? 6 : 4, words = useDeferredValue(q).trim(), all = useMemo(() => entries(cat), [cat]), n = (x: number) => x.toLocaleString("en"), questions = asked(ask);
+  const priced = usePrices(till && (ask.from > 0 || ask.to > 0) ? till : null, all, cat), cu = till ? t(curOf(till.prices)) : "";
   const found = useMemo(() => {
-    const from = old ? all.find((e) => e.id === old.id) : undefined, list = all.filter((e) => fitsAsk(e, ask, cat, liked, used) && (!words || matches(e, words)) && (!at.cat || e.sub.cat === at.cat) && (!at.sub || e.sub.key === at.sub) && (!old || (e.id !== old.id && (e.made === "made") === !old.prop && (e.sub.key === from?.sub.key || e.sub.cat === from?.sub.cat || template(e.tpl)!.gen === old.gen))));
+    const within = (e: Entry) => { if (!till || (!ask.from && !ask.to)) return true; const v = priced?.of.get(e.id); return v != null && v >= ask.from && (!ask.to || v <= ask.to); }, from = old ? all.find((e) => e.id === old.id) : undefined, list = all.filter((e) => fitsAsk(e, ask, cat, liked, used) && within(e) && (!words || matches(e, words)) && (!at.cat || e.sub.cat === at.cat) && (!at.sub || e.sub.key === at.sub) && (!old || (e.id !== old.id && (e.made === "made") === !old.prop && (e.sub.key === from?.sub.key || e.sub.cat === from?.sub.cat || template(e.tpl)!.gen === old.gen))));
     if (words) return ranked(list, words); if (ask.which === "used") return list.sort((a, b) => used[b.id] - used[a.id]); return from ? list.sort((a, b) => +(b.sub.key === from.sub.key) - +(a.sub.key === from.sub.key)) : list;
-  }, [all, words, at, ask, liked, used, old, cat]);
+  }, [all, words, at, ask, liked, used, old, cat, till, priced]);
   const go = (to: At) => { setAt(to); top.current?.scrollTo(0, 0); };
   const tile = (e: Entry) => (
     <li key={e.id} className="relative">
       <button type="button" data-tpl={e.id} draggable onDragStart={(ev) => { ev.dataTransfer.setData("text/woodo", e.id); ev.dataTransfer.effectAllowed = "copy"; lifted.tpl = e.id; }} onDragEnd={() => { lifted.tpl = ""; }} onClick={() => onAdd(e.id)} className="group block w-full cursor-pointer text-start leading-tight">
-        <span className="block overflow-hidden"><Thumb id={e.tpl} src={e.own?.thumb} className="transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none" /></span><span className="mt-1.5 block">{t(e.name)}</span><span className="block text-[12px] text-(--dim)">{e.group === "appliance" ? t({ en: "Drag it onto a cabinet", ar: "اسحبه فوق وحدة" }) : t({ en: `${say(Math.round(sizeFor(e)[0]))} wide`, ar: `عرض ${say(Math.round(sizeFor(e)[0]))}` })}</span>
+        <span className="block overflow-hidden"><Thumb id={e.tpl} src={e.own?.thumb} className="transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none" /></span><span className="mt-1.5 block">{t(e.name)}</span><span className="block text-[12px] text-(--dim)">{e.group === "appliance" ? t({ en: "Drag it onto a cabinet", ar: "اسحبه فوق وحدة" }) : t({ en: `${say(Math.round(sizeFor(e)[0]))} wide`, ar: `عرض ${say(Math.round(sizeFor(e)[0]))}` })}{priced?.of.get(e.id) != null && <span className="block tabular-nums text-(--text)">{egp(priced.of.get(e.id)!)} {cu}</span>}</span>
       </button>
       <button type="button" aria-pressed={liked.includes(e.id)} aria-label={t({ en: `Favourite: ${e.name.en}`, ar: `مفضلة: ${e.name.ar}` })} onClick={() => onLike(e.id)} className="pro-tile end-0"><Icon name="heart" className={liked.includes(e.id) ? "fill-current" : ""} /></button>
       <button type="button" aria-label={t({ en: `About ${e.name.en}`, ar: `عن ${e.name.ar}` })} onClick={() => setSeen(e.id)} className="pro-tile start-0"><Icon name="about" /></button>
@@ -59,9 +63,9 @@ export function Library({ onAdd, onBoard, liked, onLike, recent, used, like, cat
         {kinds.length > 1 && <select aria-label={t({ en: "Kind", ar: "النوع" })} className="pro-in mb-2" value={at.sub} onChange={(e) => go({ ...at, sub: e.target.value })}><option value="">{t({ en: "Every kind", ar: "كل الأنواع" })}</option>{kinds.map((s) => <option key={s.key} value={s.key}>{t(s.label)}</option>)}</select>}
         <div className="flex items-center justify-between gap-2"><p role="status" className="text-[13px] text-(--dim)">{surfaces ? t({ en: `${surfaceCount()} materials`, ar: `${n(surfaceCount())} خامة` }) : t({ en: `${n(found.length)} ${found.length === 1 ? "product" : "products"}`, ar: `${n(found.length)} منتج` })}</p>
           {!surfaces && <button type="button" aria-expanded={filters} onClick={() => setFilters(!filters)} className="flex min-h-8 cursor-pointer items-center gap-1.5 underline-offset-4 hover:underline">{questions ? t({ en: `Filters (${questions})`, ar: `الفلاتر (${n(questions)})` }) : t({ en: "Filters", ar: "الفلاتر" })}<Icon name="down" className={filters ? "rotate-180" : ""} /></button>}</div>
-        {filters && !surfaces && <LibraryFilters ask={ask} onAsk={setAsk} cat={cat} />}
       </div>
       <div ref={top} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+        {filters && !surfaces && <LibraryFilters ask={ask} onAsk={setAsk} cat={cat} money={till && { cur: cu, sells: till.prices.margin > 0, left: priced ? priced.left : null, known: priced ? [...priced.of.values()].filter((v) => v !== null).length : 0, onPrices: till.onPrices }} />}
         {surfaces ? <Surfaces on={surface} words={words} /> : home ? <>
           {lately.length > 0 && <section className="pt-4" aria-label={latest}><h3 className="mb-2 font-medium">{latest}</h3><ul className={grid}>{lately.map(tile)}</ul></section>}
           {section("own", t({ en: "My products", ar: "منتجاتي" }), found.filter((e) => e.own), () => { setAsk({ ...anything, which: "own" }); setFilters(true); })}

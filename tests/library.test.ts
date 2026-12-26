@@ -4,11 +4,14 @@ import { build, template, templates } from "../src/components/pro/furniture.ts";
 import { make, newPiece, resize, type Piece } from "../src/components/pro/project.ts";
 import { material } from "../src/components/pro/materials.ts";
 import { costs, priceDefaults } from "../src/components/pro/costing.ts";
-import { boards, cutList } from "../src/components/pro/workshop.ts";
+import { boards, cutList, sheetDefaults } from "../src/components/pro/workshop.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { draw, solid } from "../src/components/pro/solid.ts";
 import { cats, subOf, subs } from "../src/components/pro/taxonomy.ts";
+import { entries, noCatalogue } from "../src/components/pro/catalogue.ts";
+import { priceOf } from "../src/components/pro/pricing.ts";
+import { shopDefaults } from "../src/components/pro/making.ts";
 import { tally, variantOf } from "../src/components/pro/library/tally.ts";
 
 const piece = (id: string) => newPiece([], id, id), top = (p: { pos: number[]; size: number[] }, a: number) => p.pos[a] + p.size[a] / 2, low = (p: { pos: number[]; size: number[] }, a: number) => p.pos[a] - p.size[a] / 2;
@@ -52,4 +55,11 @@ test("the manifest lists every product as it really is, and at least 2,001 of th
   for (const s of subs) assert.ok(s.key === "brought" || rows.some((r) => r.subcategory === s.key), `${s.key} is empty`); for (const c of Object.keys(cats)) assert.ok(subs.some((s) => s.cat === c), `${c} is empty`);
   // One in twelve is drawn again: the fingerprint in the file must come from the shape itself
   for (const r of rows.filter((_, i) => i % 12 === 5)) assert.equal(createHash("sha1").update(draw(solid(newPiece([], r.id, "x")))).digest("hex").slice(0, 12), r.drawing, r.id);
+});
+
+test("a product can be found by price only when every price it needs is known", () => {
+  const all = entries(noCatalogue), desk = { shop: shopDefaults, sheet: sheetDefaults, aim: "sheets" as const }, one = (id: string) => all.find((e) => e.id === id)!, on = "2026-01-01"; assert.equal(priceOf(one("kbase"), priceDefaults, desk, noCatalogue), null);
+  const need = costs({ items: [newPiece([], "kbase", "x")], hours: 0 }, priceDefaults).lines.map((l) => l.key), unit = Object.fromEntries(need.map((k) => [k, { v: 100, on }])), prices = { ...priceDefaults, margin: 0, unit }, cost = costs({ items: [newPiece([], "kbase", "x")], hours: 0 }, prices).total, got = priceOf(one("kbase"), prices, desk, noCatalogue)!;
+  assert.ok(Math.abs(cost - got - 300 * (1 + prices.overhead / 100)) < 0.01, `packing, delivery and fitting belong to the job: ${cost} ${got}`); assert.ok(Math.abs(priceOf(one("kbase"), { ...prices, margin: 50 }, desk, noCatalogue)! - got * 2 * (1 + prices.vat / 100)) < 0.01);
+  assert.equal(priceOf(one("rug"), { ...prices, unit: { "item:rug": { v: 900, on } } }, desk, noCatalogue)! >= 900, true); const { [need.find((k) => k.startsWith("sheet"))!]: _, ...less } = unit; void _; assert.equal(priceOf(one("kbase"), { ...prices, unit: less }, desk, noCatalogue), null);
 });

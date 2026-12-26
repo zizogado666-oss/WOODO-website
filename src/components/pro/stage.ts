@@ -172,7 +172,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
     }
     // Everything is still: let the exposure build up
     if (!st || st.paused) return;
-    if (stale) { stale = false; capture(); }
+    if (stale) { stale = false; capture(); sharp(true); paint(); } // the light just measured shows at once, not only when the build-up is ready
     // A slow device stops sooner: a slightly rougher picture beats one that keeps the page busy
     if (traced() && now - began > 400) {
       if (document.hidden) return; if (!trail.on) return void begin(); const t = tracer!, done = t.count >= PASSES; if (!done) t.step(ratio > 1 ? 20 : 28);

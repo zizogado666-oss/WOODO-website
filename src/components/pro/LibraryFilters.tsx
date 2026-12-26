@@ -1,14 +1,15 @@
 "use client";
 import type { L } from "@/lib/i18n";
-import { useSay, useT } from "./bits";
+import { Entry, useSay, useT } from "./bits";
 import { anything, brandOf, entries, madeBy, noCatalogue, sureText, type Ask, type Catalogue, type Made, type Sure } from "./catalogue";
+import { amount } from "./pricelist";
 import { styles, type Style } from "./taxonomy";
 
 const STUFF: [string, L][] = [["solid", { en: "Solid wood", ar: "خشب صلب" }], ["sheet", { en: "Boards", ar: "ألواح" }], ["stone", { en: "Stone and tile", ar: "حجر وبلاط" }], ["metal", { en: "Metal", ar: "معدن" }], ["glass", { en: "Glass", ar: "زجاج" }], ["fabric", { en: "Fabric and leather", ar: "قماش وجلد" }]];
 const SIZES: [key: "w" | "h" | "d", label: L, en: string, ar: string, of: number[]][] = [["w", { en: "Widest size", ar: "أقصى عرض" }, "wide", "عرضًا", [300, 600, 900, 1200, 1500, 2000, 3000]], ["h", { en: "Tallest size", ar: "أقصى ارتفاع" }, "high", "ارتفاعًا", [300, 600, 900, 1200, 1800, 2400]], ["d", { en: "Deepest size", ar: "أقصى عمق" }, "deep", "عمقًا", [100, 200, 350, 450, 600, 900]]];
 const brands = [...new Set(entries(noCatalogue).map(brandOf).filter(Boolean))].sort();
 /** The questions a person can ask of the library, closed until they want them. */
-export default function LibraryFilters({ ask, onAsk, cat }: { ask: Ask; onAsk: (a: Ask) => void; cat: Catalogue }) {
+export default function LibraryFilters({ ask, onAsk, cat, money }: { ask: Ask; onAsk: (a: Ask) => void; cat: Catalogue; /** The owner's prices are at hand. */ money?: { cur: string; sells: boolean; /** Products still to be priced, null before the first question. */ left: number | null; known: number; onPrices: () => void } }) {
   const t = useT(), say = useSay(), set = (x: Partial<Ask>) => onAsk({ ...ask, ...x }), any = (l: L) => <option value="">{t(l)}</option>;
   return (
     <div className="grid grid-cols-2 gap-1.5 pt-2" data-filters>
@@ -20,6 +21,9 @@ export default function LibraryFilters({ ask, onAsk, cat }: { ask: Ask; onAsk: (
       <select aria-label={t({ en: "Material", ar: "الخامة" })} className="pro-in" value={ask.stuff} onChange={(e) => set({ stuff: e.target.value })}>{any({ en: "Any material", ar: "أي خامة" })}{STUFF.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</select>
       {SIZES.map(([k, label, en, ar, of]) => <select key={k} aria-label={t(label)} className="pro-in" value={ask[k]} onChange={(e) => set({ [k]: +e.target.value })}><option value={0}>{t({ en: `Any ${k === "w" ? "width" : k === "h" ? "height" : "depth"}`, ar: `أي ${k === "w" ? "عرض" : k === "h" ? "ارتفاع" : "عمق"}` })}</option>{of.map((n) => <option key={n} value={n}>{t({ en: `Up to ${say(n)} ${en}`, ar: `حتى ${say(n)} ${ar}` })}</option>)}</select>)}
       <select aria-label={t({ en: "Where the sizes come from", ar: "مصدر المقاسات" })} className="pro-in" value={ask.sure} onChange={(e) => set({ sure: e.target.value })}>{any({ en: "Any source", ar: "أي مصدر" })}{(Object.keys(sureText) as Sure[]).map((s) => <option key={s} value={s}>{t(sureText[s])}</option>)}{brands.map((b) => <option key={b} value={`by:${b}`}>{t({ en: `Data sheets of ${b}`, ar: `نشرات ${b}` })}</option>)}</select>
+      {money && <div className="col-span-2 grid gap-1" data-price-range role="group" aria-label={money.sells ? t({ en: `Price with VAT, ${money.cur}`, ar: `السعر شامل الضريبة (${money.cur})` }) : t({ en: `Cost, ${money.cur}`, ar: `التكلفة (${money.cur})` })}><p className="text-[13px] text-(--dim)">{money.sells ? t({ en: `Price with VAT, ${money.cur}, for one alone`, ar: `السعر شامل الضريبة (${money.cur}) للقطعة وحدها` }) : t({ en: `What one alone costs you, ${money.cur}`, ar: `تكلفة القطعة وحدها عليك (${money.cur})` })}</p>
+        <div className="grid grid-cols-2 gap-1.5">{(["from", "to"] as const).map((k) => <Entry key={k} bare label={k === "from" ? t({ en: "Lowest price", ar: "أقل سعر" }) : t({ en: "Highest price", ar: "أعلى سعر" })} placeholder={k === "from" ? t({ en: "from", ar: "من" }) : t({ en: "to", ar: "إلى" })} text={ask[k] ? `${ask[k]}` : ""} read={(v) => { const n = v.trim() ? amount(v) : 0; if (n === null || n < 0) return t({ en: "Type an amount.", ar: "اكتب مبلغًا." }); set({ [k]: n }); }} />)}</div>
+        {(ask.from > 0 || ask.to > 0) && <p role="status" className="text-[13px] text-(--dim)">{money.left === null || money.left > 0 ? t({ en: `Working the prices out${money.left === null ? "" : `, ${money.left} left`}.`, ar: `جارٍ حساب الأسعار${money.left === null ? "" : `، بقي ${money.left}`}.` }) : <>{t({ en: `${money.known} products have every price they need. The others are not shown.`, ar: `${money.known} منتج أسعاره كاملة. البقية غير معروضة.` })} <button type="button" className="min-h-7 cursor-pointer underline underline-offset-4" onClick={money.onPrices}>{t({ en: "Fill in prices", ar: "اكتب الأسعار" })}</button></>}</p>}</div>}
       <button type="button" className="col-span-2 cursor-pointer justify-self-start py-1 underline underline-offset-4 disabled:cursor-default disabled:no-underline disabled:opacity-50" disabled={JSON.stringify(ask) === JSON.stringify(anything)} onClick={() => onAsk(anything)}>{t({ en: "Clear the filters", ar: "امسح الفلاتر" })}</button>
     </div>
   );

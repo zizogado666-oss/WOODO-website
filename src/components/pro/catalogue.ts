@@ -50,8 +50,8 @@ export function ranked(list: Entry[], q: string): Entry[] {
 export const brandOf = (e: Entry) => sourceOf(template(e.tpl)!)?.model.split(" ")[0] ?? "";
 
 /** What the person asks of the library. Zero and an empty text mean: anything. */
-export type Ask = { which: string; style: "" | Style; stuff: string; sure: string; w: number; h: number; d: number };
-export const anything: Ask = { which: "all", style: "", stuff: "", sure: "", w: 0, h: 0, d: 0 };
+export type Ask = { which: string; style: "" | Style; stuff: string; sure: string; w: number; h: number; d: number; /** What it may cost, with the owner's own prices. 0: no limit. */ from: number; to: number };
+export const anything: Ask = { which: "all", style: "", stuff: "", sure: "", w: 0, h: 0, d: 0, from: 0, to: 0 };
 export const asked = (a: Ask) => (Object.keys(anything) as (keyof Ask)[]).filter((k) => a[k] !== anything[k]).length;
 /** Whether a product is one of those. `liked` and `used` belong to this device. */
 export function fitsAsk(e: Entry, a: Ask, c: Catalogue, liked: string[], used: Record<string, number>): boolean {
