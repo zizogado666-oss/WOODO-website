@@ -59,7 +59,7 @@ export function stamp(g: BufferGeometry, [across, long, deep]: number[], o: numb
   return g;
 }
 /** Builds a part's shape and stores where every point lies inside the tree it was cut from. `match`: fronts of one piece come from the same bundle of veneer: the grain runs on from drawer to drawer and from a door to the one above it, and each column has a leaf of its own, as in a workshop. */
-export function geometry(p: Pick<Part, "shape" | "axis" | "size" | "grain" | "band" | "k" | "pose" | "holes" | "snip" | "pos" | "role"> & { look: Look }, seed: number, match?: number): BufferGeometry {
+export function geometry(p: Pick<Part, "shape" | "axis" | "size" | "grain" | "band" | "k" | "pose" | "holes" | "snip" | "pos" | "role" | "edge" | "mitre"> & { look: Look }, seed: number, match?: number): BufferGeometry {
   const g = form(p, seed), [a, b] = [0, 1, 2].filter((k) => k !== p.grain).sort((x, y) => p.size[y] - p.size[x]), long = p.grain, hard = p.shape === "box" || p.shape === "cyl" || p.shape === "flute" || p.shape === "slab" || p.shape === "snip";
   const [, run] = reach(p.look), solid = material(p.look.m).kind === "solid", one = match !== undefined && p.role === "front" && b === 2, slack = Math.max(0, run * 0.66 - p.size[long]); // the board starts where a length starts, so short ones hold no join
   const column = one ? match! + Math.round(p.pos[0] + p.pos[2]) * 0.731 : 0; // each door has a leaf of veneer of its own; whatever hangs above or below it is cut from the same one

@@ -15,7 +15,7 @@ import { createLens, drops } from "./lens.ts";
 import { balance, graded } from "./tone.ts";
 import { ground, kelvin, LINES, ray as rays } from "./rays.ts";
 import { lookKey, material, takesFinish } from "./materials.ts";
-import { fetchModel, modelNow } from "./models.ts";
+import { fetchModel, mended, modelNow } from "./models.ts";
 import { createSection, type Cut_ } from "./section.ts";
 import { turned } from "./camera.ts";
 import { isProp, make, resize, union, worldBox, type Box, type Item } from "./project.ts";
@@ -207,7 +207,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   type Node = { item: Item; group: Group; seed: number; one: boolean };
   const nodes = new Map<string, Node>();
   let seeds = 1;
-  const shape = (i: Item) => (i.kind === "piece" ? [i.tpl, i.raw, i.looks, i.own] : [i.shape, i.axis, i.size, i.look, i.grain, i.band]);
+  const shape = (i: Item) => (i.kind === "piece" ? [i.tpl, i.raw, i.looks, i.own, i.edges, i.mend] : [i.shape, i.axis, i.size, i.look, i.grain, i.band, i.edge, i.mitre, i.as]);
   const same = (a: Item, b: Item) => a.kind === b.kind && shape(a).every((x, i) => x === shape(b)[i]);
   const empty = (g: Group) => { for (const m of g.children as Mesh[]) { modes.drop(m); m.geometry.dispose(); } g.clear(); };
   function put(n: Node, it: Item, force = false) {
@@ -225,7 +225,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
       else parts.forEach((p, i) => {
         const got = p.mesh ? modelNow(p.mesh) : null; if (p.mesh && got === undefined) fetchModel(p.mesh).then(() => { const now = nodes.get(it.id); if (dead || !now || now.item !== it || !modelNow(p.mesh!)) return; put(now, it, true); arrange(); wake(3); });
         if (!got || p.hidden) return add(form(p, i), p, p.pos, p.size); const s = make(it).p!.scale / 100;
-        for (const x of got) { const m = new Mesh(x.geo.clone().scale(s, s, s), x.mat); m.castShadow = m.receiveShadow = true; m.userData = { id: it.id, part: p.key, at: new Vector3(), size: p.size, own: x.mat, gone: false, look: p.look, name: p.name.en }; n.group.add(m); }
+        for (const x of it.kind === "piece" && it.mend ? mended(p.mesh!, it.mend, got) : got) { const m = new Mesh(x.geo.clone().scale(s, s, s), x.mat); m.castShadow = m.receiveShadow = true; m.userData = { id: it.id, part: p.key, at: new Vector3(), size: p.size, own: x.mat, gone: false, look: p.look, name: p.name.en }; n.group.add(m); }
       });
     }
     n.item = it;

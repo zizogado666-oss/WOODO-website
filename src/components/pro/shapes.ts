@@ -1,8 +1,8 @@
-import { BoxGeometry, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Path, PlaneGeometry, Shape, SphereGeometry, Vector2, Vector3 } from "three";
+import { BoxGeometry, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Matrix4, Path, PlaneGeometry, Shape, SphereGeometry, Vector2, Vector3 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { bar, fitting, turned } from "./fittings.ts";
-import { snipped, type Part, type V3 } from "./kit.ts";
+import { snipped, type Edge, type Mitre, type Part, type V3 } from "./kit.ts";
 
 /* Every form a part can take. All are drawn from numbers, centred on the part, in millimetres. */
 const rnd = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -174,8 +174,37 @@ function blend(bones: Bone[]): BufferGeometry {
 
 /** How a drawn outline is given its thickness: its edges are eased a little, as a router or an edge band leaves them. */
 const eased = (s: Shape, h: number, crease: number, e = 0.8): BufferGeometry => { e = Math.min(e, h / 4); return toCreasedNormals(sound(new ExtrudeGeometry(s, { depth: h - 2 * e, bevelEnabled: true, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 2 })).rotateX(-Math.PI / 2).translate(0, -h / 2 + e, 0), crease); }; // drawn flat, then stood up
+/** A plain board with its edges shaped as asked, and its own corners rounded. */
+function shaped([w, h, d]: V3, { r, n, c = 0 }: Edge): BufferGeometry {
+  const dims = [w, h, d], thin = dims.indexOf(Math.min(...dims)), [a, b] = [0, 1, 2].filter((k) => k !== thin), t = dims[thin], e = Math.max(0, Math.min(r, t * 0.49, dims[a] / 4, dims[b] / 4)), R = Math.min(c, dims[a] / 2 - 0.5, dims[b] / 2 - 0.5);
+  if (R <= e) { if (e < 0.05) return new BoxGeometry(w, h, d); return n > 1 ? new RoundedBoxGeometry(w, h, d, Math.min(6, n), e) : toCreasedNormals(bevelled([w, h, d], e), 0.3); }
+  const x = dims[a] / 2, y = dims[b] / 2, s = new Shape(), q = Math.PI / 2; s.moveTo(-x + R, -y); s.lineTo(x - R, -y); s.absarc(x - R, -y + R, R, -q, 0, false); s.lineTo(x, y - R); s.absarc(x - R, y - R, R, 0, q, false); s.lineTo(-x + R, y); s.absarc(-x + R, y - R, R, q, 2 * q, false); s.lineTo(-x, -y + R); s.absarc(-x + R, -y + R, R, 2 * q, 3 * q, false);
+  const g = sound(new ExtrudeGeometry(s, { depth: t - 2 * e, curveSegments: Math.max(8, Math.min(24, Math.round(R / 3))), bevelEnabled: e >= 0.05, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: Math.max(1, Math.min(6, n)) }).translate(0, 0, -t / 2 + (e >= 0.05 ? e : 0)));
+  if (thin === 1) g.rotateX(-Math.PI / 2); else if (thin === 0) g.applyMatrix4(new Matrix4().set(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1)); return toCreasedNormals(g, 0.35);
+}
+/** A box whose twelve edges are cut flat, as one pass of a plane leaves them. */
+function bevelled([w, h, d]: V3, e: number): BufferGeometry {
+  const pos: number[] = [], H = [w / 2, h / 2, d / 2], face = (...q: V3[]) => { const u = new Vector3(...q[1]).sub(new Vector3(...q[0])), v = new Vector3(...q[2]).sub(new Vector3(...q[0])), mid = q.reduce((m, p) => m.add(new Vector3(...p)), new Vector3()), l = u.cross(v).dot(mid) < 0 ? [...q].reverse() : q; for (let i = 1; i < l.length - 1; i++) pos.push(...l[0], ...l[i], ...l[i + 1]); };
+  const P = (k: number, s: V3): V3 => s.map((v, i) => v * (H[i] - (i === k ? 0 : e))) as V3, S = [-1, 1]; // the point near corner s that lies on face k
+  for (const k of [0, 1, 2]) { const [a, b] = [0, 1, 2].filter((i) => i !== k), at = (f: number, x: number, y: number) => { const s = [0, 0, 0] as V3; s[k] = f; s[a] = x; s[b] = y; return s; };
+    for (const f of S) face(P(k, at(f, -1, -1)), P(k, at(f, 1, -1)), P(k, at(f, 1, 1)), P(k, at(f, -1, 1)));
+    for (const x of S) for (const y of S) face(P(a, at(-1, x, y)), P(a, at(1, x, y)), P(b, at(1, x, y)), P(b, at(-1, x, y))); }
+  for (const x of S) for (const y of S) for (const z of S) face(P(0, [x, y, z]), P(1, [x, y, z]), P(2, [x, y, z]));
+  const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
+/** Saws a board off at 45 degrees: the long face keeps its length, the other one loses the thickness. The cut is closed. */
+function mitreCut(g0: BufferGeometry, size: V3, { end, long }: Mitre): BufferGeometry {
+  const g = g0.index ? g0.toNonIndexed() : g0, u = "xyz".indexOf(end[0]), v = "xyz".indexOf(long[0]), su = end[1] === "+" ? 1 : -1, sv = long[1] === "+" ? 1 : -1, n = new Vector3().setComponent(u, su * Math.SQRT1_2).setComponent(v, -sv * Math.SQRT1_2), lim = ((size[u] - size[v]) / 2) * Math.SQRT1_2;
+  const P = g.getAttribute("position"), N = g.getAttribute("normal"), pos: number[] = [], nor: number[] = [], rim: Vector3[] = []; type V = { p: Vector3; n: Vector3; d: number };
+  const tri = (...q: [Vector3, Vector3][]) => { if (q.every(([p], i) => p.distanceTo(q[(i + 1) % 3][0]) > 0.01) && q[1][0].clone().sub(q[0][0]).cross(q[2][0].clone().sub(q[0][0])).length() > 1e-4) for (const [p, m] of q) { pos.push(p.x, p.y, p.z); nor.push(m.x, m.y, m.z); } };
+  for (let i = 0; i < P.count; i += 3) { const t = [0, 1, 2].map((j): V => { const p = new Vector3().fromBufferAttribute(P, i + j); return { p, n: new Vector3().fromBufferAttribute(N, i + j), d: p.dot(n) - lim }; }), out: V[] = [];
+    t.forEach((a, j) => { const b = t[(j + 1) % 3]; if (a.d <= 1e-4) out.push(a); if (a.d > 1e-4 !== b.d > 1e-4) { const f = a.d / (a.d - b.d), m = { p: a.p.clone().lerp(b.p, f), n: a.n.clone().lerp(b.n, f).normalize(), d: 0 }; out.push(m); rim.push(m.p); } });
+    for (let j = 1; j < out.length - 1; j++) tri([out[0].p, out[0].n], [out[j].p, out[j].n], [out[j + 1].p, out[j + 1].n]); }
+  if (rim.length > 2) { const c = rim.reduce((m, p) => m.add(p), new Vector3()).divideScalar(rim.length), e1 = new Vector3().setComponent(3 - u - v, 1), e2 = n.clone().cross(e1), ang = (p: Vector3) => Math.atan2(p.clone().sub(c).dot(e2), p.clone().sub(c).dot(e1)), l = rim.sort((a, b) => ang(a) - ang(b)).filter((p, i, all) => p.distanceTo(all[(i + all.length - 1) % all.length]) > 1e-3); l.forEach((a, i) => tri([c, n], [a, n], [l[(i + 1) % l.length], n])); }
+  const r = new BufferGeometry(); r.setAttribute("position", new Float32BufferAttribute(pos, 3)); r.setAttribute("normal", new Float32BufferAttribute(nor, 3)); return r;
+}
 /** The bare form of a part: position and normal only, never indexed. */
-export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "holes" | "snip"> & { role?: Part["role"] }, seed: number): BufferGeometry {
+export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "holes" | "snip" | "edge" | "mitre"> & { role?: Part["role"] }, seed: number): BufferGeometry {
   const [w, h, d] = p.size, k = p.k ?? 1; let g: BufferGeometry;
   switch (p.shape) {
     case "cyl": {
@@ -212,12 +241,12 @@ export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "h
       s.lineTo(w / 2, d / 2); s.closePath(); g = eased(s, h, 0.7, 0.4); break;
     }
     case "snip": {
-      g = eased(new Shape(snipped(p).map(([x, z]) => new Vector2(x - w / 2, d / 2 - z)).reverse()), h, 0.5); break; // drawn flat, so front and back change places
+      g = eased(new Shape(snipped(p).map(([x, z]) => new Vector2(x - w / 2, d / 2 - z)).reverse()), h, 0.5, p.edge?.r); break; // drawn flat, so front and back change places
     }
     case "slab": {
       const s = new Shape([new Vector2(-w / 2, -d / 2), new Vector2(w / 2, -d / 2), new Vector2(w / 2, d / 2), new Vector2(-w / 2, d / 2)]);
       for (const [x, z, a, b] of p.holes ?? []) s.holes.push(new Path([new Vector2(x - a / 2, -z - b / 2), new Vector2(x - a / 2, -z + b / 2), new Vector2(x + a / 2, -z + b / 2), new Vector2(x + a / 2, -z - b / 2)])); // drawn flat, so front and back change places
-      g = eased(s, h, 0.5); break;
+      g = eased(s, h, 0.5, p.edge?.r); break;
     }
     case "taper": g = taper(p.size, k); break;
     case "bend": g = bend(p.size, k); break;
@@ -227,9 +256,11 @@ export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "h
     case "leaf": g = p.pose?.startsWith("wood-") ? timber(p.size, p.pose.slice(5)) : leaves(p.size, k, p.pose ?? "fig", seed); break;
     case "figure": g = figure(p.size, p.pose ?? "stand"); break;
     case "ware": g = fitting(p); break;
-    default: { const broad = p.role === "top" || p.role === "leg", low = Math.min(w, h, d); g = new RoundedBoxGeometry(w, h, d, broad ? 2 : 1, Math.min(broad ? 2.4 : p.role === "front" ? 1.6 : 1.1, low / 4)); }
+    default: { if (p.edge || p.mitre?.length) { g = shaped(p.size, p.edge ?? { r: 0.8, n: 1 }); break; } const broad = p.role === "top" || p.role === "leg", low = Math.min(w, h, d); g = new RoundedBoxGeometry(w, h, d, broad ? 2 : 1, Math.min(broad ? 2.4 : p.role === "front" ? 1.6 : 1.1, low / 4)); }
   }
   for (const a of Object.keys(g.attributes)) if (a !== "position" && a !== "normal") g.deleteAttribute(a);
+  for (const m of p.mitre ?? []) g = mitreCut(g, p.size, m);
+  if (g.index) g = g.toNonIndexed();
   g.clearGroups();
   return g;
 }

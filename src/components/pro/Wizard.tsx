@@ -136,7 +136,7 @@ export default function Wizard({ setup, items: had, unit, onUnit, onClose, onDon
         {at === "check" && beside(plan(false), <div className="grid gap-5">
           {title({ en: "Is the plan right?", ar: "هل المسقط صحيح؟" }, { en: "Walls, openings, heights and the floor are checked here before anything is built on them.", ar: "تُراجع هنا الحوائط والفتحات والارتفاعات والأرضية قبل البناء عليها." })}
           <RoomCheck room={room} onRoom={setRoom} onShow={(x) => setHeld(x.open ? { kind: "open", id: x.open } : { kind: "wall", id: x.wall! })} />
-          <div className="grid gap-2">{row(t({ en: "Size inside", ar: "المقاس من الداخل" }), both(w, d))}{row(t({ en: "Ceiling height", ar: "ارتفاع السقف" }), say(room.h))}{row(t({ en: "Floor area", ar: "مساحة الأرضية" }), area_)}{row(t({ en: "Walls", ar: "الحوائط" }), `${room.pts.length}, ${say(wallsOf(room).reduce((n, x) => n + x.len, 0))}`)}{row(t({ en: "Doors and windows", ar: "الأبواب والشبابيك" }), room.open.length)}</div>
+          <div className="grid gap-2">{row(t({ en: "Size inside", ar: "المقاس من الداخل" }), both(w, d))}{row(t({ en: "Ceiling height", ar: "ارتفاع السقف" }), say(room.h))}{row(t({ en: "Floor area", ar: "مساحة الأرضية" }), area_)}{row(t({ en: "Walls", ar: "الحوائط" }), room.pts.length)}{row(t({ en: "Length of all walls", ar: "طول كل الحوائط" }), say(wallsOf(room).reduce((n, x) => n + x.len, 0)))}{row(t({ en: "Doors and windows", ar: "الأبواب والشبابيك" }), room.open.length)}</div>
         </div>)}
 
         {at === "see" && beside(<Preview3D room={latest?.room ?? made?.room ?? room} items={latest?.items ?? made?.items ?? items} busy={!latest} className="h-[50dvh] min-[900px]:h-full" />, <div className="grid gap-5">

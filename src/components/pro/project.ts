@@ -1,6 +1,8 @@
+import { Euler, Quaternion } from "three";
 import type { L } from "@/lib/i18n";
 import type { Spec } from "../studio/model.ts";
 import { bays } from "../studio/model.ts";
+import type { Edge, Mitre } from "./kit.ts";
 import { build, defsOf, lookOf, resolve, roles, template, type Build, type Issue, type Looks, type Part, type Raw, type Role, type Side, type V3, type Value } from "./furniture.ts";
 import { customs, know, readCustom, readLook, type Custom, type Look } from "./materials.ts";
 import { readRoom, type P2, type Room } from "./room.ts";
@@ -8,9 +10,12 @@ import { units, type Unit } from "./units.ts";
 
 type Common = { id: string; name: string; pos: V3; rot: V3; hidden?: boolean; locked?: boolean; /** Things with the same group are chosen and moved together. */ group?: string; /** The maker's own note: on the workshop drawings, never on the customer's papers or in a link. */ note?: string };
 /** A piece made from a template. `own` holds changes to single boards, by board key, so they survive a resize. */
-export type Piece = Common & { kind: "piece"; tpl: string; raw: Raw; looks: Looks; own: Record<string, { look?: Look; hidden?: boolean; grain?: 0 | 1 | 2; /** Edges that get banding, instead of the usual ones. */ band?: Side[]; /** The workshop may turn it on the sheet although the material has a grain. */ turn?: boolean; note?: string }> };
+export type Piece = Common & { kind: "piece"; tpl: string; raw: Raw; looks: Looks; own: Record<string, { look?: Look; hidden?: boolean; grain?: 0 | 1 | 2; /** Edges that get banding, instead of the usual ones. */ band?: Side[]; /** The workshop may turn it on the sheet although the material has a grain. */ turn?: boolean; note?: string; edge?: Edge }>; /** How the edges of its boards are shaped, by role or for all. */ edges?: Partial<Record<Role | "all", Edge>>; /** Repairs to a 3D file that was brought in. The file itself stays as it is. */ mend?: Mend };
 /** One free board or round part. Its position is its centre. */
-export type Board = Common & { kind: "board"; shape: Part["shape"]; axis?: 0 | 1 | 2; size: V3; look: Look; grain: 0 | 1 | 2; band: Side[] };
+export type Board = Common & { kind: "board"; shape: Part["shape"]; axis?: 0 | 1 | 2; size: V3; look: Look; grain: 0 | 1 | 2; band: Side[]; /** What it was in the piece it came from. */ role?: Role; edge?: Edge; mitre?: Mitre[]; /** The rest of its form: width of a door's rails, openings, a cut corner. */ as?: Pick<Part, "k" | "pose" | "snip" | "holes">; /** How it stood in the piece it was taken from, so that what was designed is told from what slipped later. */ born?: Born };
+export type Born = { of: string; pos: V3; rot: V3; size: V3 };
+/** How the mesh of a brought-in model is repaired each time it is read: points closer than `weld` mm become one, and so on. */
+export type Mend = { weld: number; faces: boolean; holes: number; turn: boolean; smooth: number; scraps: number };
 export type Item = Piece | Board;
 export type Version = { at: number; name: string; items: Item[]; room?: Room | null; /** The other rooms of the project at that moment, and which one was open. */ spaces?: Space[]; here?: string };
 /** A camera place the person chose to keep. */
@@ -53,17 +58,19 @@ const placed = (b: Box, it: Common): Box => boxOf(corners(b).map((c) => add(turn
 export const union = (bs: Box[]): Box => boxOf(bs.flatMap((b) => [b.min, b.max]));
 
 export type Made = Omit<Build, "parts"> & { parts: (Part & { look: Look; hidden?: boolean; turn?: boolean; /** The maker's own note. */ say?: string })[]; p?: Record<string, number>; bad: string[]; box: Box };
+/** Shaped edges belong to flat boards of wood, sheet or stone. Fittings, glass and round parts keep their own. */
+const edgeOf = (edge: Edge | undefined, p: Part) => (edge && ["box", "snip", "slab"].includes(p.shape) && !p.decor && !p.mesh && !["metal", "glass", "soft"].includes(p.role) ? { edge } : {});
 const memo = new WeakMap<Item, Made>(); // items are never changed in place, so the item itself is the key
 export function make(it: Item): Made {
   const old = memo.get(it);
   if (old) return old;
   let out: Made;
   if (it.kind === "board") {
-    const part = { key: "board", name: { en: it.name, ar: it.name }, role: "body" as Role, shape: it.shape, axis: it.axis, size: it.size, pos: [0, 0, 0] as V3, grain: it.grain, band: it.band, look: it.look, ...(it.note ? { say: it.note } : {}) };
+    const part = { key: "board", name: { en: it.name, ar: it.name }, role: it.role ?? ("body" as Role), shape: it.shape, axis: it.axis, size: it.size, pos: [0, 0, 0] as V3, grain: it.grain, band: it.band, look: it.look, ...it.as, ...(it.edge ? { edge: it.edge } : {}), ...(it.mitre?.length ? { mitre: it.mitre } : {}), ...(it.note ? { say: it.note } : {}) };
     out = { parts: [part], ware: [], issues: [], bad: [], box: partBox(part) };
   } else {
     const b = build(template(it.tpl)!, it.raw, it.looks);
-    const parts = b.parts.map((p) => { const o = it.own[p.key]; return { ...p, grain: o?.grain ?? p.grain, look: o?.look ?? p.fixed ?? lookOf(it.looks, p.role), hidden: o?.hidden, ...(o?.band ? { band: o.band } : {}), ...(o?.turn ? { turn: true } : {}), ...(o?.note ? { say: o.note } : {}) }; });
+    const parts = b.parts.map((p) => { const o = it.own[p.key]; return { ...p, grain: o?.grain ?? p.grain, look: o?.look ?? p.fixed ?? lookOf(it.looks, p.role), hidden: o?.hidden, ...edgeOf(o?.edge ?? it.edges?.[p.role] ?? it.edges?.all, p), ...(o?.band ? { band: o.band } : {}), ...(o?.turn ? { turn: true } : {}), ...(o?.note ? { say: o.note } : {}) }; });
     out = { ...b, parts, box: parts.length ? union((parts.some((q) => !q.through) ? parts.filter((q) => !q.through) : parts).map(partBox)) : { min: [0, 0, 0], max: [0, 0, 0] } };
   }
   memo.set(it, out);
@@ -154,9 +161,12 @@ export function saw(b: Board, axis: 0 | 1 | 2, at: number, name: (n: number) => 
   };
   return [piece(at, -whole / 2 + at / 2, 1), piece(rest, whole / 2 - rest / 2, 2)];
 }
+/** One turn after another, as one. */
+const DEG = Math.PI / 180;
+const turned = (a: V3, b: V3): V3 => { const e = new Euler().setFromQuaternion(new Quaternion().setFromEuler(new Euler(...(a.map((v) => v * DEG) as V3))).multiply(new Quaternion().setFromEuler(new Euler(...(b.map((v) => v * DEG) as V3))))); return [e.x, e.y, e.z].map((v) => Math.round((v / DEG) * 1e4) / 1e4) as V3; };
 /** Turns a piece into loose boards that can be edited one by one. The rules that linked them are gone afterwards. */
 export const breakApart = (it: Piece, name: (l: L) => string): Board[] =>
-  make(it).parts.filter((p) => !p.hidden && !(p.decor && p.shape === "ware" && p.pose !== "channel")).map((p) => ({ id: uid(), kind: "board", name: name(p.name), pos: add(it.pos, turn(p.pos, it.rot)), rot: it.rot, shape: p.pose === "channel" ? "box" : p.shape, axis: p.axis, size: p.size, look: p.look, grain: p.grain, band: p.band ?? [] }));
+  make(it).parts.filter((p) => !p.hidden && !(p.decor && p.shape === "ware" && p.pose !== "channel")).map((p) => { const pos = add(it.pos, turn(p.pos, it.rot)), rot = p.tilt ? turned(it.rot, p.tilt) : it.rot, own = Object.fromEntries((["k", "pose", "snip", "holes"] as const).filter((k) => p[k] !== undefined && p.pose !== "channel").map((k) => [k, p[k]])); return { id: uid(), kind: "board", name: name(p.name), pos, rot, born: { of: it.id, pos, rot, size: p.size }, ...(Object.keys(own).length ? { as: own } : {}), shape: p.pose === "channel" ? "box" : p.shape, axis: p.axis, size: p.size, look: p.look, grain: p.grain, band: p.band ?? [], role: p.role, ...(p.edge ? { edge: p.edge } : {}) }; });
 
 /* ---------- Undo ---------- */
 export type Scene = { items: Item[]; room: Room | null };
@@ -188,6 +198,12 @@ const vec = (v: unknown, lo: number, hi: number): V3 | null => { if (!Array.isAr
 const colour = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined);
 const axisOf = (v: unknown): 0 | 1 | 2 | undefined => (v === 0 || v === 1 || v === 2 ? v : undefined);
 const SIDES = ["x-", "x+", "y-", "y+", "z-", "z+"];
+const readEdge = (v: unknown): Edge | undefined => { const o = v as Edge | undefined, r = o && num(o.r, 0, 40), n = o && num(o.n, 1, 8), c = o && num(o.c, 0, 1000); return typeof r === "number" && typeof n === "number" ? { r, n: Math.round(n), ...(c ? { c } : {}) } : undefined; };
+const SHAPES: Part["shape"][] = ["box", "cyl", "flute", "taper", "bend", "soft", "ball", "drape", "leaf", "figure", "shaker", "slab", "frame", "raised", "vee", "reed", "louvre", "snip", "ware"];
+const readForm = (v: unknown): Pick<Board, "as"> => { if (!v || typeof v !== "object") return {}; const o = v as Record<string, unknown>, k = num(o.k, -2000, 2000), s = o.snip as Part["snip"], a = s && num(s.cut?.[0], 0, 6000), b = s && num(s.cut?.[1], 0, 6000), holes = Array.isArray(o.holes) ? o.holes.slice(0, 40).filter((h): h is [number, number, number, number] => Array.isArray(h) && h.length === 4 && h.every((n) => num(n, -6000, 6000) !== null)) : [];
+  const as = { ...(k !== null ? { k } : {}), ...(text(o.pose, 40) ? { pose: text(o.pose, 40) } : {}), ...(typeof a === "number" && typeof b === "number" ? { snip: { side: s!.side === -1 ? (-1 as const) : (1 as const), cut: [a, b] as [number, number], ...(s!.round ? { round: true } : {}) } } : {}), ...(holes.length ? { holes } : {}) }; return Object.keys(as).length ? { as } : {}; };
+const readBorn = (v: unknown): Pick<Board, "born"> => { const o = (v ?? {}) as Record<string, unknown>, pos = vec(o.pos, -1e5, 1e5), rot = vec(o.rot, -3600, 3600), size = vec(o.size, 0.1, 6000); return pos && rot && size && text(o.of, 20) ? { born: { of: text(o.of, 20), pos, rot, size } } : {}; };
+const readMend = (v: unknown): Mend | undefined => { const o = v as Mend | undefined, weld = o && num(o.weld, 0, 20); return o && typeof weld === "number" ? { weld, faces: o.faces === true, holes: num(o.holes, 0, 1000) ?? 0, turn: o.turn === true, smooth: num(o.smooth, 0, 180) ?? 0, scraps: num(o.scraps, 0, 100) ?? 0 } : undefined; };
 
 function readItem(v: unknown): Item | null {
   const o = v as Record<string, unknown>;
@@ -198,7 +214,7 @@ function readItem(v: unknown): Item | null {
   if (o.kind === "board") {
     const size = vec(o.size, 1, 6000), look = readLook(o.look);
     if (!size || !look) return null;
-    return { ...common, kind: "board", shape: o.shape === "cyl" || o.shape === "flute" ? o.shape : "box", axis: axisOf(o.axis), size, look, grain: axisOf(o.grain) ?? 0, band: Array.isArray(o.band) ? (o.band.filter((s) => SIDES.includes(s)) as Side[]) : [] };
+    return { ...common, kind: "board", shape: SHAPES.includes(o.shape as Part["shape"]) ? (o.shape as Part["shape"]) : "box", axis: axisOf(o.axis), size, look, grain: axisOf(o.grain) ?? 0, band: Array.isArray(o.band) ? (o.band.filter((s) => SIDES.includes(s)) as Side[]) : [], ...(typeof o.role === "string" && Object.hasOwn(roles, o.role) ? { role: o.role as Role } : {}), ...(readEdge(o.edge) ? { edge: readEdge(o.edge) } : {}), ...readForm(o.as), ...readBorn(o.born), ...(Array.isArray(o.mitre) && o.mitre.length ? { mitre: o.mitre.filter((m): m is Mitre => !!m && SIDES.includes(m.end) && SIDES.includes(m.long) && m.end[0] !== m.long[0]).slice(0, 4).map(({ end, long }) => ({ end, long })) } : {}) };
   }
   const t = o.kind === "piece" && typeof o.tpl === "string" ? template(o.tpl) : undefined;
   if (!t) return null;
@@ -209,8 +225,9 @@ function readItem(v: unknown): Item | null {
     else if (x && typeof x === "object" && typeof x.f === "string" && units.includes(x.u)) raw[d.key] = { f: x.f.slice(0, 200), u: x.u };
   }
   for (const [k, x] of Object.entries((o.looks ?? {}) as object)) { const l = readLook(x); if (l && k in roles) looks[k as Role] = l; }
-  for (const [k, x] of Object.entries((o.own ?? {}) as object).slice(0, 400)) if (x && typeof x === "object" && k !== "__proto__") own[k] = { look: readLook(x.look), hidden: x.hidden === true, grain: axisOf(x.grain), ...(Array.isArray(x.band) ? { band: x.band.filter((b: unknown): b is Side => typeof b === "string" && /^[xyz][-+]$/.test(b)).slice(0, 4) } : {}), ...(x.turn === true ? { turn: true } : {}), ...(text(x.note) ? { note: text(x.note) } : {}) };
-  return { ...common, kind: "piece", tpl: t.id, raw, looks, own };
+  for (const [k, x] of Object.entries((o.own ?? {}) as object).slice(0, 400)) if (x && typeof x === "object" && k !== "__proto__") own[k] = { look: readLook(x.look), hidden: x.hidden === true, grain: axisOf(x.grain), ...(Array.isArray(x.band) ? { band: x.band.filter((b: unknown): b is Side => typeof b === "string" && /^[xyz][-+]$/.test(b)).slice(0, 4) } : {}), ...(x.turn === true ? { turn: true } : {}), ...(text(x.note) ? { note: text(x.note) } : {}), ...(readEdge(x.edge) ? { edge: readEdge(x.edge) } : {}) };
+  const edges: NonNullable<Piece["edges"]> = {}; for (const [k, x] of Object.entries((o.edges ?? {}) as object)) { const e = readEdge(x); if (e && (k === "all" || Object.hasOwn(roles, k))) edges[k as Role] = e; }
+  return { ...common, kind: "piece", tpl: t.id, raw, looks, own, ...(Object.keys(edges).length ? { edges } : {}), ...(readMend(o.mend) ? { mend: readMend(o.mend) } : {}) };
 }
 /** The part of a piece that the catalogue keeps: what it is, without where it stands. */
 export const readSaved = (v: unknown): Pick<Piece, "tpl" | "raw" | "looks" | "own"> | null => { const it = readItem({ ...((v ?? {}) as object), kind: "piece", pos: [0, 0, 0], rot: [0, 0, 0] }); return it?.kind === "piece" ? { tpl: it.tpl, raw: it.raw, looks: it.looks, own: it.own } : null; };

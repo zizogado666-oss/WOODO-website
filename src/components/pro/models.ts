@@ -1,5 +1,7 @@
 import { Box3, DoubleSide, LoadingManager, Matrix4, Vector3, type BufferGeometry, type Material, type Mesh } from "three";
 import type { V3 } from "./kit.ts";
+import { mendMesh, tooBig } from "./mend.ts";
+import type { Mend } from "./project.ts";
 
 /* 3D files the person brings in. A GLB is read here, turned into millimetres standing on the floor, and kept in this browser's own
    database, because it is far too big for a project file. shortcut: the file stays on this device, move it to cloud storage with accounts */
@@ -33,3 +35,6 @@ const ready = new Map<number, Brought | null>(), asked = new Map<number, Promise
 /** What is known about a model now: its meshes, null when this device does not have it, undefined while nobody asked. */
 export const modelNow = (file: number) => ready.get(file);
 export const fetchModel = (file: number): Promise<void> => asked.get(file) ?? asked.set(file, (async () => { try { const s: Stored | undefined = await ask((await store("readonly")).get(file)); ready.set(file, s ? (await parse(s.buf)).all : null); } catch { ready.set(file, null); } })()).get(file)!;
+const fixed = new Map<string, Brought>();
+/** The meshes of a model with their repairs. Worked out once for each set of repairs; the file itself stays as it came. */
+export function mended(file: number, m: Mend, from: Brought): Brought { const k = `${file} ${JSON.stringify(m)}`, old = fixed.get(k); if (old) return old; const out = from.map((x) => (tooBig(x.geo) ? x : { ...x, geo: mendMesh(x.geo, m) })); if (fixed.size > 12) fixed.delete(fixed.keys().next().value!); fixed.set(k, out); return out; }

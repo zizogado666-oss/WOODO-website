@@ -7,6 +7,10 @@ import type { Unit } from "./units.ts";
 export type V3 = [number, number, number];
 export type Side = "x-" | "x+" | "y-" | "y+" | "z-" | "z+";
 export type Role = "body" | "top" | "front" | "back" | "leg" | "inner" | "metal" | "glass" | "soft" | "accent";
+/** How the edges of a board are finished. `r`: how much is taken off, mm. `n`: 1 for a flat bevel, more for a round one. `c`: radius of the corners of the board itself, mm. */
+export type Edge = { r: number; n: number; c?: number };
+/** An end cut at 45 degrees: `end` is the end that is cut, `long` the face that keeps its full length. */
+export type Mitre = { end: Side; long: Side };
 export type Part = {
   key: string; name: L; role: Role;
   shape: "box" | "cyl" | "flute" | "taper" | "bend" | "soft" | "ball" | "drape" | "leaf" | "figure" | "shaker" | "slab" | "frame" | "raised" | "vee" | "reed" | "louvre" | "snip" | "ware"; axis?: 0 | 1 | 2; // axis: the direction a cylinder runs in
@@ -25,6 +29,7 @@ export type Part = {
   through?: boolean; // hangs through an opening in what lies on top, so meeting it is no clash
   fixed?: Look; // a bought part keeps its own material
   into?: number; // how far it goes into a groove on every side, beyond the size drawn
+  /** Edges shaped other than usual, and mitred ends. */ edge?: Edge; mitre?: Mitre[];
   size: V3; pos: V3; grain: 0 | 1 | 2; band?: Side[]; note?: L;
 };
 export type Ware = { key: string; name: L; qty: number; /** Bought by the metre. */ per?: "m" };
