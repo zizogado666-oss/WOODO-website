@@ -5,6 +5,11 @@ import { make, newPiece, resize, type Piece } from "../src/components/pro/projec
 import { material } from "../src/components/pro/materials.ts";
 import { costs, priceDefaults } from "../src/components/pro/costing.ts";
 import { boards, cutList } from "../src/components/pro/workshop.ts";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { draw, solid } from "../src/components/pro/solid.ts";
+import { cats, subOf, subs } from "../src/components/pro/taxonomy.ts";
+import { tally, variantOf } from "../src/components/pro/library/tally.ts";
 
 const piece = (id: string) => newPiece([], id, id), top = (p: { pos: number[]; size: number[] }, a: number) => p.pos[a] + p.size[a] / 2, low = (p: { pos: number[]; size: number[] }, a: number) => p.pos[a] - p.size[a] / 2;
 
@@ -33,4 +38,18 @@ test("metal work, foam and cloth of a made piece each get a line in the cost, an
 test("a raised field or an inlaid line on a door is cut once for each face, never as a block through the door", () => {
   const door = make(piece("dl-two")).parts.filter((p) => p.faces); assert.equal(door.length, 2); const rows = cutList([piece("dl-two")]).filter((r) => r.name.en === "Moulding"); assert.equal(rows.reduce((n, r) => n + r.qty, 0), 4); for (const r of rows) assert.equal(r.t, 10);
   const line = cutList([piece("dl-lines")]).filter((r) => material(r.look.m).kind === "metal"); assert.ok(line.length); for (const r of line) assert.ok(r.t <= 5, `${r.name.en} ${r.t}`);
+});
+
+type Row = { id: string; name: string; ar: string; category: string; subcategory: string; tags: string[]; size: number[]; parts: number; faces: number; drawing: string; picture: boolean; usable: boolean; variantOf?: string; optionOf?: string };
+test("the manifest lists every product as it really is, and at least 2,001 of them are different models", () => {
+  const m: { tally: typeof tally; products: Row[] } = JSON.parse(readFileSync(new URL("../docs/library-manifest.json", import.meta.url), "utf8")), all = templates.filter((t) => !t.old), rows = m.products;
+  assert.deepEqual(rows.map((r) => r.id).sort(), all.map((t) => t.id).sort()); assert.deepEqual(m.tally, tally);
+  // The numbers are counted again from the lines, not read from the top of the file
+  assert.equal(rows.filter((r) => r.usable).length, tally.usable); assert.equal(rows.filter((r) => r.usable && !r.variantOf).length, tally.models); assert.ok(tally.strict <= tally.models && tally.strict >= 2001, `strict ${tally.strict}`);
+  assert.deepEqual(Object.fromEntries(rows.flatMap((r) => (r.variantOf ? [[r.id, r.variantOf]] : []))), variantOf); assert.equal(new Set(rows.filter((r) => !r.variantOf).map((r) => r.drawing)).size, rows.filter((r) => !r.variantOf).length);
+  for (const r of rows) { const at = subOf(template(r.id)!); assert.equal(r.category, at.cat, r.id); assert.equal(r.subcategory, at.key, r.id); assert.ok(r.name && r.ar && r.tags.length && r.parts && (r.faces || r.id === "person") && r.size.every((v) => v > 0), r.id); assert.equal(r.picture, existsSync(new URL(`../public/images/studio/t-${r.id}.webp`, import.meta.url)), `${r.id}: picture`); }
+  for (const t of templates) assert.ok(subOf(t).key, t.id); // earlier products and brought-in models too: a saved product may be made from one
+  for (const s of subs) assert.ok(s.key === "brought" || rows.some((r) => r.subcategory === s.key), `${s.key} is empty`); for (const c of Object.keys(cats)) assert.ok(subs.some((s) => s.cat === c), `${c} is empty`);
+  // One in twelve is drawn again: the fingerprint in the file must come from the shape itself
+  for (const r of rows.filter((_, i) => i % 12 === 5)) assert.equal(createHash("sha1").update(draw(solid(newPiece([], r.id, "x")))).digest("hex").slice(0, 12), r.drawing, r.id);
 });

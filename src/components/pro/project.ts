@@ -2,7 +2,7 @@ import { Euler, Quaternion } from "three";
 import type { L } from "@/lib/i18n";
 import type { Spec } from "../studio/model.ts";
 import { bays } from "../studio/model.ts";
-import type { Edge, Mitre } from "./kit.ts";
+import { HIGH, type Edge, type Mitre } from "./kit.ts";
 import { build, defsOf, lookOf, resolve, roles, template, type Build, type Issue, type Looks, type Part, type Raw, type Role, type Side, type V3, type Value } from "./furniture.ts";
 import { customs, know, readCustom, readLook, type Custom, type Look } from "./materials.ts";
 import { readRoom, type P2, type Room } from "./room.ts";
@@ -100,7 +100,7 @@ const spot = (items: Item[], w: number) => (items.length ? Math.round(Math.max(.
 
 export function newPiece(items: Item[], tpl: string, name: string, raw: Raw = {}, looks?: Looks): Piece {
   const t = template(tpl)!, it: Piece = { id: uid(), kind: "piece", tpl, name: named(items, name), pos: [0, 0, 0], rot: [0, 0, 0], raw, looks: looks ?? t.looks, own: {} };
-  const hung = resolve(t, raw).p.base === "wall" ? (sizeOf(it)[1] < 450 && sizeOf(it)[2] < 420 ? 300 : Math.min(1400, Math.max(300, 2300 - sizeOf(it)[1]))) : (t.up ?? (t.on === "ceiling" ? 2750 - sizeOf(it)[1] : 0));
+  const hung = resolve(t, raw).p.base === "wall" ? (sizeOf(it)[1] < 450 && sizeOf(it)[2] < 420 ? 300 : Math.min(1400, Math.max(300, 2300 - sizeOf(it)[1]))) : (t.on === "ceiling" || t.up === HIGH ? 2750 - sizeOf(it)[1] : (t.up ?? 0));
   return { ...it, pos: [spot(items, sizeOf(it)[0]), hung, 0] };
 }
 export function newBoard(items: Item[], shape: "box" | "cyl", name: string): Board {

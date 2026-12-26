@@ -146,7 +146,7 @@ function one(c: string, unit: Unit, cat: Catalogue, commands: Command[]): Step[]
   if (sized && !has(c, "from|away|apart|gap|distance|between", "مسافه|بعيد|بين")) return [{ do: "size", of: aim, size, by }, ...paint];
   const st = styles.find((x) => has(c, plain(x.label.en), x.label.ar) || has(c, x.id)); if (st && !look) return [{ do: "style", id: st.id }];
   if (look) return paint; if (f) return [{ do: "finish", of: aim, role: role ?? "all", f }];
-  const ws = c.split(" ").filter((w) => w.length > 2 && !["the", "show", "please", "view"].includes(w)), cmd = ws.length ? commands.filter((x) => !x.id.startsWith("add-")).find((x) => { const l = plain(`${x.label.en} ${x.label.ar}`); return ws.every((w) => l.includes(w)); }) : undefined; return cmd ? [{ do: "run", id: cmd.id }] : [];
+  const ws = c.split(" ").filter((w) => w.length > 2 && !["the", "show", "please", "view"].includes(w)), cmd = ws.length ? commands.find((x) => { const l = plain(`${x.label.en} ${x.label.ar}`); return ws.every((w) => l.includes(w)); }) : undefined; return cmd ? [{ do: "run", id: cmd.id }] : [];
 }
 /** The product a sentence names. Every word of a product's name counts most, then the usual product of its kind; `exact` accepts only the first. */
 function product(s: string, cat: Catalogue, exact = false): string | null {

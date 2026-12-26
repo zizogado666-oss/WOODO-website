@@ -81,15 +81,17 @@ export type Mode = "quick" | "design" | "room" | "make";
 /** The corner corrector: its limits, whether it suggests, and what it does while boards are moved. */
 export type CornerSet = Care & { auto: boolean; watch: "off" | "tell" | "safe" };
 export type Ui = { theme: Theme; left: number; right: number; dock: number; open: { left: boolean; right: boolean; dock: boolean };
-  /** Shows cut lists, the price list, costs and single boards. On, because this is the owner's own edition: it must be off before customers get the studio. */ pro: boolean; /** How the screen is arranged for the work at hand. The design is the same in all of them. */ mode: Mode; quality: Quality; liked: string[]; recent: string[]; corner: CornerSet };
-export const uiDefaults: Ui = { theme: "warm", left: 280, right: 300, dock: 260, open: { left: true, right: true, dock: false }, pro: true, mode: "design", quality: "auto", liked: [], recent: [], corner: { ...CARE, auto: true, watch: "tell" } };
+  /** Shows cut lists, the price list, costs and single boards. On, because this is the owner's own edition: it must be off before customers get the studio. */ pro: boolean; /** How the screen is arranged for the work at hand. The design is the same in all of them. */ mode: Mode; quality: Quality; liked: string[]; recent: string[]; /** How often each product was put in a design on this device. */ used: Record<string, number>; corner: CornerSet };
+export const uiDefaults: Ui = { theme: "warm", left: 280, right: 300, dock: 260, open: { left: true, right: true, dock: false }, pro: true, mode: "design", quality: "auto", liked: [], recent: [], used: {}, corner: { ...CARE, auto: true, watch: "tell" } };
+/** Remembers that a product was put in a design. */
+export const taken = (u: Ui, tpl: string): Ui => ({ ...u, recent: [tpl, ...u.recent.filter((x) => x !== tpl)].slice(0, 12), used: { ...u.used, [tpl]: (u.used[tpl] ?? 0) + 1 } });
 const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 200) : []);
 export function loadUi(): Ui {
   const o = (read(UI) ?? {}) as Partial<Ui>, d = uiDefaults, open = (o.open ?? {}) as Partial<Ui["open"]>;
   return {
     theme: o.theme === "light" || o.theme === "dark" ? o.theme : "warm", left: n(o.left, 220, 460, d.left), right: n(o.right, 260, 480, d.right), dock: n(o.dock, 140, 700, d.dock),
     open: { left: open.left !== false, right: open.right !== false, dock: open.dock === true },
-    pro: (o as { tools?: boolean }).tools !== false, mode: (["quick", "design", "room", "make"] as const).find((m) => m === o.mode) ?? "design", quality: (["performance", "balanced", "studio", "cinematic"] as const).find((q) => q === o.quality) ?? "auto", liked: ids(o.liked), recent: ids(o.recent), corner: readCorner(o.corner),
+    pro: (o as { tools?: boolean }).tools !== false, mode: (["quick", "design", "room", "make"] as const).find((m) => m === o.mode) ?? "design", quality: (["performance", "balanced", "studio", "cinematic"] as const).find((q) => q === o.quality) ?? "auto", liked: ids(o.liked), recent: ids(o.recent), used: Object.fromEntries(Object.entries(o.used ?? {}).filter((x): x is [string, number] => Number.isFinite(x[1])).slice(0, 4000)), corner: readCorner(o.corner),
   };
 }
 const readCorner = (v: unknown): CornerSet => { const o = (v ?? {}) as Partial<CornerSet>, d = uiDefaults.corner; return { gap: n(o.gap, 0.1, 30, d.gap), line: n(o.line, 0.1, 30, d.line), angle: n(o.angle, 0.1, 10, d.angle), reach: n(o.reach, 0.5, 3, d.reach), strict: o.strict === true, auto: o.auto !== false, watch: o.watch === "off" || o.watch === "safe" ? o.watch : "tell" }; };

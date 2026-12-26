@@ -5,7 +5,8 @@ import { crafted, oil, paint, raw, type Line } from "./say.ts";
 
 /* Tables: a top, what carries it, and what lies between the two. */
 const n = (v: number) => Math.round(v * 10) / 10;
-const BOAT = "prof a1 3,8 ~50,-8,97,8 ~103,50,97,92 ~50,108,3,92 ~-3,50,3,8", LIVE = "prof a1 0,6 ~8,2,18,6 ~30,11,42,5 ~54,-1,66,5 ~80,10,90,3 100,7 100,94 ~88,100,78,94 ~64,88,52,96 ~38,103,26,95 ~12,89,0,95", GUITAR = "prof a1 0,30 ~4,0,30,2 ~50,4,64,14 ~84,24,96,6 100,40 ~100,100,72,98 ~50,97,36,88 ~14,74,4,90 0,60", KIDNEY = "prof a1 2,40 ~4,2,30,1 ~50,0,72,3 ~100,8,98,50 ~98,100,72,98 ~56,95,50,80 ~40,60,28,84 ~4,92,2,40";
+export const LIVE = "prof a1 0,6 ~8,2,18,6 ~30,11,42,5 ~54,-1,66,5 ~80,10,90,3 100,7 100,94 ~88,100,78,94 ~64,88,52,96 ~38,103,26,95 ~12,89,0,95";
+const BOAT = "prof a1 3,8 ~50,-8,97,8 ~103,50,97,92 ~50,108,3,92 ~-3,50,3,8", GUITAR = "prof a1 0,30 ~4,0,30,2 ~50,4,64,14 ~84,24,96,6 100,40 ~100,100,72,98 ~50,97,36,88 ~14,74,4,90 0,60", KIDNEY = "prof a1 2,40 ~4,2,30,1 ~50,0,72,3 ~100,8,98,50 ~98,100,72,98 ~56,95,50,80 ~40,60,28,84 ~4,92,2,40";
 /** The top: an outline and how its edge is worked. */
 function top(kind: string, w: number, h: number, d: number, T: number): string {
   const FIX = T > 100 ? "" : "!", [out, edge = "flat"] = kind.split("/"), half = out === "m" ? 2 : 1, at = `0,${n(h - T / 2)},${half > 1 ? n(-d / 2) : 0}/${n(w)},${T}${FIX},${n(d * half)}`, named: Record<string, string> = { boat: BOAT, live: LIVE, guitar: GUITAR, kidney: KIDNEY };

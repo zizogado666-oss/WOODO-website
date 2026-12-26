@@ -26,13 +26,15 @@ import { buyList } from "./buying";
 import { costs } from "./costing";
 import Dock, { edgeText, tabs, type DockData, type Floor, type Paper, type Tab } from "./Dock";
 import { check, drop, fillWall, findPlace, follow, footOf, restAt, settle } from "./fit";
-import { template, templates } from "./furniture";
+import { roles, template } from "./furniture";
 import { Advice, AutoDesign, FindingCard } from "./Ideas";
 import { finish, know, material, type Custom } from "./materials";
-import { Library, Scene, type Shelf } from "./Library";
+import { Library, type Shelf } from "./Library";
+import { Scene } from "./Scene";
+import type { Surface } from "./Surfaces";
 import LibraryCheck from "./LibraryCheck";
 import Lights from "./Lights";
-import { fresh as spawn, fromCsv, LIMIT, merge, OWN, readCatalogue, saveOwn, toCsv, type Catalogue } from "./catalogue";
+import { entries, fresh as spawn, fromCsv, LIMIT, matches, merge, OWN, ranked, readCatalogue, saveOwn, toCsv, type Catalogue } from "./catalogue";
 import { KeepProduct } from "./Product";
 import { takeModel, type Refused } from "./models";
 import Modal from "../Modal";
@@ -46,7 +48,7 @@ import BathPanel from "./BathPanel";
 import RoomPanel from "./RoomPanel";
 import { pack, unpack } from "./share";
 import type { Stage, StageState, Tool } from "./stage";
-import { asCopy, copyProject, desktop, download, isKeyOf, lastProject, loadAim, loadCatalogue, loadJob, loadPrices, loadScraps, loadSheet, loadShop, loadUi, removeProject, renameProject, saveAim, saveCatalogue, saveJob, savePrices, saveProject, saveScraps, saveSheet, saveShop, saveThumb, saveUi, type Mode, type Theme, type Ui } from "./store";
+import { asCopy, copyProject, desktop, download, isKeyOf, lastProject, loadAim, loadCatalogue, loadJob, loadPrices, loadScraps, loadSheet, loadShop, loadUi, removeProject, renameProject, saveAim, saveCatalogue, saveJob, savePrices, saveProject, saveScraps, saveSheet, saveShop, saveThumb, saveUi, taken, type Mode, type Theme, type Ui } from "./store";
 import { styleOf } from "./styles";
 import { CameraMenu, Compare, DrawMenu, MODES, PieceBar, Share, StatusBar, TOOLS, WalkBar } from "./Tools";
 import { plainSet, shows, type Show } from "./modes";
@@ -140,11 +142,11 @@ export default function Workspace({ lang }: { lang: Lang }) {
   const fitted = (v: Verdict, before = "") => { if (v.items) { change(() => v.items!); if (v.id) pickIds([v.id]); } setNote(before + t(v.text)); return !!v.items; };
   const CORNERS: Record<string, [CornerKind, "base" | "wall" | "robe"]> = { kcorner: ["shelf", "base"], kcarousel: ["carousel", "base"], kwallcorner: ["shelf", "wall"], robecorner: ["robe", "robe"] };
   const addPiece = (tpl: string, at?: [number, number]) => {
-    const seen = () => setUi((u) => ({ ...u, recent: [tpl, ...u.recent.filter((x) => x !== tpl)].slice(0, 12) })), app = looseApp(spawn([], tpl, cat, t)), corner = room && CORNERS[tpl];
+    const seen = () => setUi((u) => taken(u, tpl)), app = looseApp(spawn([], tpl, cat, t)), corner = room && CORNERS[tpl];
     if (app) { const host = at ? hostAt(app, at, items) : one && zoneOf(one) ? one : null, v = host ? fitInto(app, host, items, room) : at ? null : autoFit(app, items, room); if (v && (v.items || at)) { seen(); fitted(v); return; } if (v) { const x = place(freshPiece(tpl)).it; add([x]); seen(); return setNote(t({ en: `${v.text.en} It stands in the room for now.`, ar: `${v.text.ar} وُضع في الغرفة مؤقتًا.` })); } }
     if (corner) { let v: Verdict | null = null; const near = at && cornerAt(room, at); for (const j of near ? [near.j] : squareCorners(room)) { const x = makeCorner(corner[0], j, corner[1], items, room, t, (id, raw) => freshPiece(id, raw)); if (!v || (!v.items && x.items)) v = x; if (x.level === "ok") break; } seen(); if (v) return void fitted(v); return setNote(t({ en: "This room has no right-angled corner for it.", ar: "لا يوجد ركن بزاوية قائمة في هذه الغرفة." })); }
     const { it, ok } = place(freshPiece(tpl), at); add([it]);
-    setUi((u) => ({ ...u, recent: [tpl, ...u.recent.filter((x) => x !== tpl)].slice(0, 12) }));
+    seen();
     if (!room) requestAnimationFrame(() => requestAnimationFrame(() => stage.current?.focus(items.length ? [...items.map((i) => i.id), it.id] : [it.id])));
     setNote(ok ? t({ en: `${it.name} added`, ar: `أُضيفت: ${it.name}` }) : t({ en: `No free place fits ${it.name} at this size. The panel shows ways to make it fit.`, ar: `لا يوجد مكان يناسب ${it.name} بهذا المقاس. اللوحة تعرض طرقًا لملاءمتها.` }));
   };
@@ -232,7 +234,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
   const newProject = () => { if (flush()) { thumb(); setDialog(""); setWelcome(true); } };
   const rename = (p: Project, name: string) => { if (p.id === meta.id) { flush(); setMeta((m) => ({ ...m, name })); } renameProject(p.id, name); };
   const piece = () => { open(blank(t({ en: "My piece", ar: "قطعتي" }), unit), "", true); setDialog("first"); };
-  const first = (tpl: string) => { const it = spawn([], tpl, cat, t); setMeta((m) => ({ ...m, name: it.name })); setHist(fresh({ items: [it], room: null })); pickIds([it.id]); setDialog(""); setUi((u) => ({ ...u, recent: [tpl, ...u.recent.filter((x) => x !== tpl)].slice(0, 12) })); requestAnimationFrame(() => requestAnimationFrame(() => stage.current?.view("iso"))); };
+  const first = (tpl: string) => { const it = spawn([], tpl, cat, t); setMeta((m) => ({ ...m, name: it.name })); setHist(fresh({ items: [it], room: null })); pickIds([it.id]); setDialog(""); setUi((u) => taken(u, tpl)); requestAnimationFrame(() => requestAnimationFrame(() => stage.current?.view("iso"))); };
   const restore = (i: number) => {
     const v = meta.versions[i], now_ = { at: Date.now(), name: t({ en: `${meta.name}, before going back`, ar: `${meta.name}، قبل الرجوع` }), ...scenes({ items, room }) }; setDialog("");
     if (v.spaces || meta.spaces) { // other rooms have no undo of their own here, so what is there now is kept as a version first
@@ -366,7 +368,6 @@ export default function Workspace({ lang }: { lang: Lang }) {
     cmd("wear", "Give it the copied look", "أعطها المظهر المنسوخ", "Shift+V", () => { if (styled) propose({ items: wear(items, ids, styled), room }, t({ en: `The look of ${styled.name}`, ar: `مظهر ${styled.name}` })); }, !styled || !sel.some((i) => i.kind === "piece" && !isProp(i) && !i.locked)),
     cmd("swapmat", "Change a material", "تغيير خامة", undefined, () => setDialog("swapmat"), !items.length), cmd("even-x", "Space evenly, left to right", "وزعها بالتساوي يمينًا ويسارًا", undefined, () => change((all) => distribute(all, ids, 0)), sel.length < 3), cmd("even-z", "Space evenly, front to back", "وزعها بالتساوي في العمق", undefined, () => change((all) => distribute(all, ids, 2)), sel.length < 3),
     ...LEFT.map(([v, l]) => cmd(`p-${v}`, `Open: ${l.en}`, `افتح: ${l.ar}`, undefined, () => openLeft(v))), ...MODES.map((m) => cmd(`mode-${m.id}`, `Work as: ${m.label.en}`, `وضع العمل: ${m.label.ar}`, undefined, () => setMode(m.id))),
-    ...templates.filter((x) => !x.old).map((x) => cmd(`add-${x.id}`, `Add ${x.label.en.toLowerCase()}`, `أضف ${x.label.ar}`, undefined, () => addPiece(x.id))),
   ];
   const run = (id: string) => commands.find((c) => c.id === id)!.run(), keysOf = (id: string) => commands.find((c) => c.id === id)?.keys;
   const openFix = (its?: string[]) => { setTrial(null); setPeek(false); setSlip(null); setTool("select"); if (its) pickIds(its); setFixing(true); if (wide) setUi((u) => ({ ...u, open: { ...u.open, right: true } })); else setSheetOpen("props"); };
@@ -443,8 +444,13 @@ export default function Workspace({ lang }: { lang: Lang }) {
     }
     if (next !== cat) setCat(next); if (next.own.length >= LIMIT) said.push({ en: `The library holds ${LIMIT} products of your own. The oldest were left out.`, ar: `تتسع المكتبة لـ${LIMIT} منتج خاص. استُبعدت الأقدم.` }); if (said.length) { setBrought(said); setDialog("brought"); }
   };
-  const shelf: Shelf = { liked: ui.liked, recent: ui.recent, onLike: like, cat, onCat: setCat, onFiles: bring, onKeep: one?.kind === "piece" ? () => setDialog("keep") : undefined, onCheck: () => setDialog("check"), onSheet: () => download("WOODO products.csv", new Blob([toCsv(cat)], { type: "text/csv" })), onBackup: cat.own.length || cat.sets.length ? () => download("WOODO my products.json", new Blob([JSON.stringify({ woodo: "catalogue", v: 1, ...cat })], { type: "application/json" })) : undefined };
-  const library = <Library {...shelf} onAdd={(id) => { addPiece(id); if (!wide) setSheetOpen(""); }} onBoard={ui.pro ? (s) => { add([newBoard(items, s, t(s === "box" ? { en: "Board", ar: "لوح" } : { en: "Round bar", ar: "عمود دائري" }))]); if (!wide) setSheetOpen("props"); } : undefined} />;
+  const shelf: Shelf = { liked: ui.liked, recent: ui.recent, used: ui.used, onLike: like, cat, onCat: setCat, onFiles: bring, onKeep: one?.kind === "piece" ? () => setDialog("keep") : undefined, onCheck: () => setDialog("check"), onSheet: () => download("WOODO products.csv", new Blob([toCsv(cat)], { type: "text/csv" })), onBackup: cat.own.length || cat.sets.length ? () => download("WOODO my products.json", new Blob([JSON.stringify({ woodo: "catalogue", v: 1, ...cat })], { type: "application/json" })) : undefined };
+  // Where a material of the library can go: the chosen board, every material of the chosen piece, or the room itself
+  const on1 = one?.kind === "piece" ? [...new Set(make(one).parts.filter((x) => !x.fixed).map((x) => x.role))] : [], surface: Surface = {
+    targets: one?.locked ? [] : [...(one?.kind === "board" ? [["board", one.name] as [string, string]] : []), ...on1.map((x): [string, string] => [`role:${x}`, `${one!.name}: ${t(roles[x])}`]), ...(room ? ([["floor", t({ en: "The floor", ar: "الأرضية" })], ["walls", t({ en: "The walls", ar: "الحوائط" })], ["ceiling", t({ en: "The ceiling", ar: "السقف" })]] as [string, string][]) : [])],
+    put: (to, look) => { if (to === "board" || to.startsWith("role:")) change((all) => patch(all, [one!.id], (i) => (i.kind === "board" ? { ...i, look } : { ...i, looks: { ...i.looks, [to.slice(5)]: look } }))); else if (room) setRoom({ ...room, [to]: look }); setNote(t({ en: `${material(look.m).label.en} is on now. Undo takes it off.`, ar: `وُضعت خامة ${material(look.m).label.ar}. التراجع يزيلها.` })); },
+  };
+  const library = <Library {...shelf} surface={surface} onKitchen={() => (room ? setDialog("kitchen") : setNote(t({ en: "Choose a room first: a kitchen is planned along its walls.", ar: "اختر غرفة أولًا: يُخطط المطبخ على حوائطها." })))} onAdd={(id) => { addPiece(id); if (!wide) setSheetOpen(""); }} onBoard={ui.pro ? (s) => { add([newBoard(items, s, t(s === "box" ? { en: "Board", ar: "لوح" } : { en: "Round bar", ar: "عمود دائري" }))]); if (!wide) setSheetOpen("props"); } : undefined} />;
   const scene = <Scene boards={ui.pro} items={items} ids={ids} part={part} onPick={pick} onFlag={(id, k) => flag([id], k)} onPart={partFlag} />;
   const roomTab = room ? <RoomPanel room={room} onRoom={setRoom} chosen={chosen} onChosen={setChosen} ajar={ajar} onSwing={swing} onPlan={() => setWizard({ mode: "edit", room })} wall={spot?.kind === "wall" ? (spot.id as number) : null} onWall={(i) => setSpot(i === null ? null : { kind: "wall", id: i })} onNote={setNote}
     onRestyle={(id) => { const st = styleOf(id); propose(inStyle(items, room, id), t({ en: `${st.label.en} style`, ar: `طراز ${st.label.ar}` })); }}
@@ -573,7 +579,7 @@ export default function Workspace({ lang }: { lang: Lang }) {
         {dialog === "keep" && one?.kind === "piece" && <Modal label={t({ en: "Save as a product", ar: "احفظ كمنتج" })} onClose={() => setDialog("")} className="!w-[min(460px,calc(100vw-24px))]"><Head title={t({ en: "Save as a product", ar: "احفظ كمنتج" })} onClose={() => setDialog("")} /><KeepProduct piece={one} cat={cat} picture={() => picture({ items: [{ ...one, pos: [0, 0, 0], rot: [0, 0, 0] }], room: null }, 240, 180, 16)} onSave={(c, name) => { setCat(c); setNote(t({ en: `${name} is now one of your products`, ar: `أصبح ${name} من منتجاتك` })); }} onClose={() => setDialog("")} /></Modal>}
         {dialog === "brought" && <Modal label={t({ en: "What was brought in", ar: "ما تمت إضافته" })} onClose={() => setDialog("")} className="!w-[min(560px,calc(100vw-24px))]"><Head title={t({ en: "What was brought in", ar: "ما تمت إضافته" })} onClose={() => setDialog("")} /><ul className="grid max-h-[60vh] gap-2 overflow-y-auto p-5 leading-snug">{brought.map((l, i) => <li key={i}>{t(l)}</li>)}</ul></Modal>}
         {dialog === "check" && <LibraryCheck cat={cat} onCat={setCat} onClose={() => setDialog("")} />}
-        {dialog === "find" && <Ask commands={commands} read={read} onAsk={ask} onClose={() => setDialog("")} />}
+        {dialog === "find" && <Ask commands={commands} products={(q) => ranked(entries(cat).filter((e) => !cat.off.includes(e.id) && matches(e, q)), q).slice(0, 12).map((e) => cmd(`add-${e.id}`, `Add ${e.name.en.toLowerCase()}`, `أضف ${e.name.ar}`, undefined, () => addPiece(e.id)))} read={read} onAsk={ask} onClose={() => setDialog("")} />}
         {dialog === "help" && <Help commands={commands} onClose={() => setDialog("")} />}
         {dialog === "swapmat" && <SwapMaterial items={items} room={room} ids={ids} onTry={propose} onClose={() => setDialog("")} />}
         {dialog === "keys" && <Keys commands={commands} onClose={() => setDialog("")} />}

@@ -43,6 +43,7 @@ const cabinet: Gen = {
     int("cols", "Bays", "الأقسام", 1, 8, 4), int("shelves", "Shelves per bay", "أرفف في كل قسم", 0, 10, 1),
     int("doors", "Doors per bay", "أبواب لكل قسم", 0, 2, 1), int("drawers", "Drawers per bay", "أدراج لكل قسم", 0, 8, 0),
     pick("where", "Drawers in", "مكان الأدراج", "all", [["all", "Every bay", "كل الأقسام"], ["outer", "Outer bays", "الأطراف"], ["middle", "Middle bays", "الوسط"]], { when: (p) => p.drawers > 0 && p.cols > 1 }), yes("dlow", "Drawers at the bottom", "الأدراج في الأسفل", false, { when: (p) => p.drawers > 0 && (p.doors > 0 || p.shelves > 0) }),
+    pick("open", "Bays without a door", "أقسام بدون أبواب", "none", [["none", "None", "لا شيء"], ["middle", "Middle bays", "الوسط"], ["outer", "Outer bays", "الأطراف"]], { when: (p) => p.doors > 0 && p.cols > 1 && !slides(p) }),
     len("dh", "Drawer height", "ارتفاع الدرج", 90, 450, 180, { when: (p) => p.drawers > 0 && (p.doors > 0 || p.shelves > 0) }),
     int("rails", "Bays with a hanging rail", "أقسام بماسورة تعليق", 0, 8, 0, { when: (p) => p.h >= 1200 }),
     yes("sliding", "Sliding doors", "أبواب جرارة", false, { when: (p) => p.doors > 0 && p.drawers === 0 && p.cols > 1 }),
@@ -93,8 +94,8 @@ const cabinet: Gen = {
     for (let i = 0; i < cols; i++) {
       const bay = bays[i], x0 = at[i], x1 = x0 + bay, cx = (x0 + x1) / 2, own = p[`b${i + 1}`] as unknown as string, loft = p.doors && !sliding && h >= 1600 && p.loft >= 150 ? p.loft : 0;
       const e0 = i === 0 ? -w / 2 : x0 - t / 2, e1 = i === cols - 1 ? w / 2 : x1 + t / 2; // fronts meet over the middle of an upright
-      const edge = i === 0 || i === cols - 1, has = p.drawers > 0 && (cols === 1 || p.where === "all" || (p.where === "outer" ? edge : !edge));
-      const n = has ? p.drawers : 0, rest = f1 - F0 - n * p.dh, only = alone || (n > 0 && !sliding && own === "auto" && rest < 120), tile = only ? (f1 - F0) / Math.max(1, n) : p.dh, under = !!p.dlow && n > 0 && !only, f0 = under ? F0 + n * tile : F0, yb = under ? f0 + t / 2 : y0 + t, low = n && !under ? f1 - n * tile : loft ? f1 - loft : f1; // low: where the drawers above end; f0: where the ones below do
+      const edge = i === 0 || i === cols - 1, bare = !sliding && cols > 1 && (p.open === "outer" ? edge : p.open === "middle" && !edge), has = p.drawers > 0 && (cols === 1 || p.where === "all" || (p.where === "outer" ? edge : !edge));
+      const n = has ? p.drawers : 0, rest = f1 - F0 - n * p.dh, only = (alone && own !== "empty") || (n > 0 && !sliding && rest < 120), tile = only ? (f1 - F0) / Math.max(1, n) : p.dh, under = !!p.dlow && n > 0 && !only, f0 = under ? F0 + n * tile : F0, yb = under ? f0 + t / 2 : y0 + t, low = n && !under ? f1 - n * tile : loft ? f1 - loft : f1; // low: where the drawers above end; f0: where the ones below do
       const hung = i < p.rails && h >= 1200;
       if (under && low - f0 < 120) { k.stop("The drawers take all the height. Use fewer or lower drawers.", "الأدراج تأخذ الارتفاع كله. استخدم أدراجًا أقل أو أقصر."); break; }
       for (let j = 0; j < n; j++) {
@@ -102,6 +103,7 @@ const cabinet: Gen = {
         drawer(k, `b${i}-dr${j}`, { x: (e0 + e1) / 2, y: (top + bot) / 2, w: e1 - e0 - gap, h: tile - gap, t }, x0, x1, Math.max(bot + 12, y0 + t + 5), Math.min(top - 25, yt - 10), zf, cd, faced(p));
         handle(k, `b${i}-dr${j}-h`, p.handle, (e0 + e1) / 2, (top + bot) / 2, d / 2, false, { slide: [0, 0, travel(cd)] });
       }
+      if (only && !alone && !["auto", "empty"].includes(own)) k.warn(`The drawers of bay ${i + 1} leave no room for what was chosen for it. Use fewer or lower drawers.`, `أدراج القسم ${(i + 1).toLocaleString("ar-EG")} لا تترك مكانًا لما اخترته له. استخدم أدراجًا أقل أو أقصر.`);
       const roof = (n && !only && !under) || (loft && (!n || under)) ? low - t / 2 : yt;
       if (n && !only) k.add(`b${i}-deck`, under ? "Fixed shelf over drawers" : "Fixed shelf under drawers", under ? "رف ثابت فوق الأدراج" : "رف ثابت تحت الأدراج", "body", [bay, t, cd], [cx, under ? f0 : low, cz], 0, ["z+"]);
       if (loft && (!n || under)) { // short cupboards with doors of their own, up to the ceiling
@@ -109,14 +111,14 @@ const cabinet: Gen = {
         for (let q = 0; q < two; q++) { const x = e0 + (q + 0.5) * ((e1 - e0) / two), right = two === 2 ? q === 0 : i % 2 === 0, moves = { swing: { x: x - (right ? 1 : -1) * (dw / 2), z: zf + 2, a: right ? -105 : 105 } }; k.add(`b${i}-up${q}`, "Upper door", "باب علوي", "front", [dw, loft - gap, t], [x, f1 - loft / 2, zf + 2 + t / 2], 1, ["x-", "x+", "y-", "y+"], { ...faced(p), ...moves }); k.need("hinge", "Soft-close hinge", "مفصلة هادئة", hingesFor(loft)); handle(k, `b${i}-up${q}-h`, p.handle, x + (right ? 1 : -1) * (dw / 2 - 35), low + Math.min(130, loft / 2 - 1), d / 2, true, moves); }
       }
       const room = roof - yb;
-      if (own !== "auto" && !only) fillBay(k, `b${i}-in`, own, { x0, x1, y0: yb, y1: roof, z0: -d / 2 + bt, z1: zf, doors: p.doors > 0 && !sliding, t }, p);
+      if (own !== "auto" && !only) fillBay(k, `b${i}-in`, own, { x0, x1, y0: yb, y1: roof, z0: -d / 2 + bt, z1: zf, doors: p.doors > 0 && !sliding && !bare, t }, p);
       else if (hung) {
         const y = roof - 300;
         k.add(`b${i}-hat`, "Shelf", "رف", "body", [bay - 2, t, cd - 20], [cx, y, cz - 10], 0, ["z+"]); k.need("pin", "Shelf pin", "حامل رف", 4);
         k.add(`b${i}-rail`, "Hanging rail", "ماسورة تعليق", "metal", [bay - 4, 25, 25], [cx, y - 60, cz], 0, undefined, { shape: "cyl", axis: 0 }); k.need("rail", "Hanging rail with ends", "ماسورة تعليق بأطرافها", 1);
         if (cd < 520) k.warn("Clothes on hangers need about 550 mm inside depth.", "الملابس المعلقة تحتاج عمقًا داخليًا حوالي ٥٥٠ مم.");
       } else if (!only) {
-        const g = (room - p.shelves * t) / (p.shelves + 1), sd = cd - (p.doors ? 20 : 0);
+        const g = (room - p.shelves * t) / (p.shelves + 1), sd = cd - (p.doors && !bare ? 20 : 0);
         for (let s = 1; s <= p.shelves; s++) k.add(`b${i}-shelf${s}`, "Shelf", "رف", "body", [bay - 2, t, sd], [cx, yb + s * g + (s - 0.5) * t, cz - (cd - sd) / 2], 0, ["z+"]);
         k.need("pin", "Shelf pin", "حامل رف", p.shelves * 4);
         if (p.shelves && g < 120 && g > 0) k.warn(`Only ${mm(g)} between shelves.`, `المسافة بين الأرفف ${mmAr(g)} فقط.`);
@@ -127,7 +129,7 @@ const cabinet: Gen = {
         k.add(`b${i}-door0`, "Sliding door", "باب جرار", "front", [dw, dh, t], [(a0 + a1) / 2, (f0 + f1) / 2, zf + 2 + t / 2 + (back ? 0 : t + 4)], 1, ["x-", "x+", "y-", "y+"], { ...faced(p), slide: [to * (e1 - e0) * 0.9, 0, 0] });
         k.need("slider", "Sliding door gear with track", "مجموعة باب جرار بالمجرى", 1);
         if (dw > 1200) k.warn(`A sliding door ${mm(dw)} wide is heavy to move. Use one more bay.`, `باب جرار بعرض ${mmAr(dw)} ثقيل في الحركة. أضف قسمًا.`);
-      } else if (p.doors && !only) {
+      } else if (p.doors && !only && !bare) {
         const dh = low - f0 - gap, dw = (e1 - e0) / p.doors - gap;
         for (let q = 0; q < p.doors; q++) {
           const x = e0 + (q + 0.5) * ((e1 - e0) / p.doors), y = (low + f0) / 2, opensRight = p.doors === 2 ? q === 0 : i % 2 === 0, moves = { swing: { x: x - (opensRight ? 1 : -1) * (dw / 2), z: zf + 2, a: opensRight ? -105 : 105 } };
@@ -343,7 +345,7 @@ export const groups: Record<Group, L> = {
 export type Template = { id: string; label: L; group: Group; gen: GenId; set: Record<string, number | boolean | string>; looks: Looks;
   prop?: boolean; // dresses the scene; WOODO does not sell it
   on?: "flat" | "wall" | "ceiling" | "top"; // where it goes, when that is not simply on the floor
-  up?: number; // usual height above the floor for things on a wall
+  up?: number; // usual height above the floor for things on a wall; HIGH: up against the ceiling
   sub?: string; // its place in the catalogue, see taxonomy.ts
   old?: boolean; // kept for projects that already use it, no longer offered
 };

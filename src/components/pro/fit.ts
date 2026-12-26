@@ -1,5 +1,6 @@
 import type { L } from "@/lib/i18n";
 import { template, templates, type V3 } from "./furniture.ts";
+import { HIGH } from "./kit.ts";
 import { isProp, make, newPiece, resize, sizeOf, turn, worldBox, type Item, type Piece } from "./project.ts";
 import { bathRules } from "./bathcheck.ts";
 import { kitchenRules } from "./rules.ts";
@@ -130,7 +131,7 @@ export function intoCorner(it: Item, r: Room, j: number): Item { return backTo(i
 /** The height something should rest at: on whatever lies beneath its middle, on the floor, or up on its wall or ceiling. */
 export function restAt(it: Item, items: Item[], r: Room | null): number {
   const b = make(it).box, where = on(it), tall = b.max[1] - b.min[1];
-  if (where === "ceiling" && r) return ceilingAt(r, [it.pos[0], it.pos[2]]) - tall - b.min[1];
+  if ((where === "ceiling" || (it.kind === "piece" && template(it.tpl)!.up === HIGH)) && r) return ceilingAt(r, [it.pos[0], it.pos[2]]) - tall - b.min[1];
   if (where !== "top") return it.pos[1];
   const c: P2 = [it.pos[0], it.pos[2]]; let y = 0;
   for (const x of items) if (x.id !== it.id && !soft(x) && !["top", "ceiling"].includes(on(x) ?? "") && gen(x) !== "person") { const f = footOf(x); if (insideOf(f.pts, c, 1)) { const under = f.parts.filter((p) => insideOf(p.pts, c, 1)); if (under.length) y = Math.max(y, ...under.map((p) => p.hi)); } }

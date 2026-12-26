@@ -4,6 +4,8 @@ import type { L } from "@/lib/i18n";
 import { Icon, IconButton, useSay, useT } from "./bits";
 import { dropOwn, madeBy, ranges, saveOwn, sizeFor, sourceOf, sureText, toSet, type Catalogue, type Entry } from "./catalogue";
 import { groups, template, type Group } from "./furniture";
+import { HIGH } from "./kit";
+import { cats, styles } from "./taxonomy";
 import { Thumb } from "./Library";
 import type { Piece } from "./project";
 
@@ -22,9 +24,9 @@ export default function Product({ e, cat, onCat, liked, onLike, onAdd, onBack }:
       <div className="px-4 pt-4">
         <button type="button" className="pro-b pro-go w-full" onClick={onAdd}><Icon name="plus" />{t({ en: "Add to the design", ar: "أضف إلى التصميم" })}</button>
         <Rows rows={[
-          [{ en: "Number", ar: "الرقم" }, <bdi key="s">{e.sku || "–"}</bdi>], [{ en: "Category", ar: "الفئة" }, t(groups[e.group])], [{ en: "Who makes it", ar: "من يصنعه" }, t(madeBy[e.made])],
+          [{ en: "Number", ar: "الرقم" }, <bdi key="s">{e.sku || "–"}</bdi>], [{ en: "Category", ar: "الفئة" }, e.own ? t(groups[e.group]) : `${t(cats[e.sub.cat])}, ${t(e.sub.label)}`], [{ en: "Style", ar: "الطراز" }, t(styles[e.style])], [{ en: "Who makes it", ar: "من يصنعه" }, t(madeBy[e.made])],
           [{ en: "Width", ar: "العرض" }, say(w)], [{ en: "Height", ar: "الارتفاع" }, say(h)], [{ en: "Depth", ar: "العمق" }, say(d)],
-          ...(base.up && !e.own ? [[{ en: "Usual height above the floor", ar: "الارتفاع المعتاد عن الأرض" }, say(base.up)] as [L, string]] : []),
+          ...(base.up && base.up !== HIGH && !e.own ? [[{ en: "Usual height above the floor", ar: "الارتفاع المعتاد عن الأرض" }, say(base.up)] as [L, string]] : []),
         ]} />
         <p className="mt-3 border-t border-(--line) pt-3 leading-snug">{t(sureText[e.sure])}{from && <>. <a className="underline" href={from.url} target="_blank" rel="noreferrer noopener">{from.model}</a></>}{e.sure === "typical" && <>. {t({ en: "Measure the one you buy before anything is cut around it.", ar: "قس القطعة التي تشتريها قبل قص أي شيء حولها." })}</>}</p>
         {e.made === "made" && all.length > 0 && <><h4 className="mt-4 font-medium">{t({ en: "Sizes it can have", ar: "المقاسات الممكنة" })}</h4><Rows rows={all.map((r) => [r.label, t({ en: `${say(r.min)} to ${say(r.max)}`, ar: `من ${say(r.min)} إلى ${say(r.max)}` })])} /></>}

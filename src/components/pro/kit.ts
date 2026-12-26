@@ -109,4 +109,5 @@ export const LEVEL = (when?: (p: P) => boolean): Def => pick("fittings", "Hinges
 export const fittings: { now: Level } = { now: "standard" };
 
 export type Gen = { defs: Def[]; build: (p: P, looks: Looks) => Build };
-
+/** The height of things on a wall that belong right under the ceiling. */
+export const HIGH = 9999;

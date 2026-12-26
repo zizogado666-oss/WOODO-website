@@ -7,9 +7,9 @@ import { Icon, useT } from "./bits";
 import { Head, type Command } from "./Dialogs";
 
 /** One box for both: an instruction in plain words, or the name of a command. `onAsk` answers with what went wrong when nothing could be done. */
-export function Ask({ commands, read, onAsk, onClose }: { commands: Command[]; read: (text: string) => Understood; onAsk: (text: string) => L[]; onClose: () => void }) {
+export function Ask({ commands, products, read, onAsk, onClose }: { commands: Command[]; /** Commands that add what the library finds for these words. */ products: (q: string) => Command[]; read: (text: string) => Understood; onAsk: (text: string) => L[]; onClose: () => void }) {
   const t = useT(), [q, setQ] = useState(""), [at, setAt] = useState(0), [said, setSaid] = useState<L[]>([]), list = useRef<HTMLUListElement>(null);
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean), found = commands.filter((c) => !c.off && words.every((w) => `${c.label.en} ${c.label.ar}`.toLowerCase().includes(w)));
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean), found = [...commands.filter((c) => !c.off && words.every((w) => `${c.label.en} ${c.label.ar}`.toLowerCase().includes(w))), ...(words.length ? products(q.replace(/^\s*(add|أضف)\s+/i, "")) : [])];
   const got = useMemo(() => (q.trim().length > 2 ? read(q) : { steps: [], lost: [] }), [q]), asks = got.steps.length > 0 && !(got.steps.length === 1 && got.steps[0].do === "run" && found.length > 0); // eslint-disable-line react-hooks/exhaustive-deps
   const go = (c?: Command) => { if (!c) return; onClose(); setTimeout(c.run); }, ask = (text: string) => { const no = onAsk(text); setQ(text); setSaid(no); }; // after the dialog has gone, so a command may open another
   const rows: { id: string; text: string; keys?: string; strong?: boolean; run: () => void }[] = [...(asks ? [{ id: "ask", text: t({ en: `Do this: ${q.trim()}`, ar: `نفّذ: ${q.trim()}` }), strong: true, run: () => ask(q) }] : []), ...(q && (asks || !said.length) ? [] : EXAMPLES.map((e, i) => ({ id: `ex${i}`, text: t(e), run: () => ask(t(e)) }))), ...found.map((c) => ({ id: c.id, text: t(c.label), keys: c.keys, run: () => go(c) }))], sel = Math.min(at, rows.length - 1), label = t({ en: "Type what you want, or find a command", ar: "اكتب ما تريد أو ابحث عن أمر" });

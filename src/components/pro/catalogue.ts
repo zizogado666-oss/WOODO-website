@@ -3,6 +3,7 @@ import { appliances } from "./appliances.ts";
 import { defsOf, groups, resolve, template, templates, type Group, type Looks, type Raw, type Template } from "./furniture.ts";
 import { materials } from "./materials.ts";
 import { newPiece, readSaved, sizeOf, uid, type Piece } from "./project.ts";
+import { cats, styleOf, styles, stuffOf, subOf, tagsOf, type Style, type Sub } from "./taxonomy.ts";
 
 /* What the library knows about every product beyond its shape: its number, who makes it, its sizes and where they come from, and the
    products, lists and hidden entries the person added. Nothing here is a price. shortcut: kept in this browser, move to the server with the customer version */
@@ -28,16 +29,37 @@ export const noCatalogue: Catalogue = { own: [], sets: [], off: [], ok: [] };
 export const OWN = "own:", LIMIT = 300;
 
 /** One tile of the library. */
-export type Entry = { id: string; name: L; group: Group; sku: string; made: Made; sure: Sure; tpl: string; own?: Own; find: string };
+export type Entry = { id: string; name: L; group: Group; sku: string; made: Made; sure: Sure; tpl: string; own?: Own; /** Its place in the tree of the library. */ sub: Sub; style: Style; /** Kinds of material it comes in. */ stuff: string[]; /** Came with this version of the studio. */ fresh: boolean; find: string };
 /** Other words people search with. */
 const ALSO: Record<string, string> = { cabinet: "cupboard unit storage خزانة وحدة", couch: "couch كنبة", sofa: "couch كنبة", table: "desk طاولة", unit: "cabinet module وحدة", bed: "سرير", doorset: "gate باب", machine: "appliance device جهاز", power: "electric electrical plug outlet كهرباء فيشة", rack: "hanger stand شماعة", mediawall: "media television تليفزيون", kidbed: "child nursery أطفال", station: "workstation desk open office", frame: "mirror مراية", bar: "led strip lighting ليد", fitting: "spot lamp lighting سبوت", trim: "moulding baseboard نعلة", booth: "bench seating", shop: "retail store display", swivel: "office chair", headwall: "headboard" };
 export const plain = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[\u064b-\u065f\u0300-\u036f]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
-const ours: Entry[] = templates.filter((t) => !t.old).map((t) => ({ id: t.id, name: t.label, group: t.group, sku: skuOf(t), made: classOf(t), sure: sureOf(t), tpl: t.id, find: plain(`${t.label.en} ${t.label.ar} ${groups[t.group].en} ${groups[t.group].ar} ${skuOf(t)} ${ALSO[t.gen] ?? ""}`) }));
+const placed = (t: Template) => { const sub = subOf(t), style = styleOf(t); return { sub, style, stuff: stuffOf(t), fresh: !!t.sub, words: `${sub.label.en} ${sub.label.ar} ${cats[sub.cat].en} ${cats[sub.cat].ar} ${styles[style].ar} ${tagsOf(t).join(" ")} ${sourceOf(t)?.model ?? ""} ${ALSO[t.gen] ?? ""}` }; };
+const ours: Entry[] = templates.filter((t) => !t.old).map((t) => { const { words, ...p } = placed(t); return { id: t.id, name: t.label, group: t.group, sku: skuOf(t), made: classOf(t), sure: sureOf(t), tpl: t.id, ...p, find: plain(`${t.label.en} ${t.label.ar} ${groups[t.group].en} ${groups[t.group].ar} ${skuOf(t)} ${words}`) }; });
 export function entries(c: Catalogue): Entry[] {
-  return [...c.own.map((o): Entry => { const t = template(o.piece.tpl)!; return { id: OWN + o.id, name: { en: o.name, ar: o.name }, group: o.group, sku: o.sku, made: classOf(t), sure: t.gen === "model" ? "typical" : sureOf(t), tpl: t.id, own: o, find: plain(`${o.name} ${o.sku} ${o.note} ${t.label.en} ${t.label.ar} ${groups[o.group].en} ${groups[o.group].ar}`) }; }), ...ours];
+  return [...c.own.map((o): Entry => { const t = template(o.piece.tpl)!, { words, ...p } = placed(t); return { id: OWN + o.id, name: { en: o.name, ar: o.name }, group: o.group, sku: o.sku, made: classOf(t), sure: t.gen === "model" ? "typical" : sureOf(t), tpl: t.id, own: o, ...p, fresh: false, find: plain(`${o.name} ${o.sku} ${o.note} ${t.label.en} ${t.label.ar} ${groups[o.group].en} ${groups[o.group].ar} ${words}`) }; }), ...ours];
 }
 /** Every word must be found; an Arabic word is matched without its marks. */
 export const matches = (e: Entry, q: string) => plain(q).split(/\s+/).every((w) => e.find.includes(w));
+
+/** Best answers first: the words as its name begins, in its name, in the name of its kind, anywhere else. */
+export function ranked(list: Entry[], q: string): Entry[] {
+  const ws = plain(q).split(/\s+/).filter(Boolean), all = ws.join(" "), at = (e: Entry) => { const n = plain(`${e.name.en} | ${e.name.ar}`), own = e.own ? 0 : 0.5; return own + (n.split(" | ").some((x) => x === all) ? 0 : n.split(" | ").some((x) => x.startsWith(all)) ? 1 : ws.every((w) => n.split(/[\s|]+/).includes(w)) ? 2 : ws.every((w) => n.includes(w)) ? 3 : ws.every((w) => plain(`${e.sub.label.en} ${e.sub.label.ar}`).includes(w)) ? 4 : 5); };
+  return list.map((e) => [at(e), e] as const).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+}
+/** The makers whose own data sheets give the sizes of a product. */
+export const brandOf = (e: Entry) => sourceOf(template(e.tpl)!)?.model.split(" ")[0] ?? "";
+
+/** What the person asks of the library. Zero and an empty text mean: anything. */
+export type Ask = { which: string; style: "" | Style; stuff: string; sure: string; w: number; h: number; d: number };
+export const anything: Ask = { which: "all", style: "", stuff: "", sure: "", w: 0, h: 0, d: 0 };
+export const asked = (a: Ask) => (Object.keys(anything) as (keyof Ask)[]).filter((k) => a[k] !== anything[k]).length;
+/** Whether a product is one of those. `liked` and `used` belong to this device. */
+export function fitsAsk(e: Entry, a: Ask, c: Catalogue, liked: string[], used: Record<string, number>): boolean {
+  const off = c.off.includes(e.id); if (a.which === "off" ? !off : off) return false;
+  if (a.which.startsWith("set:")) { if (!c.sets.find((s) => s.name === a.which.slice(4))?.ids.includes(e.id)) return false; } else if (!(["all", "off"].includes(a.which) || (a.which === "liked" ? liked.includes(e.id) : a.which === "used" ? used[e.id] > 0 : a.which === "own" ? !!e.own : a.which === "new" ? e.fresh : e.made === a.which))) return false;
+  if ((a.style && e.style !== a.style) || (a.stuff && !e.stuff.includes(a.stuff)) || (a.sure && (a.sure.startsWith("by:") ? brandOf(e) !== a.sure.slice(3) : e.sure !== a.sure))) return false;
+  if (!a.w && !a.h && !a.d) return true; const s = sizeFor(e); return ([a.w, a.h, a.d] as const).every((m, i) => !m || s[i] <= m + 0.5);
+}
 
 /** A new piece from one of our products or one of theirs. */
 export function fresh(items: Parameters<typeof newPiece>[0], id: string, c: Catalogue, say: (l: L) => string): Piece {

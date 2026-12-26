@@ -118,7 +118,7 @@ const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; const i
       const jobs = [["dining", "200", "75", "95", "Long apron", null], ["tv", "210", "45", "40", "Drawer front", /runners/], ["wardrobe", "240", "240", "60", "Door", /hinge/i], ["dresser", "120", "85", "48", "Drawer side", /runners/], ["bookcase", "100", "210", "32", "Shelf", /shelf/i], ["slat", null, null, null, "Slat", null], ["desk", "150", "75", "70", null, null]];
       const bad = [];
       for (const [tpl, w, h, d, board, ware] of jobs) {
-        await p.locator(`[data-tpl="${tpl}"]`).click(); await p.waitForTimeout(150);
+        await p.locator("aside").first().getByRole("searchbox").fill({ dining: "dining table", tv: "tv unit", slat: "slatted" }[tpl] ?? tpl); await p.locator(`aside [data-tpl="${tpl}"]`).first().click(); await p.waitForTimeout(150);
         if (w) for (const [n, v] of [["Width", w], ["Height", h], ["Depth", d]]) await type(p, n, v);
         const name = await field(p, "Name").inputValue(), own = (await rows(p)).filter((r) => r[1].includes(`(${name})`) || jobs[0][0] === tpl);
         if (!own.length || (board && !own.some((r) => r[1].startsWith(board)))) bad.push(`${tpl}: no ${board}`);
