@@ -6,7 +6,7 @@ import { planDressing } from "./robes.ts";
 import { isTop, zoneOf } from "./tops.ts";
 import type { Look } from "./materials.ts";
 import { make, newPiece, sizeOf, turn, type Item, type Piece } from "./project.ts";
-import { area, along, bounds, wallsOf, type P2, type Room, type Wall } from "./room.ts";
+import { area, along, bounds, isGlass, isWindow, wallsOf, type P2, type Room, type Wall } from "./room.ts";
 import { styleOf, type Style } from "./styles.ts";
 
 /* Lays rooms out by rules, not by chance: the big pieces take the walls that suit them, the rest is placed around them,
@@ -46,7 +46,7 @@ const shaped = (tpl: string, s: Style, raw: Raw): Raw => {
 export const restyleRoom = (r: Room, s: Style): Room => ({ ...r, style: s.id, walls: { m: "plaster", f: "raw", c: s.wall }, floor: ["bathroom", "kitchen"].includes(r.type) && !["stone"].includes(kindOf(s.floor)) ? { m: "tile", f: "raw", c: s.rug[1] } : s.floor, accent: s.accent && !["bathroom", "kitchen"].includes(r.type) ? { wall: r.accent?.wall ?? longest(r), look: s.accent } : null, light: { ...r.light, preset: s.sky, lamps: ["hotel", "evening", "night", "sunset"].includes(s.sky) } });
 const kindOf = (l: Look) => (["travertine", "marble", "tile", "concrete", "marble-dark", "granite"].includes(l.m) ? "stone" : "wood"), longest = (r: Room) => wallsOf(r).sort((a, b) => clearness(r, b) - clearness(r, a))[0].i;
 /** How good a wall is for a big piece: long, with few holes in it. */
-const clearness = (r: Room, w: Wall) => w.len - r.open.filter((o) => o.wall === w.i).reduce((n, o) => n + o.w + (o.kind === "window" ? 200 : 700), 0);
+const clearness = (r: Room, w: Wall) => w.len - r.open.filter((o) => o.wall === w.i).reduce((n, o) => n + o.w + (isWindow(o) ? 200 : 700), 0);
 
 /* ---------- The planner ---------- */
 const rnd = (seed: number) => { let a = seed * 2654435761 >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -141,7 +141,7 @@ function seats(p: Plan, t: Item, n: number, chair = p.s.chair) {
 const working = (centre = false): Step => (p, v) => {
   if (p.has("desk", "ldesk", "standing")) return; const m = middle(p.r); let desk: Item | null = null;
   if (centre) { const w = wallsOf(p.r).sort((a, b) => clearness(p.r, b) - clearness(p.r, a))[v % 2]; for (const size of [1800, 1600, 1400]) { const t = p.new("desk", { w: size, d: 800 }), at = along(w, w.len / 2, 1500); const x: Item = { ...t, pos: [at[0], 0, at[1]], rot: [0, w.rot + 180, 0] }; if (fits(x, p.items, p.r)) { desk = p.take(x); break; } } if (desk) { p.by(desk, "armchair", 0, sizeOf(desk)[2] / 2 + 180, { rot: 180 }); for (const k of [-1, 1]) p.by(desk, p.s.chair, k * 420, -sizeOf(desk)[2] / 2 - 420, { rot: 0 }); p.top(desk, "laptop", 0, { back: 0, rot: 0 }); } }
-  if (!desk) { const win = p.r.open.find((o) => o.kind === "window"), near = win ? along(wallsOf(p.r)[win.wall], win.at, 400) : m; desk = v % 3 === 2 ? null : p.wall("desk", { widths: [1800, 1600, 1400, 1200, 1000], near: v % 2 ? undefined : near }); desk ??= p.wall("desk", { widths: [1400, 1200, 1000] }); if (!desk) return; p.by(desk, p.s.chair, 0, sizeOf(desk)[2] / 2 + 170, { rot: 180 }); p.top(desk, "monitor", 0, { back: 0.18 }); }
+  if (!desk) { const win = p.r.open.find((o) => isGlass(o) && isWindow(o)), near = win ? along(wallsOf(p.r)[win.wall], win.at, 400) : m; desk = v % 3 === 2 ? null : p.wall("desk", { widths: [1800, 1600, 1400, 1200, 1000], near: v % 2 ? undefined : near }); desk ??= p.wall("desk", { widths: [1400, 1200, 1000] }); if (!desk) return; p.by(desk, p.s.chair, 0, sizeOf(desk)[2] / 2 + 170, { rot: 180 }); p.top(desk, "monitor", 0, { back: 0.18 }); }
   p.top(desk, "tablelamp", -0.95, { back: 0.05 }); if (p.s.much) p.top(desk, "stack", 0.95);
 };
 const shelves = (tpl: string, widths: number[], raw: Raw = {}): Step => (p) => { if (p.has(tpl)) return; const it = p.wall(tpl, { widths, raw: { ...raw, ...(tpl === "bookcase" || tpl === "shelving" ? { h: Math.min(2300, p.r.h - 100) } : {}) }, from: "corner" }); if (it && p.s.much) fillShelves(p, it); };
@@ -181,7 +181,7 @@ const showing: Step = (p, v) => { seating(p, v); p.wall("display"); p.wall("book
 
 /** The finishing layer: curtains, plants, lamps and pictures, only where nothing is in their way. */
 const accents: Step = (p, v) => {
-  for (const o of p.r.open.filter((x) => x.kind === "window" || x.kind === "balcony")) { if (["kitchen", "bathroom"].includes(p.r.type)) break; const w = wallsOf(p.r)[o.wall], c = p.new("curtain", { w: Math.min(o.w + 500, w.len - 60), h: Math.min(p.r.h - 60, 3500) }), at = Math.min(w.len - sizeOf(c)[0] / 2, Math.max(sizeOf(c)[0] / 2, o.at)); if (!p.gen("curtain").some((q) => Math.hypot(q.pos[0] - along(w, at)[0], q.pos[2] - along(w, at)[1]) < 500)) p.items.push(backTo(c, w, at, 40)); }
+  for (const o of p.r.open.filter((x) => isGlass(x) && x.w > 700 && !x.join)) { if (["kitchen", "bathroom"].includes(p.r.type)) break; const w = wallsOf(p.r)[o.wall], c = p.new("curtain", { w: Math.min(o.w + 500, w.len - 60), h: Math.min(p.r.h - 60, 3500) }), at = Math.min(w.len - sizeOf(c)[0] / 2, Math.max(sizeOf(c)[0] / 2, o.at)); if (!p.gen("curtain").some((q) => Math.hypot(q.pos[0] - along(w, at)[0], q.pos[2] - along(w, at)[1]) < 500)) p.items.push(backTo(c, w, at, 40)); }
   const wants = p.s.much, room = !["bathroom", "kitchen"].includes(p.r.type);
   if (!p.gen("lamp").some((l) => l.kind === "piece" && l.tpl === "floorlamp") && room) p.wall("floorlamp", { from: "corner" });
   for (let i = p.gen("plant").length; i < (wants === 0 ? 1 : wants + 1) && room; i++) p.wall(i ? "snake" : p.s.leaf, { from: "corner" });

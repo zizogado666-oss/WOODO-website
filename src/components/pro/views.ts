@@ -3,7 +3,7 @@ import { template } from "./furniture.ts";
 import { footOf } from "./fit.ts";
 import type { V3 } from "./kit.ts";
 import { sizeOf, turn, type Item } from "./project.ts";
-import { along, bounds, inside, wallsOf, type P2, type Room } from "./room.ts";
+import { along, bounds, inside, isGlass, isWay, wallsOf, type P2, type Room } from "./room.ts";
 
 /* Where to stand to look at a room. Every view is a real place inside it, at a real height. */
 export type Shot = { id: string; label: L; at: V3; to: V3; fov: number };
@@ -38,7 +38,7 @@ export function shots(items: Item[], r: Room): Shot[] {
   const spots: P2[] = [...r.pts, ...wallsOf(r).map((w) => along(w, w.len / 2))]; // every corner, and the middle of every wall
   const seenBy = spots.map((p) => { const l = Math.hypot(mid[0] - p[0], mid[1] - p[1]) || 1, from = clear(r, tall, [p[0] + ((mid[0] - p[0]) / l) * 380, p[1] + ((mid[1] - p[1]) / l) * 380], mid), to: P2 = [mid[0] + (mid[0] - from[0]) * 0.2, mid[1] + (mid[1] - from[1]) * 0.2]; return { from, to, v: mark(items, [from[0], 1450, from[1]], [to[0], 850, to[1]], 56) - blocked(r, tall, from, to) - (counters.some((f) => [300, 700, 1000].some((t) => inside(f, [from[0] + ((mid[0] - from[0]) / l) * t, from[1] + ((mid[1] - from[1]) / l) * t]))) ? 2.5 : 0) + l / 2500 }; }).sort((x, y) => y.v - x.v);
   if (seenBy[0]) add("best", "Best view", "أفضل زاوية", seenBy[0].from, seenBy[0].to, 1450, 850, 56);
-  const door = r.open.find((o) => o.kind !== "window" && o.kind !== "balcony") ?? r.open[0]; if (door) add("door", "From the door", "من الباب", along(wallsOf(r)[door.wall], door.at, 250), mid, 1600, 900, 58);
+  const door = r.open.find((o) => isWay(o) && !isGlass(o)) ?? r.open[0]; if (door) add("door", "From the door", "من الباب", along(wallsOf(r)[door.wall], door.at, 250), mid, 1600, 900, 58);
   const other = seenBy.slice(1).find((x) => Math.hypot(x.from[0] - seenBy[0].from[0], x.from[1] - seenBy[0].from[1]) > 1500); if (other) add("corner", "Another side", "من جهة أخرى", other.from, other.to, 1450, 850, 56);
   const face = (i: Item, far: number): P2 => { const q = turn([0, 0, far], [0, i.rot[1], 0]); return [i.pos[0] + q[0], i.pos[2] + q[2]]; }, one = (id: string, en: string, ar: string, i: Item | undefined, far: number, y = 1350, ty = 600, fov = 48) => { if (i) add(id, en, ar, face(i, far), [i.pos[0], i.pos[2]], y, ty, fov); };
   one("sofa", "Sofa", "الكنبة", items.find((i) => gen(i) === "sofa"), 3000); one("tv", "TV wall", "حائط التلفزيون", items.find((i) => is(i, "tv", "floattv")), 3000, 1150, 800); one("bed", "Bed", "السرير", items.find((i) => gen(i) === "bed"), 3200, 1450, 650);

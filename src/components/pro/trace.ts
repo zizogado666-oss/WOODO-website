@@ -20,7 +20,7 @@ const MAX_LIGHTS = 96;
 const FS = /* glsl */ `precision highp float; precision highp int; precision highp sampler2DArray; precision highp usampler2D;
 struct BVH { usampler2D index; sampler2D position; sampler2D bvhBounds; usampler2D bvhContents; };
 uniform BVH bvh; uniform sampler2D uV0, uV1, uMat, uLamp, uSky; uniform sampler2DArray uScanC, uScanD;
-uniform mat4 uFar, uView; uniform vec3 uEye, uRight, uUp, uFwd; uniform vec4 uLens; uniform vec2 uSize; uniform float uGain, uN, uLamps, uPix, uSkyTurn, uFlat, uBig; uniform vec4 uBack, uCut[ 4 ]; uniform vec3 uSkyGain, uAir; uniform int uCuts, uDeep;
+uniform mat4 uFar, uView; uniform vec3 uEye, uRight, uUp, uFwd; uniform vec4 uLens; uniform vec2 uSize; uniform float uGain, uN, uLamps, uPix, uSkyTurn, uFlat, uBig; uniform vec4 uBack, uCut[ 4 ]; uniform vec3 uSkyGain, uSkyLit, uAir; uniform int uCuts, uDeep;
 layout(location = 0) out vec4 oLight; layout(location = 1) out vec4 oColour; layout(location = 2) out vec4 oShape; layout(location = 3) out vec4 oSoft;
 const float PI = 3.14159265;
 int gM = 0;
@@ -28,6 +28,7 @@ int gM = 0;
 vec3 scan(sampler2DArray t, vec2 p, vec2 gx, vec2 gy, float d){ float layer = K(2).w; if (layer < 0.) return d < .5 ? vec3(1.) : vec3(.5, .5, 1.); return textureLod(t, vec3(p, layer), max(0., log2(max(length(gx), length(gy)) * float(textureSize(t, 0).x)) - .35)).rgb; }
 #define TAPC( p, x, y ) scan( uScanC, p, x, y, 0. )
 #define TAPD( p, x, y ) scan( uScanD, p, x, y, 1. )
+#define TILED
 ${SKIN}
 vec4 at1(sampler2D t, uint i){ uint w = uint(textureSize(t, 0).x); return texelFetch(t, ivec2(i % w, i / w), 0); }
 uvec4 at1(usampler2D t, uint i){ uint w = uint(textureSize(t, 0).x); return texelFetch(t, ivec2(i % w, i / w), 0); }
@@ -54,7 +55,7 @@ bool walk(vec3 o, vec3 d, float far, bool shade, bool eye, out Hit h, inout vec3
         if (uCuts > 0) { vec4 P = vec4(o + d * t, 1.); bool off = false; for (int c = 0; c < uCuts; c++) if (dot(P, uCut[ c ]) < 0.) off = true; if (off) continue; }
         float tag = at1(uV0, q.x).z; if (eye && mod(floor(tag / 4.), 2.) > .5) continue; // a wall taken out of the way still keeps the light in
         if (mod(tag, 4.) > 2.5 && (shade || det > 0.)) continue; // paper is met from its front only, and the softboxes shine through it
-        if (shade) { gM = int(tag / 8.); if (K(6).x > 2.5 && K(6).x < 3.5) { float c = abs(det) / length(n); pass *= exp(-K(7).rgb * 2. / max(c, .15)) * (.96 - .9 * pow(1. - c, 5.)); continue; } return true; }
+        if (shade) { gM = int(tag / 8.); if (K(6).x > 2.5 && K(6).x < 3.5) { float c = abs(det) / length(n); pass *= exp(-K(7).rgb * 2. / max(c, .15)) * (.96 - .9 * pow(1. - c, 5.)); continue; } if (K(10).w > 0.) { pass *= K(10).w; continue; } return true; }
         h.t = t; h.i = q; h.b = vec3(1. - u - v, u, v); h.n = n * sign(det); h.side = sign(det); h.tag = tag; found = true;
       }
     } else {
@@ -66,6 +67,8 @@ bool walk(vec3 o, vec3 d, float far, bool shade, bool eye, out Hit h, inout vec3
   if (found) h.n = normalize(h.n); return found;
 }
 vec3 sky(vec3 d){ return textureLod(uSky, vec2(atan(d.z, d.x) * .15915494 + .5 + uSkyTurn, asin(clamp(d.y, -1., 1.)) * .31830989 + .5), 0.).rgb * uSkyGain; }
+/* The light that view sends into the room. A camera takes away most of the green of a lawn or the red of a brick wall outside, as the eye does; what is left is the colour of the hour. */
+vec3 skylight(vec3 d){ vec3 s = sky(d); return mix(dot(s, vec3(.3, .6, .1)) * uSkyLit, s, .25); }
 
 /* ---------- How surfaces send light on ---------- */
 struct Surf { vec3 N, C, T, B, V, col, f0; float ax, ay, coat, ca, metal, sheen; };
@@ -106,7 +109,7 @@ bool lampAt(int i, vec3 P, out vec3 L, out float far, out vec3 rad, out float pd
   if (e.w < .5) { // a strip: places are chosen by the angle they are seen at, so that the near end is asked as often as it matters
     vec3 U = b.xyz, V = c.xyz; if (dot(V, V) > dot(U, U)) { vec3 x = U; U = V; V = x; } float l = length(U), t0 = dot(P - a.xyz, U) / l, D = max(length(P - a.xyz - U * t0 / l), .5), ta = atan(-l - t0, D), tb = max(atan(l - t0, D), ta + 1e-6), t = D * tan(mix(ta, tb, r.x));
     vec3 q = a.xyz + U * (t0 + t) / l + V * (r.y * 2. - 1.) - P; float d2 = dot(q, q); far = sqrt(d2); L = q / far; float cl = -dot(L, n.xyz); if (cl <= 1e-4) return false; pdf = D / ((tb - ta) * (D * D + t * t) * 2. * length(V)) * d2 / cl; far -= .5; return true; }
-  vec3 q = a.xyz + b.xyz * (r.x * 2. - 1.) + c.xyz * (r.y * 2. - 1.) - P; float d2 = dot(q, q); far = sqrt(d2); L = q / far; float cl = -dot(L, n.xyz); if (cl <= 1e-4) return false; pdf *= d2 / (cl * n.w); if (e.w > 1.5) rad *= sky(L); else rad *= faded(r * 2. - 1.); far -= .5; return true;
+  vec3 q = a.xyz + b.xyz * (r.x * 2. - 1.) + c.xyz * (r.y * 2. - 1.) - P; float d2 = dot(q, q); far = sqrt(d2); L = q / far; float cl = -dot(L, n.xyz); if (cl <= 1e-4) return false; pdf *= d2 / (cl * n.w); if (e.w > 1.5) rad *= skylight(L); else rad *= faded(r * 2. - 1.); far -= .5; return true;
 }
 int pick(float r){ int lo = 0, hi = int(uBig) - 1; for (int k = 0; k < 8 && lo < hi; k++) { int m = (lo + hi) / 2; if (LAMP(m, 2).w < r) lo = m + 1; else hi = m; } return lo; }
 /* About how much a fitting could light a place that faces G. Never nothing where it could give a little. */
@@ -135,7 +138,7 @@ bool sheet(vec3 o, vec3 d, float far, bool first, float pb, out vec3 L){
   bool any = false; float best = far; L = vec3(0.);
   for (int i = 0; i < int(uBig); i++) { vec4 e = LAMP(i, 3); if (LAMP(i, 0).w > 1.5 || (first && e.w > 1.5)) continue; // a clear reflection sees the window itself, frame and all
     vec4 a = LAMP(i, 0), n = LAMP(i, 4), b = LAMP(i, 1); float c = -dot(d, n.xyz); if (c <= 1e-4) continue; float t = dot(o - a.xyz, n.xyz) / c; if (t <= 0. || t >= best) continue; vec3 q = o + d * t - a.xyz, v = LAMP(i, 2).xyz; if (abs(dot(q, b.xyz)) > dot(b.xyz, b.xyz) || abs(dot(q, v)) > dot(v, v)) continue;
-    best = t; float pl = b.w * t * t / (c * n.w); L = e.rgb * (e.w > 1.5 ? sky(d) : vec3(faded(vec2(dot(q, b.xyz) / dot(b.xyz, b.xyz), dot(q, v) / dot(v, v))))) * (first ? 1. : pb / (pb + pl)); any = true; }
+    best = t; float pl = b.w * t * t / (c * n.w); L = e.rgb * (e.w > 1.5 ? (first ? sky(d) : skylight(d)) : vec3(faded(vec2(dot(q, b.xyz) / dot(b.xyz, b.xyz), dot(q, v) / dot(v, v))))) * (first ? 1. : pb / (pb + pl)); any = true; }
   return any;
 }
 
@@ -146,7 +149,7 @@ vec4 follow(vec3 o, vec3 d, out vec3 alb, out vec4 shape, out vec3 soft){
     Hit h; vec3 none = vec3(1.); bool met = walk(o, d, 1e7, false, eye, h, none);
     if (!eye) { vec3 e; if (sheet(o, d, met && mod(h.tag, 4.) < 2.5 ? h.t : 1e7, sharp, pb, e)) { L += T * (deep > 0 ? min(e, vec3(uFlat * (mild ? .35 : 1.) / uGain)) : e); break; } }
     // The garden seen through a window is shown darker than it is, as photographers do, or it would only be white
-    if (!met) { if (eye && !told) { cover = uBack.a; L += T * (uBack.a > .5 ? uBack.rgb : vec3(0.)); alb = vec3(1.); if (uBack.a > 1.5) L = T * sky(d); } else { vec3 far_ = sky(d) * (deep == 0 ? .35 : 1.); L += T * far_; if (!told && deep == 0) alb = clamp(far_ * uGain, vec3(.02), vec3(8.)); } break; }
+    if (!met) { if (eye && !told) { cover = uBack.a; L += T * (uBack.a > .5 ? uBack.rgb : vec3(0.)); alb = vec3(1.); if (uBack.a > 1.5) L = T * sky(d); } else { vec3 far_ = deep == 0 ? sky(d) * .35 : skylight(d); L += T * far_; if (!told && deep == 0) alb = clamp(far_ * uGain, vec3(.02), vec3(8.)); } break; }
     gM = int(h.tag / 8.); far += h.t; wide += cone * h.t; vec3 P = o + d * h.t, V = -d; float kind = K(6).x;
     vec4 a0 = at1(uV0, h.i.x), a1 = at1(uV0, h.i.y), a2 = at1(uV0, h.i.z), w0 = at1(uV1, h.i.x), w1 = at1(uV1, h.i.y), w2 = at1(uV1, h.i.z); vec3 G = h.n;
     vec3 N = h.b.x * vec3(a0.xy, 0.) + h.b.y * vec3(a1.xy, 0.) + h.b.z * vec3(a2.xy, 0.); { vec3 n0 = vec3(a0.xy, 1. - abs(a0.x) - abs(a0.y)), n1 = vec3(a1.xy, 1. - abs(a1.x) - abs(a1.y)), n2 = vec3(a2.xy, 1. - abs(a2.x) - abs(a2.y));
@@ -159,13 +162,14 @@ vec4 follow(vec3 o, vec3 d, out vec3 alb, out vec4 shape, out vec3 soft){
       float pick_ = eye ? clamp(F, .2, .8) : F; // seen straight on, the mirror image is asked for more often than it is strong, which keeps it free of grain
       if (any1() < pick_) { plain = false; T *= F / pick_; if (!told) { told = true; alb = vec3(0.); shape = vec4(0.); } d = reflect(d, n); if (dot(d, G) < 0.) d = reflect(d, G); o = P + G * .06; } else { T *= (1. - F) / (1. - pick_); if (h.side < 0.) { if (rib != 0.) d = normalize(d + R * vec3(rib * .34, 0., 0.)); if (ro > .1) { vec2 u = any2(); float a = 6.2831853 * u.x, z = 1. - 2. * u.y, k = sqrt(max(0., 1. - z * z)); d = normalize(d + ro * .6 * vec3(k * cos(a), k * sin(a), z)); } } o = P - G * .06; }
       eye = false; if (T.r + T.g + T.b < .01) break; continue; }
+    if (K(10).w > 0. && any1() < K(10).w) { o = P - G * .06; if (deep > 0) eye = false; continue; } // sheer cloth and clear plastics let part of the light through
     Skin k = skin(W, normalize(abs(transpose(R) * N) + 1e-5), vec3(mod(h.tag, 4.), a0.w * h.b.x + a1.w * h.b.y + a2.w * h.b.z, w0.w), vec3(px), vec3(px));
     if (deep > 0 && !sharp && mod(h.tag, 4.) > 2.5) k.col *= .6; // black flags round the set, so that the paper does not wash out the shadows
     if (kind > 3.5 && kind < 4.5) { vec3 e = K(7).rgb * K(3).x; if (!told) { told = true; alb = vec3(1.); shape = vec4(N, far); } if (sharp) { L += T * e; } if (K(3).x > 2. || !sharp) break; }
     vec4 k5 = K(5); Surf s; s.V = V; s.C = N; s.N = N; if (dot(k.bump, k.bump) > 1e-8) { s.N = normalize(N + R * k.bump); }
     { float nv = dot(s.N, V); if (nv < .03) s.N = normalize(s.N + V * (.03 - nv)); nv = dot(s.C, V); if (nv < .03) s.C = normalize(s.C + V * (.03 - nv)); }
     float a = max(.0012, k.rough * k.rough), br = kind > 1.5 && kind < 2.5 ? K(6).w : 0.; mat3 M = around(s.N); s.T = M[ 0 ]; s.B = M[ 1 ]; if (br > 0.) { vec3 t = R * vec3(0., 1., 0.); t -= s.N * dot(s.N, t); if (dot(t, t) > .01) { s.T = normalize(t); s.B = cross(s.N, s.T); } }
-    s.ax = a * (1. - .45 * br); s.ay = a * (1. + .75 * br); s.metal = k5.x; s.col = k.col; s.f0 = s.metal > .5 ? k.col : vec3(kind > .5 && kind < 1.5 && k5.w > 0. ? .025 : .04); s.coat = k5.y; s.ca = max(.0012, k5.z * k5.z); s.sheen = k5.w;
+    s.ax = a * (1. - .45 * br); s.ay = a * (1. + .75 * br); s.metal = step(.95, k5.x); s.col = s.metal > .5 ? k.col : k.col * (1. - k5.x); s.f0 = mix(vec3(K(10).z), k.col, k5.x) * (1. - k.joint); s.coat = k5.y * (1. - k.joint); s.ca = max(.0012, k5.z * k5.z); s.sheen = k5.w;
     if (!told && !(s.metal > .5 && a < .003)) { told = true; alb = s.metal > .5 ? s.f0 : s.col + .04; shape = vec4(s.N, far); }
     o = P + G * .06; vec3 e = T * direct(o, G, s); L += deep > 0 ? min(e, vec3(uFlat * (mild ? .35 : 1.) / uGain)) + T * (s.metal > .5 ? s.f0 : s.col) * uAir * .35 : e;
     if (++deep > uDeep) { L += T * (s.metal > .5 ? s.f0 : s.col) * uAir; break; } eye = false;
@@ -211,7 +215,7 @@ export const canTrace = (r: WebGLRenderer) => r.extensions.has("EXT_color_buffer
 export function createTracer(renderer: WebGLRenderer) {
   const eye = new Camera(), scene = new Scene(), quad = new Mesh(new PlaneGeometry(2, 2)); quad.frustumCulled = false; scene.add(quad);
   const struct = new MeshBVHUniformStruct(), gray = table(new Float32Array([1, 1, 1, 1]), 1, 1);
-  const u = { bvh: { value: struct }, uV0: { value: gray as Texture }, uV1: { value: gray as Texture }, uMat: { value: gray as Texture }, uLamp: { value: gray as Texture }, uSky: { value: gray as Texture }, uScanC: { value: null as Texture | null }, uScanD: { value: null as Texture | null }, uFar: { value: new Matrix4() }, uView: { value: new Matrix4() }, uEye: { value: new Vector3() }, uRight: { value: new Vector3() }, uUp: { value: new Vector3() }, uFwd: { value: new Vector3() }, uLens: { value: [0, 1000, 0, 0] }, uSize: { value: new Vector2() }, uN: { value: 0 }, uLamps: { value: 0 }, uBig: { value: 0 }, uPix: { value: 0.001 }, uSkyTurn: { value: 0 }, uFlat: { value: 12 }, uGain: { value: 1 }, uBack: { value: [0, 0, 0, 0] }, uCut: { value: Array.from({ length: 4 }, () => new Vector4()) }, uCuts: { value: 0 }, uSkyGain: { value: new Vector3(1, 1, 1) }, uDeep: { value: 5 }, uAir: { value: [0, 0, 0] } };
+  const u = { bvh: { value: struct }, uV0: { value: gray as Texture }, uV1: { value: gray as Texture }, uMat: { value: gray as Texture }, uLamp: { value: gray as Texture }, uSky: { value: gray as Texture }, uScanC: { value: null as Texture | null }, uScanD: { value: null as Texture | null }, uFar: { value: new Matrix4() }, uView: { value: new Matrix4() }, uEye: { value: new Vector3() }, uRight: { value: new Vector3() }, uUp: { value: new Vector3() }, uFwd: { value: new Vector3() }, uLens: { value: [0, 1000, 0, 0] }, uSize: { value: new Vector2() }, uN: { value: 0 }, uLamps: { value: 0 }, uBig: { value: 0 }, uPix: { value: 0.001 }, uSkyTurn: { value: 0 }, uFlat: { value: 12 }, uGain: { value: 1 }, uBack: { value: [0, 0, 0, 0] }, uCut: { value: Array.from({ length: 4 }, () => new Vector4()) }, uCuts: { value: 0 }, uSkyLit: { value: new Vector3(1, 1, 1) }, uSkyGain: { value: new Vector3(1, 1, 1) }, uDeep: { value: 5 }, uAir: { value: [0, 0, 0] } };
   const ray = pass(FS, u, true), calm = pass(CALM, { tL: { value: null }, tC: { value: null }, tS: { value: null }, uN: { value: 1 }, uG: { value: 1 }, uFirst: { value: 1 }, uSoft: { value: 0 }, uHop: { value: 1 }, uForce: { value: 3 } }), join = pass(JOIN, { tL: { value: null }, tM: { value: null }, tC: { value: null }, tS: { value: null }, uG: { value: 1 } });
   const fill = pass("precision highp float; uniform sampler2D t; in vec2 u; out vec4 o; void main(){ o = texture(t, u); }", { t: { value: null } });
   let sum: WebGLRenderTarget | null = null, ping: WebGLRenderTarget[] = [], n = 0, tile = 0, edge = 160, arrays: WebGLArrayRenderTarget[] = [], held = "", dead = false;
@@ -232,7 +236,7 @@ export function createTracer(renderer: WebGLRenderer) {
         if (id === undefined) {
           id = rows.length; kinds.set(key, id); let k: Float32Array, scan: string | null = null;
           if (d.look) { const url = scanOf(d.look); const got = url ? pair(url, null, () => {}) : null; k = numbers(d.look, d.use, !!got?.ready); if (k[24] === 5) { const own = pair(photoOf(m), null, () => {}); scan = own.ready ? photoOf(m) : null; } else scan = got?.ready ? url : null; if (k[24] === 4) k[12] = m.emissiveIntensity; }
-          else { k = new Float32Array(ROWS * 4); c.copy(m.color ?? c.set("#cccccc")); k.set([c.r, c.g, c.b, m.roughness ?? 0.8, 1, 1, 1, 1, 1, 1, 0, 0]); k[20] = m.metalness ?? 0; k[24] = k[20] > 0.5 ? 2 : 1; k[25] = 1; }
+          else { k = new Float32Array(ROWS * 4); c.copy(m.color ?? c.set("#cccccc")); k.set([c.r, c.g, c.b, m.roughness ?? 0.8, 1, 1, 1, 1, 1, 1, 0, 0]); k[20] = m.metalness ?? 0; k[24] = k[20] > 0.5 ? 2 : 1; k[25] = 1; k[40] = 1; k[42] = 0.04; }
           rows.push({ k, scan });
         }
         normal.getNormalMatrix(mesh.matrixWorld); const P = g.getAttribute("position"), N = g.getAttribute("normal"), W = g.getAttribute("aW"), E = g.getAttribute("aE"), idx = g.index, tag = id * 8 + (ghost ? 4 : 0), num = idx ? idx.count : P.count, flip = mesh.matrixWorld.determinant() < 0;
@@ -259,7 +263,7 @@ export function createTracer(renderer: WebGLRenderer) {
       if (u.uLamp.value !== gray) u.uLamp.value.dispose(); u.uLamp.value = table(d, 5, Math.max(1, list.length)); u.uLamps.value = list.length; u.uBig.value = first.length; n = tile = 0;
     },
     /** What is all around: a photograph of a sky or a soft shade of light. `back`: what the eye sees where there is nothing: a colour, nothing at all, or the surroundings themselves. */
-    around(sky: Texture | null, gain: [number, number, number], turn = 0, back: [number, number, number] | "sky" | null = null) { u.uSky.value = sky ?? gray; u.uSkyGain.value.set(...gain); u.uSkyTurn.value = turn; u.uBack.value = back === "sky" ? [0, 0, 0, 2] : back ? [...back, 1] : [0, 0, 0, 0]; n = tile = 0; },
+    around(sky: Texture | null, gain: [number, number, number], turn = 0, back: [number, number, number] | "sky" | null = null, lit: [number, number, number] = [1, 1, 1]) { const y = lit[0] * 0.3 + lit[1] * 0.6 + lit[2] * 0.1; u.uSkyLit.value.set(lit[0] / y, lit[1] / y, lit[2] / y); u.uSky.value = sky ?? gray; u.uSkyGain.value.set(...gain); u.uSkyTurn.value = turn; u.uBack.value = back === "sky" ? [0, 0, 0, 2] : back ? [...back, 1] : [0, 0, 0, 0]; n = tile = 0; },
     /** Planes in front of which nothing is drawn, as [x, y, z, w]. */ cut(planes: [number, number, number, number][]) { u.uCuts.value = Math.min(4, planes.length); planes.slice(0, 4).forEach((p, i) => { u.uCut.value[i].set(...p); }); n = tile = 0; },
     look(s: Shot, W: number, H: number) {
       const cam = s.camera; cam.updateMatrixWorld(); const proj = cam.projectionMatrix.clone(); if (s.rise) { const e = proj.elements; if ((cam as PerspectiveCamera).isPerspectiveCamera) e[9] -= 2 * s.rise; else e[13] += 2 * s.rise; } u.uFar.value.copy(cam.matrixWorld).multiply(proj.invert()); const e = cam.matrixWorld.elements;

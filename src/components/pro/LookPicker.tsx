@@ -2,7 +2,8 @@
 import { useContext, useId, useState } from "react";
 import { Check, Choice, Env, Icon, Length, patchOf, Swatch, useLook, useT } from "./bits";
 import type { L } from "@/lib/i18n";
-import { allMaterials, cuts, customs, finishes, hasCut, material, paints, sameLook, takesFinish, type Custom, type Cut, type Look, type Material } from "./materials";
+import SurfaceFields from "./SurfaceFields";
+import { allMaterials, cuts, customs, finishes, hasCut, lookKey, material, paints, sameLook, takesFinish, type Custom, type Cut, type Look, type Material } from "./materials";
 
 const KINDS: [Material["kind"], L][] = [["solid", { en: "Solid wood", ar: "خشب صلب" }], ["sheet", { en: "Boards", ar: "ألواح" }], ["metal", { en: "Metal", ar: "معدن" }], ["glass", { en: "Glass", ar: "زجاج" }], ["stone", { en: "Stone and tile", ar: "حجر وبلاط" }], ["fabric", { en: "Fabric and leather", ar: "قماش وجلد" }], ["other", { en: "Paint and other", ar: "دهان وأخرى" }]];
 export type Kinds = Material["kind"][];
@@ -17,7 +18,7 @@ export default function LookPicker({ look, onChange, only, disabled }: { look: L
   const t = useT(), { used = [], onMat } = useContext(Env), name = useLook(), m = material(look.m), id = useId(), [find, setFind] = useState(""), [edit, setEdit] = useState<Custom | null>(null);
   const wood = takesFinish(m), tint = wood ? look.f === "paint" || look.f === "stain" : m.kind === "fabric" || ["plaster", "ceramic", "tile", "concrete", "coat-white", "glass-white"].includes(m.id), hues = wood ? paints : cloths;
   const fits = (x: Material) => (only ? only.includes(x.kind) : x.kind !== "other") && !["leaf", "screen", "led"].includes(x.id), words = plain(find).split(/\s+/).filter(Boolean), found = allMaterials().filter((x) => fits(x) && words.every((w) => plain(`${x.label.en} ${x.label.ar} ${x.code ?? ""} ${x.by ?? ""}`).includes(w)));
-  const pick = (x: Material) => onChange(takesFinish(x) ? { ...(wood ? look : {}), m: x.id, f: wood ? look.f : "oil" } : { m: x.id, f: "raw", ...(x.kind === m.kind && x.kind === "fabric" && look.c ? { c: look.c } : {}) });
+  const pick = (x: Material) => onChange(takesFinish(x) ? { ...(wood ? look : {}), m: x.id, f: wood ? look.f : "oil" } : { m: x.id, f: "raw", ...(x.kind === m.kind && x.kind === "fabric" && look.c ? { c: look.c } : {}), ...(x.kind === m.kind && look.lay ? { lay: look.lay } : {}) });
   const dot = (x: Material) => <button key={x.id} type="button" data-mat={x.id} title={t(x.label)} aria-label={t(x.label)} aria-pressed={x.id === look.m} onClick={() => pick(x)} className={tile} style={{ background: patchOf(x) }} />;
   const mine = customs.find((c) => c.id === look.m), kept = used.filter((l) => fits(material(l.m))).slice(0, 14), own = found.filter((x) => x.rev !== undefined);
   if (edit) return <OwnMaterial start={edit} onClose={() => setEdit(null)} onSave={(c) => { onMat!(c); setEdit(null); onChange({ m: c.id, f: "raw" }); }} />;
@@ -25,13 +26,13 @@ export default function LookPicker({ look, onChange, only, disabled }: { look: L
   return (
     <fieldset disabled={disabled} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <label className="relative block"><span className="sr-only">{t({ en: "Find a material", ar: "ابحث عن خامة" })}</span><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={t({ en: "Find a material", ar: "ابحث عن خامة" })} className="pro-in" /></label>
-      {!words.length && kept.length > 1 && <div role="group" aria-label={t({ en: "In this design", ar: "في هذا التصميم" })}><p className="mb-1.5 text-[13px] text-(--dim)">{t({ en: "In this design", ar: "في هذا التصميم" })}</p><div className="flex flex-wrap gap-1.5">{kept.map((l) => <button key={`${l.m}${l.f}${l.c}${l.cut}`} type="button" title={name(l)} aria-label={name(l)} aria-pressed={sameLook(l, look)} onClick={() => onChange(l)} className="cursor-pointer aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-(--mark)"><Swatch look={l} className="block h-8 w-8" /></button>)}</div></div>}
+      {!words.length && kept.length > 1 && <div role="group" aria-label={t({ en: "In this design", ar: "في هذا التصميم" })}><p className="mb-1.5 text-[13px] text-(--dim)">{t({ en: "In this design", ar: "في هذا التصميم" })}</p><div className="flex flex-wrap gap-1.5">{kept.map((l) => <button key={lookKey(l)} type="button" title={name(l)} aria-label={name(l)} aria-pressed={sameLook(l, look)} onClick={() => onChange(l)} className="cursor-pointer aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-(--mark)"><Swatch look={l} className="block h-8 w-8" /></button>)}</div></div>}
       {(own.length > 0 || onMat) && !(words.length && !own.length) && <div role="group" aria-label={t({ en: "Your own", ar: "خاماتك" })}><p className="mb-1.5 text-[13px] text-(--dim)">{t({ en: "Your own", ar: "خاماتك" })}</p><div className="grid grid-cols-5 gap-1.5">{own.map(dot)}{onMat && <button type="button" onClick={make} data-mat="new" title={t({ en: "Add your own material", ar: "أضف خامة خاصة بك" })} aria-label={t({ en: "Add your own material", ar: "أضف خامة خاصة بك" })} className="pro-line grid aspect-square cursor-pointer place-items-center border-dashed hover:bg-(--lift)"><Icon name="plus" /></button>}</div></div>}
       {KINDS.map(([k, l]) => { const its = found.filter((x) => x.kind === k && x.rev === undefined); return its.length > 0 && <div key={k} role="group" aria-label={t(l)}><p className="mb-1.5 text-[13px] text-(--dim)">{t(l)}</p><div className="grid grid-cols-5 gap-1.5">{its.map(dot)}</div></div>; })}
       {!found.length && <p className="text-(--dim)">{t({ en: "Nothing here has that name.", ar: "لا توجد خامة بهذا الاسم." })}</p>}
       <div className="text-[13px] leading-snug"><p className="font-medium">{t(m.label)}</p><p className="text-(--dim)">{[m.core && t(CORE[m.core]), t({ en: `${m.density} kg/m³`, ar: `${m.density} كجم/م³` }), m.done && t({ en: "comes finished", ar: "جاهزة التشطيب" }), m.by, m.code].filter(Boolean).join(t({ en: ", ", ar: "، " }))}</p>
         {mine && onMat && <div className="mt-1.5 flex gap-4"><button type="button" className="cursor-pointer underline underline-offset-4" onClick={() => setEdit(mine)}>{t({ en: "Change it", ar: "عدّلها" })}</button></div>}</div>
-      {wood && <Choice label={t({ en: "Finish", ar: "التشطيب" })} value={look.f} of={finishes.map((f) => [f.id, t(f.label)])} onChange={(f) => onChange({ m: look.m, f, ...(look.cut ? { cut: look.cut } : {}), ...(f === "paint" || f === "stain" ? { c: look.c ?? (f === "paint" ? paints[0] : "#8a5a3a") } : {}) })} />}
+      {wood && <Choice label={t({ en: "Finish", ar: "التشطيب" })} value={look.f} of={finishes.map((f) => [f.id, t(f.label)])} onChange={(f) => onChange({ m: look.m, f, ...(look.cut ? { cut: look.cut } : {}), ...(look.adj ? { adj: look.adj } : {}), ...(look.lay ? { lay: look.lay } : {}), ...(f === "paint" || f === "stain" ? { c: look.c ?? (f === "paint" ? paints[0] : "#8a5a3a") } : {}) })} />}
       {hasCut(m) && look.f !== "paint" && <Choice label={t({ en: "Cut of the log", ar: "قطع الجذع" })} value={look.cut ?? ""} of={cuts.map((c) => [c.id, t(c.label)])} onChange={(c: Cut | "") => { const { cut: _, ...rest } = look; void _; onChange(c ? { ...rest, cut: c } : rest); }} />}
       {tint && (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -39,6 +40,7 @@ export default function LookPicker({ look, onChange, only, disabled }: { look: L
           <label htmlFor={id} className="sr-only">{t({ en: "Any other colour", ar: "لون آخر" })}</label><input id={id} type="color" value={look.c ?? m.light} onChange={(e) => onChange({ ...look, c: e.target.value }, "tint")} className="h-7 w-9 cursor-pointer bg-transparent" />
         </div>
       )}
+      <SurfaceFields look={look} onChange={onChange} />
     </fieldset>
   );
 }

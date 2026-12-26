@@ -30,8 +30,8 @@ export const leftText = (s: number | null): L => (s === null ? { en: "Working ou
 export function RenderChip({ now, onOpen, onKeep, onCancel }: { now: Progress; onOpen: () => void; onKeep: () => void; onCancel: () => void }) {
   const t = useT();
   return (
-    <div role="region" aria-label={t({ en: "Studio Render", ar: "تصوير الاستوديو" })} data-render className="flex max-w-full items-center gap-3 bg-(--panel) p-1.5 ps-3 shadow-[0_6px_20px_rgb(0_0_0/.16)]">
-      <button type="button" className="grid cursor-pointer gap-1 text-start" onClick={onOpen}><span className="font-medium">{t({ en: `Studio Render, ${Math.floor(now.k * 100)}%`, ar: `تصوير الاستوديو، ${Math.floor(now.k * 100)}٪` })}<span className="ms-2 font-normal text-(--dim)">{t(leftText(now.left))}</span></span><progress value={now.k} max={1} aria-label={t({ en: "Drawing", ar: "جارٍ الرسم" })} className="h-1.5 w-full min-w-48 accent-(--go)" /></button>
+    <div role="region" aria-label={t({ en: "Presentation Render", ar: "تصوير للعرض" })} data-render className="flex max-w-full items-center gap-3 bg-(--panel) p-1.5 ps-3 shadow-[0_6px_20px_rgb(0_0_0/.16)]">
+      <button type="button" className="grid cursor-pointer gap-1 text-start" onClick={onOpen}><span className="font-medium">{t({ en: `Presentation Render, ${Math.floor(now.k * 100)}%`, ar: `تصوير للعرض، ${Math.floor(now.k * 100)}٪` })}<span className="ms-2 font-normal text-(--dim)">{t(leftText(now.left))}</span></span><progress value={now.k} max={1} aria-label={t({ en: "Drawing", ar: "جارٍ الرسم" })} className="h-1.5 w-full min-w-48 accent-(--go)" /></button>
       <IconButton icon="check" label={t({ en: "Finish now with the picture as it is", ar: "أنهِ الآن بالصورة كما هي" })} onClick={onKeep} /><button type="button" className="pro-b" onClick={onCancel}><Icon name="close" />{t({ en: "Stop", ar: "أوقف" })}</button>
     </div>
   );

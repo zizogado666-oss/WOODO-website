@@ -1,5 +1,6 @@
 import { Color, DataTexture, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from "three";
 import { finish, material, takesFinish, type Look, type Material } from "./materials.ts";
+import { LAID, patterns } from "./patterns.ts";
 import { scans } from "./scans.ts";
 
 /* What every surface looks like, told once for both ways of drawing: the live view and the ray traced picture read the same numbers and run the same shader.
@@ -34,20 +35,39 @@ export function scanOf(look: Look): string | null {
 }
 /** How many millimetres the photograph covers across and along, once laid on the board. */
 export function reach(look: Look): [number, number] {
-  const m = material(look.m), s = scanOf(look), size = s ? scans[s].mm : m.mm ?? [600, 600], own = REST[m.id]?.[3]; if (m.grain && !m.img) return [size[0], size[1] * (WOOD[speciesOf(m)]?.[3] ?? 1)]; return own ? [own, (own * size[1]) / size[0]] : [size[0], size[1]];
+  const m = material(look.m), s = scanOf(look), z = look.adj?.scale ?? 1, size = (s ? scans[s].mm : m.mm ?? [600, 600]).map((v) => v * z), own = REST[m.id]?.[3]; if (m.grain && !m.img) return [size[0], size[1] * (WOOD[speciesOf(m)]?.[3] ?? 1)]; return own ? [own * z, (own * z * size[1]) / size[0]] : [size[0], size[1]];
 }
 /** Solid timber wider than this is glued from several boards, mm. */
 export const STAVE = 118;
 
 /* ---------- The numbers ---------- */
-export const ROWS = 8;
+export const ROWS = 12;
 export type Use = "" | "glow" | "lamp" | "floor";
 const lin = (hex: string): [number, number, number] => { const c = new Color(hex); return [c.r, c.g, c.b]; }, mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t);
-/** The numbers that describe a surface, four to a row. `ready`: the photograph has arrived; before that the plain colour stands in for it. */
+/** The numbers that describe a surface, four to a row. `ready`: the photograph has arrived; before that the plain colour stands in for it. Rows 8 to 11: how tiles are laid, the joint, turn / reflection / see-through, and the second colour. */
 export function numbers(look: Look, use: Use = "", ready = true): Float32Array {
+  const k = asBought(look, use, ready), a = look.adj, l = look.lay, set = (r: number, ...v: number[]) => k.set(v, r * 4), glass = k[24] === 3;
+  if (l && !glass) { // every piece takes its own part of the photograph, and differs a little in shade as fired tiles and sawn boards do
+    set(8, l.w, l.h, l.j, patterns.findIndex((p) => p.id === l.p) + 1); set(9, ...lin(l.jc), 0); if (l.c2) set(11, ...lin(l.c2), 1); k[18] = k[19] = 0; k[26] = 0; k[31] = k[31] || 0.05;
+  }
+  if (!a) return k;
+  if (a.rough !== undefined) { if (k[21] > 0.5) { k[3] = Math.max(0.28, a.rough); k[22] = Math.max(0.012, a.rough * 0.7); } else k[3] = a.rough; } // under a full coat it is the coat one feels
+  if (a.relief !== undefined) k[10] *= a.relief;
+  if (a.polish !== undefined && k[24] < 2) { k[21] = a.polish; k[22] = a.rough !== undefined ? k[22] || a.rough * 0.7 : Math.min(k[22] || 1, 0.3 - 0.28 * a.polish); }
+  if (a.shine !== undefined) k[42] = Math.min(0.16, k[42] * a.shine);
+  if (a.metal !== undefined && !glass) k[20] = a.metal;
+  if (a.tint !== undefined && glass) for (let i = 28; i < 32; i++) k[i] *= a.tint;
+  if (a.see !== undefined && !glass) k[43] = a.see;
+  if (a.scale !== undefined) k[26] *= k[26] > 0 ? a.scale : 1;
+  if (a.turn !== undefined) { const r = (a.turn * Math.PI) / 180; k[40] = Math.cos(r); k[41] = Math.sin(r); }
+  if (a.vary !== undefined) { k[31] = k[31] ? k[31] * a.vary : Math.max(0, a.vary - 1) * 0.08; k[7] = Math.max(-4, Math.min(4, k[7] * (0.4 + 0.6 * a.vary))); }
+  return k;
+}
+/** The same numbers for the material as it is bought and finished, before anyone changes a property. */
+function asBought(look: Look, use: Use, ready: boolean): Float32Array {
   const m = material(look.m), f = finish(look.f), wood = takesFinish(m), c = look.c, k = new Float32Array(ROWS * 4), set = (r: number, ...v: number[]) => k.set(v, r * 4);
   const name = scanOf(look), scan = name && ready ? scans[name] : null, [w, h] = reach(look), painted = wood && look.f === "paint", grain = m.grain && !m.img, rest = REST[m.id];
-  set(1, 1, 1, 1, 1); set(2, 1 / w, 1 / h, 0, 0);
+  set(1, 1, 1, 1, 1); set(2, 1 / w, 1 / h, 0, 0); set(10, 1, 0, m.kind === "fabric" && m.tex !== "hide" ? 0.025 : 0.04, 0);
   if (m.kind === "metal") {
     const [rgb, brush] = METAL[m.id] ?? [mix(lin(m.light), [0, 0, 0], 0), 0], bare = !!METAL[m.id] && !(look.f === "paint" && c); set(0, ...(look.f === "paint" && c ? lin(c) : rgb), m.rough ?? 0.3); set(5, bare ? 1 : 0, 0, 0.3, 0); set(6, 2, 1, 0, bare ? brush : 0); return k;
   }
@@ -120,10 +140,17 @@ float ns(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
   return mix(mix(mix(hsh(i), hsh(i+vec3(1,0,0)), f.x), mix(hsh(i+vec3(0,1,0)), hsh(i+vec3(1,1,0)), f.x), f.y),
              mix(mix(hsh(i+vec3(0,0,1)), hsh(i+vec3(1,0,1)), f.x), mix(hsh(i+vec3(0,1,1)), hsh(i+vec3(1,1,1)), f.x), f.y), f.z); }
 /* What the material is at one point. bump: which way the surface leans there, along the material's own three directions. */
-struct Skin { vec3 col; float rough; vec3 bump; };
+struct Skin { vec3 col; float rough; vec3 bump; float joint; };
+#ifdef TILED
+vec4 gLaid; // which way the edge of the piece leans, how much of this place is joint, and whether it has the second colour
+${LAID}
+#endif
 /* One flat face of a board: q is the place on it, across and along the grain. */
 void slab(vec2 q, vec2 gx, vec2 gy, float seed, float px, out vec3 c, out vec3 d, out float tone, out float gap){
   vec4 k4 = K(4), k6 = K(6); vec2 s = K(2).xy; float id = seed; gap = 0.; bool grain = k6.x < .5; vec2 inside = q;
+#ifdef TILED
+  if (K(8).w > .5) { Piece t = laid(q, gx, gy); q = t.q; id += t.id; float j = K(8).z, wide = max(px, .35), a = clamp(.5 - t.e / wide, 0., 1.) * clamp((j + .25) / wide * 1.4, 0., 1.), near = 1. - smoothstep(1.5, 5., px); gLaid = vec4(t.out_ * smoothstep(1.6, 0., t.e) * step(0., t.e) * .55 * near * step(.8, j), a, t.two); }
+#endif
   if (k4.z > 0.) { // staves glued side by side, or floorboards in staggered lengths with a fine shadow line between them
     float i = floor(q.x / k4.z), e = (.5 - abs(q.x / k4.z - i - .5)) * k4.z;
     if (k4.w > 0.) { float a = q.y / k4.w + hsh(vec3(i, 5.1, 2.2)), j = floor(a); id += j * 37.; e = min(e, (.5 - abs(a - j - .5)) * k4.w); gap = (1. - smoothstep(.5, 1.1 + px, e)) * clamp(2.4 / px, .15, 1.); }
@@ -138,7 +165,7 @@ void slab(vec2 q, vec2 gx, vec2 gy, float seed, float px, out vec3 c, out vec3 d
     float W = k4.z > 0. ? k4.z : 200., col = k4.z > 0. ? 0. : floor(q.x / W), x = k4.z > 0. ? q.x : q.x - (col + .5) * W, cell = floor(q.y / 330.), a = hsh(vec3(id + col, cell, 6.3)), b = hsh(vec3(cell, id + col, 2.9)), R = 4. + 12. * b * b;
     if (a < k4.y) { vec2 v = vec2(x - (b - .5) * W * .5, (fract(q.y / 330.) - .3 - .4 * hsh(vec3(id, cell, 1.1))) * 330.); v += (vec2(ns(vec3(v * .12, id)), ns(vec3(v * .12, id + 9.))) - .5) * R * .9; float l = length(v * vec2(1., .72)); knot = 1. - smoothstep(R * .75, R * 1.2, l); q.x += sign(v.x) * exp(-l * l / (R * R * 7.)) * R * 1.4; }
   }
-  vec2 u = q * s + vec2(h1, grain || abs(k6.z) > .5 ? h2 : 0.);
+  vec2 u = q * s + vec2(h1, grain || abs(k6.z) > .5 || K(8).w > .5 ? h2 : 0.);
   if (k6.x > 4.5) { u = abs(mod(q * s, 2.) - 1.); } // the person's own picture, mirrored at its edges so no seam shows
   if (grain) { // a long board is laid from lengths that melt into each other, at the same place across the grain, so its lines run on
     float v = q.y * s.y, f = floor(v), t = v - f, w = smoothstep(.68, .98, t); vec2 a = vec2(u.x, v + hsh(vec3(id, f, 4.4)));
@@ -149,7 +176,8 @@ void slab(vec2 q, vec2 gx, vec2 gy, float seed, float px, out vec3 c, out vec3 d
 }
 /* p: the place in the material, n: which way the surface faces there, e: whether this is a raw edge of a sheet, how deep, and which part it is. */
 Skin skin(vec3 p, vec3 n, vec3 e, vec3 gx, vec3 gy){
-  vec4 k0 = K(0), k1 = K(1), k3 = K(3), k6 = K(6); Skin o; o.col = k0.rgb; o.rough = k0.w; o.bump = vec3(0.); float px = max(max(length(gx), length(gy)), 1e-3);
+  vec4 k0 = K(0), k1 = K(1), k3 = K(3), k6 = K(6); Skin o; o.col = k0.rgb; o.rough = k0.w; o.bump = vec3(0.); o.joint = 0.;
+  mat2 turn = mat2(K(10).x, K(10).y, -K(10).y, K(10).x); /* the pattern turned on the face */ if (K(10).y != 0.) { p.xy = turn * p.xy; n.xy = turn * n.xy; gx.xy = turn * gx.xy; gy.xy = turn * gy.xy; } float px = max(max(length(gx), length(gy)), 1e-3);
   if (k6.x > 1.5 && k6.x < 3.5) { // metal and glass
     if (k6.w > 0. && k6.x < 2.5) { float near = 1. - smoothstep(.15, .9, px), a = ns(vec3(p.x * 7., p.y * .04, p.z * 7. + e.z)), b = ns(vec3(p.x * 19. + 5., p.y * .07, p.z * 19.)); o.rough *= 1. + ((a + b - 1.) * .5 * near - .02) * k6.w; o.bump = vec3(a - .5, 0., b - .5) * .1 * near * k6.w; }
     return o; }
@@ -161,21 +189,34 @@ Skin skin(vec3 p, vec3 n, vec3 e, vec3 gx, vec3 gy){
     else o.col = mix(vec3(.55,.40,.24), vec3(.27,.17,.09), ns(p * vec3(.45)) * .6 + ns(p * 1.3) * .4);
     return o; }
   vec3 w = pow(abs(n), vec3(8.)); w /= max(w.x + w.y + w.z, 1e-5); vec3 c = vec3(0.), d = vec3(0.), C, D; float r = 0., gap = 0., tone = 0., G, T, end = 0.; bool grain = k6.x < .5;
-  if (w.z > .02) { slab(p.xy, gx.xy, gy.xy, e.z, px, C, D, T, G); c += w.z * C; D.xy = D.xy * 2. - 1.; d += w.z * vec3(D.xy, 0.); r += w.z * D.z; gap += w.z * G; tone += w.z * T; }
-  if (w.x > .02) { slab(vec2(p.z + ${(STAVE / 2).toFixed(1)}, p.y), gx.zy, gy.zy, e.z + .37, px, C, D, T, G); c += w.x * C; D.xy = D.xy * 2. - 1.; d += w.x * vec3(0., D.y, D.x); r += w.x * D.z; gap += w.x * G; tone += w.x * T; }
+#ifdef TILED
+  vec4 joint = gLaid = vec4(0.); vec3 lean = vec3(0.);
+  #define LEAN( w_, v_ ) if ( w_ > .4 ) { joint = gLaid; lean = v_; }
+#else
+  #define LEAN( w_, v_ )
+#endif
+  if (w.z > .02) { slab(p.xy, gx.xy, gy.xy, e.z, px, C, D, T, G); c += w.z * C; D.xy = D.xy * 2. - 1.; d += w.z * vec3(D.xy, 0.); r += w.z * D.z; gap += w.z * G; tone += w.z * T; LEAN( w.z, vec3(gLaid.xy, 0.) ) }
+  if (w.x > .02) { slab(vec2(p.z + ${(STAVE / 2).toFixed(1)}, p.y), gx.zy, gy.zy, e.z + .37, px, C, D, T, G); c += w.x * C; D.xy = D.xy * 2. - 1.; d += w.x * vec3(0., D.y, D.x); r += w.x * D.z; gap += w.x * G; tone += w.x * T; LEAN( w.x, vec3(0., gLaid.y, gLaid.x) ) }
   if (w.y > .02) {
     if (grain) { // end grain: the rings of the log, cut across
       float S = K(4).z, i = S > 0. ? floor(p.x / S) : 0., h = hsh(vec3(e.z, i, 7.7)), R = length(vec2(S > 0. ? p.x - (i + .5) * S : mod(p.x, 300.) - 150., p.z + 45. + 90. * h)); vec2 s = K(2).xy, g = vec2(px * s.x, 0.);
       C = TAPC(vec2(R * s.x * 1.4 + h, h), g, g.yx); c += w.y * C * vec3(.6, .56, .52); r += w.y; end = w.y; tone += w.y * (hsh(vec3(e.z, i, 1.7)) - .5); }
-    else { slab(p.xz, gx.xz, gy.xz, e.z + .71, px, C, D, T, G); c += w.y * C; D.xy = D.xy * 2. - 1.; d += w.y * vec3(D.x, 0., D.y); r += w.y * D.z; gap += w.y * G; tone += w.y * T; } }
+    else { slab(p.xz, gx.xz, gy.xz, e.z + .71, px, C, D, T, G); c += w.y * C; D.xy = D.xy * 2. - 1.; d += w.y * vec3(D.x, 0., D.y); r += w.y * D.z; gap += w.y * G; tone += w.y * T; LEAN( w.y, vec3(gLaid.x, 0., gLaid.y) ) } }
   float sum = (w.x > .02 ? w.x : 0.) + (w.y > .02 ? w.y : 0.) + (w.z > .02 ? w.z : 0.); c /= sum; r /= sum;
   vec3 t = k1.w < 0. ? vec3(dot(c, k1.rgb)) : c * k1.rgb; o.col *= pow(clamp(t, vec3(.02), vec3(12.)), vec3(abs(k1.w)));
+#ifdef TILED
+  if (joint.w > .5 && K(11).w > .5) o.col *= K(11).rgb / max(k0.rgb, vec3(.004));
+#endif
   float tv = K(7).w * tone; o.col *= vec3(1. + tv, 1. + tv * .94, 1. + tv * .82);
   if (k6.x > .5 && k6.w > 0.) o.col *= 1. + k6.w * (ns(p * .011) * .6 + ns(p * .027 + 9.) * .4 - .5);
   if (k3.w > 0.) o.col = mix(o.col, k3.rgb, k3.w * (1. - .55 * clamp(1.25 - dot(t, vec3(.33333)), 0., 1.)));
   o.col *= 1. - .74 * gap; o.rough = mix(o.rough, .92, max(end * .6, gap * .5));
   if (k6.y > 0.) o.rough = clamp(o.rough * mix(1., r * k6.y, .75), .02, 1.);
-  o.bump = d * K(2).z / sum; return o;
+  o.bump = d * K(2).z / sum;
+#ifdef TILED
+  if (joint.z > 0.) { o.joint = joint.z; o.col = mix(o.col, K(9).rgb * (.86 + .2 * ns(p * .5)), joint.z); o.rough = mix(o.rough, .93, joint.z); o.bump *= 1. - joint.z; } o.bump += lean;
+#endif
+  if (K(10).y != 0.) o.bump.xy = o.bump.xy * turn; return o;
 }
 /* How the material's own directions lie in space, from two steps along the surface and the same two steps in the material. */
 mat3 lay(vec3 P1, vec3 P2, vec3 W1, vec3 W2){ vec3 a = cross(P1, P2), b = cross(W1, W2); float n = dot(b, b); if (n < 1e-16) return mat3(0.); return mat3(P1, P2, a * inversesqrt(max(dot(a, a), 1e-20))) * inverse(mat3(W1, W2, b * inversesqrt(n))); }

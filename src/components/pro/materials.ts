@@ -1,10 +1,15 @@
 import type { L } from "@/lib/i18n";
+import { readLay, type Lay } from "./patterns.ts";
 
 export type Finish = "raw" | "oil" | "wax" | "matt" | "satin" | "gloss" | "white" | "smoke" | "char" | "stain" | "paint";
 /** How the boards were sawn from the log, which decides the figure on their face. Nothing means crown cut. */
 export type Cut = "quarter" | "rift" | "rustic";
 /** What a surface is made of and how it is finished. `c` is the paint or stain colour. */
-export type Look = { m: string; f: Finish; c?: string; cut?: Cut };
+export type Look = { m: string; f: Finish; c?: string; cut?: Cut; adj?: Adj; lay?: Lay };
+/** What a person may change about a surface beyond its finish. Anything left out stays as the material has it. The numbers: least, most, and what counts as unchanged where that is a fixed number. */
+export const ADJ = { rough: [0.02, 1], relief: [0, 3, 1], polish: [0, 1], shine: [0, 3, 1], metal: [0, 1], tint: [0, 3, 1], see: [0, 0.95, 0], scale: [0.25, 4, 1], turn: [-180, 180, 0], vary: [0, 3, 1] } as const;
+export type AdjKey = keyof typeof ADJ;
+export type Adj = Partial<Record<AdjKey, number>>;
 
 export type Material = {
   id: string; label: L;
@@ -149,4 +154,14 @@ export const hasCut = (m: Material) => takesFinish(m) && m.grain && m.contrast >
 /** Example colours to start from. The picker takes any other. */
 export const paints = ["#ece6da", "#c9c2b2", "#8b9384", "#4c5a52", "#2f3b4a", "#b9532f", "#6b2f26", "#26221f"];
 
-export const sameLook = (a: Look, b: Look) => a.m === b.m && a.f === b.f && (a.c ?? "") === (b.c ?? "") && a.cut === b.cut;
+/** One name for everything that makes a surface look the way it does. */
+export const lookKey = (l: Look) => `${l.m}|${l.f}|${l.c ?? ""}|${l.cut ?? ""}${l.adj ? `|${(Object.keys(ADJ) as AdjKey[]).map((k) => l.adj![k] ?? "").join()}` : ""}${l.lay ? `|${l.lay.p},${l.lay.w},${l.lay.h},${l.lay.j},${l.lay.jc},${l.lay.c2 ?? ""}` : ""}`;
+export const sameLook = (a: Look, b: Look) => lookKey(a) === lookKey(b);
+/** Changes one property of a surface; the number that means "unchanged", or nothing, takes the change away. */
+export function adjusted(l: Look, k: AdjKey, v: number | undefined): Look { const { adj, ...rest } = l, next = { ...adj }; if (v === undefined || v === (ADJ[k] as readonly number[])[2]) delete next[k]; else next[k] = v; return Object.keys(next).length ? { ...rest, adj: next } : rest; }
+/** Reads a stored surface back, or gives nothing when it is not one. */
+export function readLook(v: unknown): Look | undefined {
+  const o = v as Look; if (!o || typeof o !== "object" || !isMaterial(o.m) || !isFinish(o.f)) return undefined;
+  const adj: Adj = {}; if (o.adj && typeof o.adj === "object") for (const k of Object.keys(ADJ) as AdjKey[]) { const x = o.adj[k], [lo, hi] = ADJ[k]; if (typeof x === "number" && Number.isFinite(x)) adj[k] = Math.min(hi, Math.max(lo, x)); }
+  const lay = readLay(o.lay); return { m: o.m, f: o.f, ...(typeof o.c === "string" && /^#[0-9a-f]{6}$/i.test(o.c) ? { c: o.c } : {}), ...(isCut(o.cut) ? { cut: o.cut } : {}), ...(Object.keys(adj).length ? { adj } : {}), ...(lay ? { lay } : {}) };
+}

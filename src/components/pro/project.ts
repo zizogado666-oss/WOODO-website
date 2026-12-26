@@ -2,7 +2,7 @@ import type { L } from "@/lib/i18n";
 import type { Spec } from "../studio/model.ts";
 import { bays } from "../studio/model.ts";
 import { build, defsOf, lookOf, resolve, roles, template, type Build, type Issue, type Looks, type Part, type Raw, type Role, type Side, type V3, type Value } from "./furniture.ts";
-import { customs, isCut, isFinish, isMaterial, know, readCustom, type Custom, type Look } from "./materials.ts";
+import { customs, know, readCustom, readLook, type Custom, type Look } from "./materials.ts";
 import { readRoom, type Room } from "./room.ts";
 import { units, type Unit } from "./units.ts";
 
@@ -183,7 +183,6 @@ const num = (v: unknown, lo: number, hi: number): number | null => (typeof v ===
 const text = (v: unknown, max = 120) => (typeof v === "string" ? v.slice(0, max) : "");
 const vec = (v: unknown, lo: number, hi: number): V3 | null => { if (!Array.isArray(v) || v.length !== 3) return null; const r = v.map((x) => num(x, lo, hi)); return r.includes(null) ? null : (r as V3); };
 const colour = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined);
-const readLook = (v: unknown): Look | undefined => { const o = v as Look; return o && typeof o === "object" && isMaterial(o.m) && isFinish(o.f) ? { m: o.m, f: o.f, ...(colour(o.c) ? { c: o.c } : {}), ...(isCut(o.cut) ? { cut: o.cut } : {}) } : undefined; };
 const axisOf = (v: unknown): 0 | 1 | 2 | undefined => (v === 0 || v === 1 || v === 2 ? v : undefined);
 const SIDES = ["x-", "x+", "y-", "y+", "z-", "z+"];
 
@@ -225,8 +224,8 @@ export function readProject(v: unknown): Project | null {
   return {
     v: 1, id: text(o.id, 20) || uid(), name: text(o.name) || "Untitled", unit: units.includes(o.unit as Unit) ? (o.unit as Unit) : "mm", items: readItems(o.items),
     updated: num(o.updated, 0, 1e14) ?? Date.now(), hours: num(o.hours, 0, 1e5) ?? 0,
-    versions: (Array.isArray(o.versions) ? o.versions.slice(0, 20) : []).filter((x) => x && typeof x === "object").map((x) => ({ at: num(x.at, 0, 1e14) ?? 0, name: text(x.name), items: readItems(x.items), room: readRoom(x.room, isFinish) })),
-    room: readRoom(o.room, isFinish), okay: words(o.okay), out: words(o.out), seen: (Array.isArray(o.seen) ? o.seen.slice(0, 30) : []).filter((x) => x && spot3(x.at) && spot3(x.to)).map((x) => ({ name: text(x.name) || "View", at: x.at, to: x.to, fov: num(x.fov, 10, 100) ?? 50 })), mats, ...(o.client && typeof o.client === "object" ? { client: clientOf(o.client as object) } : {}), ...(typeof o.stage === "string" && Object.hasOwn(STAGES, o.stage) ? { stage: o.stage as Stage_ } : {}),
+    versions: (Array.isArray(o.versions) ? o.versions.slice(0, 20) : []).filter((x) => x && typeof x === "object").map((x) => ({ at: num(x.at, 0, 1e14) ?? 0, name: text(x.name), items: readItems(x.items), room: readRoom(x.room) })),
+    room: readRoom(o.room), okay: words(o.okay), out: words(o.out), seen: (Array.isArray(o.seen) ? o.seen.slice(0, 30) : []).filter((x) => x && spot3(x.at) && spot3(x.to)).map((x) => ({ name: text(x.name) || "View", at: x.at, to: x.to, fov: num(x.fov, 10, 100) ?? 50 })), mats, ...(o.client && typeof o.client === "object" ? { client: clientOf(o.client as object) } : {}), ...(typeof o.stage === "string" && Object.hasOwn(STAGES, o.stage) ? { stage: o.stage as Stage_ } : {}),
   };
 }
 export const issuesOf = (items: Item[]): { it: Item; issue: Issue }[] => items.filter((i) => !i.hidden).flatMap((it) => make(it).issues.map((issue) => ({ it, issue })));

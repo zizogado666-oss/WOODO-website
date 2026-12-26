@@ -14,14 +14,16 @@ import { openSide } from "./views.ts";
 import { createLens, drops } from "./lens.ts";
 import { balance, graded } from "./tone.ts";
 import { ground, kelvin, LINES, ray as rays } from "./rays.ts";
-import { material, takesFinish } from "./materials.ts";
+import { lookKey, material, takesFinish } from "./materials.ts";
 import { fetchModel, modelNow } from "./models.ts";
 import { createSection, type Cut_ } from "./section.ts";
 import { turned } from "./camera.ts";
 import { isProp, make, resize, union, worldBox, type Box, type Item } from "./project.ts";
-import { along, bounds as extent, inside, skyOf, sunTurn, wallsOf, type P2, type Room } from "./room.ts";
+import { answer } from "./moods.ts";
+import { ceilingAt, lampsOf } from "./ceiling.ts";
+import { along, bounds as extent, inside, isGlass, lampAxes, thickOf, skyOf, sunTurn, wallsOf, type P2, type Room, type RoomLamp } from "./room.ts";
 import { createShell } from "./shell.ts";
-import { mirrored, createModes, flatLit, lined, mirrorBall, rigs, shade, stands as softboxes, sweep, tintOf, type Box_, type LightSet, type Set_, type Show } from "./modes.ts";
+import { mirrored, createModes, flatLit, lined, mirrorBall, rigOf, rigs, shade, stands as softboxes, sweep, tintOf, type Box_, type LightSet, type Set_, type Show } from "./modes.ts";
 import { pictured, pictures } from "./skin.ts";
 import { canTrace, createTracer, type Lamp_, type Tracer } from "./trace.ts";
 import { geometry, lampsAt, mirrorsShow, surface, surfaces } from "./wood.ts";
@@ -35,7 +37,7 @@ export type Quality = "auto" | Mode;
 const PASSES = 400, EXPOSURES: Record<Mode, number> = { performance: 0, balanced: 16, studio: 72, cinematic: 200 };
 export type StageState = {
   items: Item[]; ids: string[]; part: string | null; tool: Tool; local: boolean; snap: boolean; step: number; ortho: boolean; fov: number; apart: number; alone: boolean; grid: boolean; dims: boolean;
-  room: Room | null; ajar: string[]; quality: Quality; walk: boolean; eye: number; /** Presentation: nothing but the picture. */ bare: boolean; /** Still editing, but without grid, measurements and cube. */ clean?: boolean; /** Lens opening in mm; 0 keeps everything sharp. */ lens: number;
+  room: Room | null; ajar: string[]; quality: Quality; /** The lights of the room are being placed: they stay in sight and can be dragged. */ lamps?: boolean; walk: boolean; eye: number; /** Presentation: nothing but the picture. */ bare: boolean; /** Still editing, but without grid, measurements and cube. */ clean?: boolean; /** Lens opening in mm; 0 keeps everything sharp. */ lens: number;
   /** The point that is sharp; the middle of the view when there is none. */ focus?: V3 | null; /** The next click chooses that point. */ aiming?: boolean; /** How the picture is developed: exposure in stops, warmth, contrast. */ grade?: readonly [number, number, number];
   /** The way it is drawn. */ show: Show; /** Upright lines stay upright, as an architect's camera draws them. */ upright: boolean; /** Cut open to show the inside. */ cut: Cut_ | null; /** The photo studio round a single piece. */ set: Set_;
   ink: { line: string; grid: string; major: string; shadow: number };
@@ -60,6 +62,7 @@ export type Hooks = {
   open(id: string): void;
   /** A door or window in a wall was clicked. */
   opening(id: string): void;
+  /** A light of the room was pressed, or dragged to a new place. */ lamp?(id: string, next?: RoomLamp): void;
   twice(id: string): void;
   /** Frames a second while moving, and how many exposures the still picture has. */
   pace(p: { fps: number; mode: Mode; done: boolean }): void;
@@ -87,7 +90,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   const persp = new PerspectiveCamera(30, 1, 20, 90000), flatCam = new OrthographicCamera(-1, 1, 1, -1, 1, 90000); for (const c of [persp, flatCam]) c.layers.enable(SMALL);
   let camera: PerspectiveCamera | OrthographicCamera = persp;
   /** The studio as polished surfaces see it, made once for each set of lights. */
-  const envs = new Map<string, WebGLRenderTarget>(), env = (id: LightSet, rig = rigs[id]) => { const key = id + (rig === rigs[id] ? "" : "-"); let e = envs.get(key); if (!e) { const pm = new PMREMGenerator(renderer), s = mirrorBall(rig); e = pm.fromScene(s, 0, 0.1, 100, { size: 512 }); pm.dispose(); s.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry.dispose(); const w = m.material as MeshBasicMaterial; w.map?.dispose(); w.dispose(); } }); envs.set(key, e); } return e.texture; };
+  const envs = new Map<string, WebGLRenderTarget>(), env = (id: LightSet, rig = rigs[id]) => { const key = id + (rig === rigs[id] ? "" : rig.softs[0].az); let e = envs.get(key); if (!e) { if (envs.size > 14) { const [k, old] = [...envs][0]; old.dispose(); envs.delete(k); } const pm = new PMREMGenerator(renderer), s = mirrorBall(rig); e = pm.fromScene(s, 0, 0.1, 100, { size: 512 }); pm.dispose(); s.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry.dispose(); const w = m.material as MeshBasicMaterial; w.map?.dispose(); w.dispose(); } }); envs.set(key, e); } return e.texture; };
   const sun = new DirectionalLight(0xfff4e6, 2.5), fill = new DirectionalLight(0xe6ecff, 0.45);
   sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.radius = 4; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.5;
   fill.position.set(4000, 2500, 3000);
@@ -151,7 +154,8 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   async function level(t: Tracer, rise: number, W: number, H: number, off: () => boolean) {
     if (!st!.room) return t.gain(rig_.expose); if (trail.at) return t.gain(trail.at); t.air(null);
     persp.clearViewOffset(); t.gain(1); t.look(sight(rise), 96, Math.max(24, Math.round((96 * H) / W))); stand(); await t.ready(); while (t.count < 12 && !off()) { t.step(40); await new Promise((r) => setTimeout(r)); }
-    if (off()) return; const c = lens.meter(t.picture(0)); if (c) { filmed(...balance(c), 0.88); t.air([c[0] * 0.8, c[1] * 0.8, c[2] * 0.8]); } t.gain((trail.at = c ? ((0.88 * EVEN) / seen_(c)) * mood : 1)); // lamps make deep contrasts, which film for interiors softens
+    if (off()) return; const c = lens.meter(t.picture(0)), day = skyOf(st!.room.light.preset).power > 0.3 && !st!.room.light.lamps ? 1.28 : 0.88; // by day the window takes a large share of the picture, and the room must not go dark because of it
+     if (c) { filmed(...balance(c, answer(st!.room).pull), 0.88 * answer(st!.room).contrast); t.air([c[0] * 0.8, c[1] * 0.8, c[2] * 0.8]); } t.gain((trail.at = c ? ((day * EVEN) / seen_(c)) * mood : 1)); // lamps make deep contrasts, which film for interiors softens
   }
   /** Every strip and spot must have had the same number of turns when the picture is done. */
   const lap = () => Math.max(1, Math.ceil(beams.length / leds.length)), goal = () => { const n = EXPOSURES[mode]; return !n ? 0 : lined(st!.show) ? 12 : Math.ceil((st!.bare && mode !== "balanced" ? EXPOSURES.cinematic : mode === "studio" ? Math.max(n, Math.min(160, lap() * 14)) : n) / lap()) * lap(); };
@@ -217,7 +221,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
         n.group.add(m);
       };
       // Bought things are one body to the hand, so their many small parts are drawn together
-      if (n.one) { const kinds = new Map<string, number[]>(); parts.forEach((p, i) => { if (p.hidden) return; const k = `${p.look.m}|${p.look.f}|${p.look.c ?? ""}|${p.look.cut ?? ""}|${!!p.glow}`; kinds.set(k, [...(kinds.get(k) ?? []), i]); }); const b = make(it).box, size = b.max.map((v, i) => v - b.min[i]) as V3; for (const l of kinds.values()) { const gs = l.map((i) => form(parts[i], i)); add(gs.length > 1 ? mergeGeometries(gs)! : gs[0], parts[l[0]], [0, 0, 0], size); if (gs.length > 1) gs.forEach((g) => g.dispose()); } }
+      if (n.one) { const kinds = new Map<string, number[]>(); parts.forEach((p, i) => { if (p.hidden) return; const k = `${lookKey(p.look)}|${!!p.glow}`; kinds.set(k, [...(kinds.get(k) ?? []), i]); }); const b = make(it).box, size = b.max.map((v, i) => v - b.min[i]) as V3; for (const l of kinds.values()) { const gs = l.map((i) => form(parts[i], i)); add(gs.length > 1 ? mergeGeometries(gs)! : gs[0], parts[l[0]], [0, 0, 0], size); if (gs.length > 1) gs.forEach((g) => g.dispose()); } }
       else parts.forEach((p, i) => {
         const got = p.mesh ? modelNow(p.mesh) : null; if (p.mesh && got === undefined) fetchModel(p.mesh).then(() => { const now = nodes.get(it.id); if (dead || !now || now.item !== it || !modelNow(p.mesh!)) return; put(now, it, true); arrange(); wake(3); });
         if (!got || p.hidden) return add(form(p, i), p, p.pos, p.size); const s = make(it).p!.scale / 100;
@@ -254,22 +258,25 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   const visible = () => [...nodes.values()].filter((n) => n.group.visible);
   const bounds = () => { const b = new Box3(); for (const n of visible()) { const w = worldBox(n.item); b.expandByPoint(v3(w.min)); b.expandByPoint(v3(w.max)); } return b.isEmpty() ? new Box3(new Vector3(-600, 0, -400), new Vector3(600, 800, 400)) : b; };
 /* ---------- Light ---------- */
-  const warm = new Color(), sunDir = new Vector3(), glass: { at: Vector3; w: number; h: number; dir: Vector3; side: Vector3; share: number }[] = [], centre = new Vector3(); let raw: [number, number, number, number] = [1, 1, 1, 0], metered = false, area = 0, wide = 1000, sunAt = 0, meter = 1.2, mood = 1;
+  const warm = new Color(), sunDir = new Vector3(), glass: { back: number; at: Vector3; w: number; h: number; dir: Vector3; side: Vector3; share: number }[] = [], centre = new Vector3(); let raw: [number, number, number, number] = [1, 1, 1, 0], metered = false, area = 0, wide = 1000, sunAt = 0, meter = 1.2, mood = 1;
   /** Everything that shines from a known place: strips (with half their length) and spots. */
   let boxes: Box_[] = [], rig_ = rigs.photo;
-  let beams: { p: Vector3; dir: Vector3; half: Vector3 | null; lm: number; col: Color; cos: number }[] = [];
+  let beams: { p: Vector3; dir: Vector3; half: Vector3 | null; lm: number; col: Color; cos: number; /** Half the width of a panel or a softbox. */ v?: Vector3; /** One of the room's own lights, as strong in the finished picture as here. */ own?: 1 | 2 }[] = [];
   /** Whether a strip or spot is on: its circuit, the dimmer, and for a door sensor the doors themselves. */
   const burns = (n: Node, l: Lamp) => { const c = st!.room?.light; return (c?.leds ?? 1) > 0 && !c?.off?.includes(l.fit?.ring ?? 1) && (l.fit?.ctrl !== "door" || st!.ajar.includes(n.item.id) || !n.group.children.some((m) => m.userData.swing || m.userData.slide)); };
   function shining() {
     beams = []; if (flatLit(st!.show)) return; const dim = st!.room ? st!.room.light.leds ?? 1 : rigs[st!.set.light].leds; // a single piece stands in bright studio light, so its strips are shown brighter
-    if (dim <= 0) return;
-    for (const n of nodes.values()) if (n.group.visible) for (const [i, q] of make(n.item).parts.entries()) if (q.lamp && !q.hidden && burns(n, q.lamp)) {
+    for (const l of st!.room ? lampsOf(st!.room) : []) if (!l.off && l.lm > 0) {
+      const [u, v, z] = lampAxes(l).map(v3), flat = l.kind !== "spot" && l.kind !== "globe", up = l.kind === "strip" && l.bare ? 1.25 : 1; // without its cover a strip gives more light, and harder
+      beams.push({ p: v3(l.p).addScaledVector(z, 6), dir: z, half: flat ? u.multiplyScalar((l.len ?? 1000) / 2) : null, ...(flat && l.kind !== "strip" ? { v: v.multiplyScalar((l.wid ?? 300) / 2) } : {}), lm: l.lm * up, col: l.c ? new Color(l.c) : new Color(...kelvin(l.k)), cos: l.kind === "globe" ? -1 : Math.cos(MathUtils.degToRad(l.beam / 2 + 8)), own: l.kind === "box" ? 2 : 1 });
+    }
+    if (dim > 0) for (const n of nodes.values()) if (n.group.visible) for (const [i, q] of make(n.item).parts.entries()) if (q.lamp && !q.hidden && burns(n, q.lamp)) {
       const m = n.one ? n.group.matrixWorld : (n.group.children[i] as Mesh | undefined)?.matrixWorld ?? n.group.matrixWorld, l = q.lamp, at = n.one ? v3(q.pos) : new Vector3(), dir = v3(l.dir).transformDirection(m); // the light leaves from the face of the part, so it never shades itself
       const reach_ = Math.abs(l.dir[0] * q.size[0]) + Math.abs(l.dir[1] * q.size[1]) + Math.abs(l.dir[2] * q.size[2]), half = l.half ? v3(l.half).applyMatrix4(new Matrix4().extractRotation(m)) : null;
       beams.push({ p: at.applyMatrix4(m).addScaledVector(dir, reach_ / 2 + 2), dir, half, lm: l.lm * dim, col: typeof l.k === "number" ? new Color(...kelvin(l.k)) : new Color(l.k), cos: Math.cos(MathUtils.degToRad((l.wide ?? 40) / 2 + 8)) });
     }
     // Strips that run on from one cabinet to the next are one strip to the eye
-    for (let go_ = true; go_; ) { go_ = false; outer: for (let i = 0; i < beams.length; i++) for (let j = i + 1; j < beams.length; j++) { const a = beams[i], b = beams[j]; if (!a.half || !b.half || !a.col.equals(b.col) || a.dir.dot(b.dir) < 0.999) continue; const u = a.half.clone().normalize(), d = b.p.clone().sub(a.p), t = d.dot(u), la = a.half.length(), lb = b.half.length(); if (Math.abs(b.half.dot(u)) < lb * 0.999 || d.addScaledVector(u, -t).length() > 6 || Math.abs(t) > la + lb + 45) continue; const lo = Math.min(-la, t - lb), hi = Math.max(la, t + lb); a.p.addScaledVector(u, (lo + hi) / 2); a.half = u.multiplyScalar((hi - lo) / 2); a.lm += b.lm; beams.splice(j, 1); go_ = true; break outer; } }
+    for (let go_ = true; go_; ) { go_ = false; outer: for (let i = 0; i < beams.length; i++) for (let j = i + 1; j < beams.length; j++) { const a = beams[i], b = beams[j]; if (!a.half || !b.half || a.own || b.own || !a.col.equals(b.col) || a.dir.dot(b.dir) < 0.999) continue; const u = a.half.clone().normalize(), d = b.p.clone().sub(a.p), t = d.dot(u), la = a.half.length(), lb = b.half.length(); if (Math.abs(b.half.dot(u)) < lb * 0.999 || d.addScaledVector(u, -t).length() > 6 || Math.abs(t) > la + lb + 45) continue; const lo = Math.min(-la, t - lb), hi = Math.max(la, t + lb); a.p.addScaledVector(u, (lo + hi) / 2); a.half = u.multiplyScalar((hi - lo) / 2); a.lm += b.lm; beams.splice(j, 1); go_ = true; break outer; } }
     beams.sort((a, b) => b.lm - a.lm);
   } const film = rays.uFilm.value, regrade = () => { film.set(...graded(raw, st?.grade ?? [0, 0, 0])); }, filmed = (...c: [number, number, number, number]) => { raw = c; regrade(); }, EVEN = 0.34, seen_ = (c: readonly number[]) => c[0] * 0.25 + c[1] * 0.65 + c[2] * 0.1;
   function light() {
@@ -277,17 +284,17 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     if (r) { const e = extent(r.pts); b = new Box3(new Vector3(e.x0, 0, e.z0), new Vector3(e.x1, r.h, e.z1)); }
     b.getCenter(centre); wide = b.getSize(new Vector3()).length() / 2 + 500;
     glass.length = 0; area = 0;
-    const even = flatLit(st!.show), id = even ? "soft" : st!.set.light, own = r ? [] : st!.items.filter((i) => !i.hidden && !isProp(i)), rig = (rig_ = own.length === 1 && turned(own[0]) ? mirrored(rigs[id]) : rigs[id]); lens.bounce = !even; rays.uFill.value = r ? 1 : 0;
+    const even = flatLit(st!.show), id = even ? "soft" : st!.set.light, own = r ? [] : st!.items.filter((i) => !i.hidden && !isProp(i)), rig = (rig_ = own.length === 1 && turned(own[0]) ? mirrored(even ? rigs[id] : rigOf(st!.set)) : even ? rigs[id] : rigOf(st!.set)); lens.bounce = !even; rays.uFill.value = r ? 1 : 0;
     rays.uRay.value.w = r && !even ? 1 : 0; rays.uBoxMin.value.copy(b.min); rays.uBoxMax.value.copy(b.max);
     if (r && !even) {
       const s = skyOf(r.light.preset), up = MathUtils.degToRad(s.up), a = MathUtils.degToRad(sunTurn(r)), gain = 1;
       sunDir.set(Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up)); sunAt = 0.012;
       warm.set(r.light.warmth >= 0 ? "#ffb866" : "#9cc4ff"); const tint = (c: string) => new Color(c).lerp(warm, Math.abs(r.light.warmth) * 0.45);
       sun.color.copy(tint(s.sun)); sun.intensity = s.power * 1.5 * gain; fill.intensity = 0; hemi.intensity = 0.16 * s.ambient * gain; hemi.color.copy(tint(s.fill)); hemi.groundColor.set(0xcfc4b4);
-      for (const o of r.open) if (o.kind !== "door" && o.kind !== "double") { const w = wallsOf(r)[o.wall], p = along(w, o.at, -r.wall - 450); glass.push({ at: new Vector3(p[0], o.sill + o.h / 2, p[1]), w: o.w, h: o.h, dir: new Vector3(w.in[0], 0, w.in[1]), side: new Vector3(w.dir[0], 0, w.dir[1]), share: o.w * o.h }); area += o.w * o.h; }
+      for (const o of r.open) if (isGlass(o) || o.kind === "arch" || o.kind === "hole") { const w = wallsOf(r)[o.wall], p = along(w, o.at, -thickOf(r, w.i) - 450); glass.push({ back: 454 + thickOf(r, w.i), at: new Vector3(p[0], o.sill + o.h / 2, p[1]), w: o.w, h: o.h, dir: new Vector3(w.in[0], 0, w.in[1]), side: new Vector3(w.dir[0], 0, w.dir[1]), share: o.w * o.h }); area += o.w * o.h; }
       const floorArea = Math.max(4e6, (b.max.x - b.min.x) * (b.max.z - b.min.z)), day = Math.min(1, s.power / 2 + (s.id === "cloudy" ? 1 : 0));
       window_.color.copy(tint(s.power > 0.3 ? "#e9f0f7" : "#a9b9e0")); window_.intensity = glass.length ? area * 4.4 * Math.max(0.05, day) * gain : 0; bounce.color.copy(tint(s.fill)); bounce.intensity = 1.5 * s.ambient * gain * Math.min(1.25, 0.75 + area / floorArea);
-      window_.visible = glass.length > 0; bounce.visible = true; if (raw[3] <= 0) filmed(1, 1, 1, 1); mood = s.expose * 2 ** r.light.bright; renderer.toneMappingExposure = meter * mood; scene.environmentIntensity = 0.55;
+      window_.visible = glass.length > 0; bounce.visible = true; if (raw[3] <= 0) filmed(1, 1, 1, 1); mood = s.expose * answer(r).expose * 2 ** r.light.bright; renderer.toneMappingExposure = meter * mood; scene.environmentIntensity = 0.55;
       if (room_) scene.environment = room_.texture;
     } else {
       boxes = softboxes(rig, centre, wide); const key = boxes[0], rest = boxes.slice(1).reduce((n, x) => n + x.e, 0), next = boxes[1] ?? key, air = tintOf(rig.sky[3], rig.white); // while things move: the main softbox, the second one for all the others, and the light around
@@ -310,7 +317,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     const K = leds.length, L = lap(), all = [window_, bounce, ...leds].filter((l) => l.visible);
     leds.forEach((l, j) => {
       const b = beams[i < 0 ? j : (i % L) * K + j], k = i < 0 ? 1 : L, s = i < 0 ? 0 : (((Math.floor(i / L) * 0.618034 + ((i % L) * K + j) * 0.37) % 1) * 2 - 1) * 0.96, /* counted in turns of this strip, or it would shine from the same few places */ u = rays.uLine.value[all.indexOf(l)]; if (!b) { l.intensity = 0; u?.set(0, 0, 0, 0); return; }
-      l.position.copy(b.p); if (b.half) l.position.addScaledVector(b.half, s); l.target.position.copy(l.position).addScaledVector(b.dir, 100); l.color.copy(b.col); l.angle = b.half ? 1.36 : Math.acos(b.cos);
+      l.position.copy(b.p); if (b.half) l.position.addScaledVector(b.half, s); if (b.v && i >= 0) l.position.addScaledVector(b.v, ((i * 0.7548777 + j * 0.31) % 1) * 1.96 - 0.98); l.target.position.copy(l.position).addScaledVector(b.dir, 100); l.color.copy(b.col); l.angle = b.half ? 1.36 : Math.min(1.5, Math.acos(b.cos));
       if (b.half) { l.intensity = (b.lm / (b.half.length() * 2)) * 700 * k; u?.copy(new Vector4(...b.half.toArray(), s + 2)); } else { l.intensity = (b.lm / Math.max(0.15, 1 - b.cos)) * 300 * k; u?.set(0, 0, 0, 0); }
     });
     for (let i = all.length; i < LINES; i++) rays.uLine.value[i].set(0, 0, 0, 0); for (const l of [window_, bounce]) if (l.visible) rays.uLine.value[all.indexOf(l)].set(0, 0, 0, 0);
@@ -334,7 +341,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
       window_.target.position.copy(g.at).addScaledVector(g.dir, 2600); window_.target.position.y -= g.h * 0.35;
     }
     const e = extent(r.pts); let x = centre.x, z = centre.z; for (let k = 0; k < 6 && i >= 0; k++) { const [p, q] = drops(i * 6 + k, 3); const X = e.x0 + 200 + p * (e.x1 - e.x0 - 400), Z = e.z0 + 200 + q * (e.z1 - e.z0 - 400); if (inside(r.pts, [X, Z])) { x = X; z = Z; break; } }
-    bounce.position.set(x, r.h - 50, z); bounce.target.position.set(x + (centre.x - x) * 0.4, 0, z + (centre.z - z) * 0.4 + 1);
+    bounce.position.set(x, ceilingAt(r, [x, z]) - 50, z); bounce.target.position.set(x + (centre.x - x) * 0.4, 0, z + (centre.z - z) * 0.4 + 1);
   }
   /** Photographs the room from its middle, so that surfaces reflect and are lit by what is really around them. */
   function capture() {
@@ -351,7 +358,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     const w = rt.width, px = new Uint16Array(w * w * 4), sum = [0, 0, 0]; let n = 0;
     for (let f = 0; f < 6; f++) { renderer.readRenderTargetPixels(rt, 0, 0, w, w, px, f); for (let i = 0; i < px.length; i += 116) { const c = [0, 1, 2].map((k) => Math.min(3, DataUtils.fromHalfFloat(px[i + k]))); if (c.every(Number.isFinite)) { sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]; n++; } } }
     const c = sum.map((v) => Math.max(1e-3, v / Math.max(1, n))), y = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1, next = Math.min(3.2, Math.max(0.75, (0.6 / y) ** 0.75)); if (!metered) meter = next; metered = true; renderer.toneMappingExposure = meter * mood;
-    filmed(...balance(c), 1);
+    filmed(...balance(c, answer(st!.room).pull), answer(st!.room).contrast);
   }
   const facing = () => { const now = shell.face(camera, false); if (now) { away = now; arrange(); } };
 
@@ -419,7 +426,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     renderer.shadowMap.needsUpdate = dark = true; lens.add(scene, camera, rise, shift); camera.position.copy(at); camera.quaternion.copy(q); camera.updateMatrixWorld(); stand(); metering();
   }
   /** Sets the exposure from the picture itself, once it has settled a little. Lamps and strips then look as they would through a camera. */
-  function metering(at = 6) { if (steady || !st?.room || flatLit(st.show) || lens.count !== at) return; const c = lens.meter(); if (c) { filmed(...balance(c), 1); const next = Math.min(9, Math.max(0.35, EVEN / seen_(c))); if (Math.abs(next / meter - 1) > 0.03) meter = next; renderer.toneMappingExposure = meter * mood; } }
+  function metering(at = 6) { if (steady || !st?.room || flatLit(st.show) || lens.count !== at) return; const c = lens.meter(); if (c) { filmed(...balance(c, answer(st.room).pull), answer(st.room).contrast); const next = Math.min(9, Math.max(0.35, EVEN / seen_(c))); if (Math.abs(next / meter - 1) > 0.03) meter = next; renderer.toneMappingExposure = meter * mood; } }
   const spill = () => (st && !flatLit(st.show) && (beams.length > 0 || st.room?.light.lamps) ? 0.4 : 0);
   function develop() { lens.show(st?.bare ? 0.35 : 0, spill()); overlay(); }
 
@@ -584,11 +591,21 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   const over_ = (e: PointerEvent, plane: Plane) => { const r = el.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2); ray.setFromCamera(mouse, camera); return ray.ray.intersectPlane(plane, new Vector3()); };
   function grab(e: PointerEvent) {
     if (!st?.room || st.walk || st.bare || st.apart > 0 || st.tool === "measure" || st.tool === "size" || st.tool === "rotate") return;
-    const h = hit(e), it = h && st.items.find((i) => i.id === h.object.userData.id); if (!h || !it || it.locked) return;
+    const h = hit(e), bulb = lampAt(h); if (bulb) { const plane = new Plane(new Vector3(0, 1, 0), -bulb.p[1]), at = over_(e, plane); if (at) { hang = { l: bulb, plane, off: v3(bulb.p).sub(at), next: null, room: st.room }; orbit.enabled = false; } return; }
+    const it = h && st.items.find((i) => i.id === h.object.userData.id); if (!h || !it || it.locked) return;
     if (e.pointerType === "touch" && !st.ids.includes(it.id)) return; // one finger looks round, unless it lands on what is chosen
     const wall = it.kind === "piece" && template(it.tpl)!.on === "wall", plane = wall ? new Plane().setFromNormalAndCoplanarPoint(new Vector3(0, 0, 1).applyEuler(new Euler(0, MathUtils.degToRad(it.rot[1]), 0)), h.point) : new Plane(new Vector3(0, 1, 0), -h.point.y);
     const moved = st.items.filter((i) => i.id !== it.id && !i.locked && (st!.ids.includes(it.id) ? st!.ids.includes(i.id) : !!it.group && i.group === it.group)), with_ = [...new Set([it, ...moved].flatMap((i) => riders(i, st!.items)).concat(moved))].filter((i) => i.id !== it.id);
     slide = { it, off: v3(it.pos).sub(h.point), plane, others: st.items.filter((i) => i.id !== it.id && !with_.includes(i)), with_, next: st.items, live: false, fit: null }; orbit.enabled = false;
+  }
+  /* One of the room's own lights under the pointer, unless a piece hides it */
+  let hang: { l: RoomLamp; plane: Plane; off: Vector3; next: RoomLamp | null; room: Room } | null = null;
+  const lampAt = (h: ReturnType<typeof hit>) => { if (!st?.lamps || !st.room) return null; const w = ray.intersectObjects(shell.targets().filter((m) => m.userData.lamp), false)[0]; return w && (!h || w.distance < h.distance) ? st.room.lamps?.find((l) => l.id === w.object.userData.lamp) ?? null : null; };
+  /** Slides a light along the ceiling. What it shines at moves with it, unless Alt is held: then it turns to keep its aim. */
+  function sway(e: PointerEvent) {
+    const s = hang!, p = over_(e, s.plane); if (!p || !st?.room) return; p.add(s.off); const step = st.snap && !e.altKey ? 50 : 10, q: P2 = [Math.round(p.x / step) * step, Math.round(p.z / step) * step]; if (!inside(s.room.pts, q)) return;
+    const next: RoomLamp = { ...s.l, p: [q[0], s.l.p[1], q[1]], a: e.altKey ? s.l.a : [s.l.a[0] + q[0] - s.l.p[0], s.l.a[1], s.l.a[2] + q[1] - s.l.p[2]] }; if (s.next && next.p[0] === s.next.p[0] && next.p[2] === s.next.p[2]) return;
+    s.next = next; st = { ...st, room: { ...st.room, lamps: st.room.lamps!.map((l) => (l.id === next.id ? next : l)) } }; shell.set(st.room); away = []; light(); wake();
   }
   function pull(e: PointerEvent) {
     const s = slide!, p = over_(e, s.plane); if (!p || !st?.room) return; p.add(s.off);
@@ -642,7 +659,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   let net: { x: number; y: number } | null = null;
   const caught = (a: { x: number; y: number }, b: { x: number; y: number }) => { const r = el.getBoundingClientRect(), v = new Vector3(), box = new Box3(); return visible().filter((n) => { box.setFromObject(n.group).getCenter(v).project(camera); const x = ((v.x + 1) / 2) * r.width, y = ((1 - v.y) / 2) * r.height; return v.z < 1 && x > Math.min(a.x, b.x) && x < Math.max(a.x, b.x) && y > Math.min(a.y, b.y) && y < Math.max(a.y, b.y); }).map((n) => n.item.id); };
   const onDown = (e: PointerEvent) => {
-    if (!e.isPrimary || e.button !== 0) { if (slide && !slide.live) { slide = null; orbit.enabled = true; } return; }
+    if (!e.isPrimary || e.button !== 0) { if (slide && !slide.live) { slide = null; orbit.enabled = true; } if (hang && !hang.next) { hang = null; orbit.enabled = true; } return; }
     down = { x: e.clientX, y: e.clientY, onGizmo: !!gizmo.axis && !!gizmo.object };
     if (st?.walk) { look_ = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); return; }
     if (e.shiftKey && !down.onGizmo && st && !st.bare && st.tool !== "measure" && !hit(e)) { const p = screen(e); net = { x: p.x, y: p.y }; orbit.enabled = false; el.setPointerCapture(e.pointerId); return; }
@@ -650,7 +667,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   };
   const onDouble = (e: MouseEvent) => { if (st?.walk || st?.bare) return; const h = hit(e as PointerEvent); if (h) hooks.twice(h.object.userData.id); };
   const onUp = (e: PointerEvent) => {
-    const d = down; down = null; look_ = null; if (net) { const n = net, p = screen(e); net = null; orbit.enabled = true; hooks.box.style.visibility = "hidden"; if (e.type === "pointerup" && Math.hypot(p.x - n.x, p.y - n.y) > 5) hooks.pickAll(caught(n, p), true); return; } if (let_go()) return;
+    const d = down; down = null; look_ = null; if (net) { const n = net, p = screen(e); net = null; orbit.enabled = true; hooks.box.style.visibility = "hidden"; if (e.type === "pointerup" && Math.hypot(p.x - n.x, p.y - n.y) > 5) hooks.pickAll(caught(n, p), true); return; } if (let_go()) return; if (hang) { const g = hang; hang = null; orbit.enabled = true; hooks.lamp?.(g.l.id, g.next ?? undefined); return; }
     if (!d || !st || d.onGizmo || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;
     const h = hit(e);
     if (st.aiming) { const w = ray.intersectObjects(shell.targets(), false)[0], p = h && (!w || h.distance <= w.distance) ? h.point : w?.point; if (p) hooks.aimed?.(p.toArray() as V3); return; }
@@ -663,6 +680,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     if (look_ && st?.walk) { yaw += (e.clientX - look_.x) * 0.0042; pitch = Math.max(-1.3, Math.min(1.3, pitch + (e.clientY - look_.y) * 0.0036)); look_ = { x: e.clientX, y: e.clientY }; return wake(3); }
     if (net) { const p = screen(e), b = hooks.box.style; b.visibility = "visible"; b.transform = `translate(${Math.min(p.x, net.x)}px, ${Math.min(p.y, net.y)}px)`; b.width = `${Math.abs(p.x - net.x)}px`; b.height = `${Math.abs(p.y - net.y)}px`; return; }
     if (slide && down && (slide.live || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5)) return pull(e);
+    if (hang && down && (hang.next || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5)) return sway(e);
     if (st?.tool !== "measure" || e.buttons) return;
     const h = hit(e); dotOn = !!h; if (h) dotAt.copy(snapPoint(h, e)); wake(1);
   };
@@ -706,13 +724,15 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     for (const n of visible()) if (!person(n.item)) for (const m of n.group.children as Mesh[]) if (m.visible) things.push({ mesh: m });
     if (r) things.push(...shell.solid()); else { ground_ = paper ?? sweep(bg, wide); ground_.position.set(centre.x, -1, centre.z); ground_.updateMatrixWorld(true); things.push({ mesh: ground_, sheet: true }); }
     const lamps: Lamp_[] = [], mul = (c: Color, k: number): [number, number, number] => [c.r * k, c.g * k, c.b * k];
-    for (const b of beams) { const I = b.half ? (b.lm / (b.half.length() * 2)) * (r ? 300 : 700) : 0; // in a room strips are dimmed, as for a photograph
-      if (b.half) { const v = b.dir.clone().cross(b.half).normalize().multiplyScalar(5); lamps.push({ kind: 1, p: b.p, u: b.half, v, n: b.dir, rgb: mul(b.col, I / 10), seen: 0 }); } else lamps.push({ kind: 2, p: b.p, n: b.dir, rgb: mul(b.col, ((b.lm / Math.max(0.15, 1 - b.cos)) * (r ? 170 : 300)) / 1e6), cos: b.cos }); }
+    for (const b of beams) { const I = b.half ? (b.lm / (b.half.length() * 2)) * (r && !b.own ? 300 : 700) : 0; // in a room strips are dimmed, as for a photograph
+      if (b.half && b.v) lamps.push({ kind: 1, p: b.p, u: b.half, v: b.v, n: b.dir, rgb: mul(b.col, I / (2 * b.v.length())), seen: b.own === 2 ? 1 : 0 });
+      else if (!b.half && b.cos < 0) lamps.push({ kind: 3, p: b.p, n: b.dir, rgb: mul(b.col, (b.lm * 150) / 1e6), cos: 45 });
+      else if (b.half) { const v = b.dir.clone().cross(b.half).normalize().multiplyScalar(5); lamps.push({ kind: 1, p: b.p, u: b.half, v, n: b.dir, rgb: mul(b.col, I / 10), seen: 0 }); } else lamps.push({ kind: 2, p: b.p, n: b.dir, rgb: mul(b.col, ((b.lm / Math.max(0.15, 1 - b.cos)) * (r && !b.own ? 170 : 300)) / 1e6), cos: b.cos }); }
     if (r) {
       const s = skyOf(r.light.preset); if (s.power > 0.3) lamps.push({ kind: 4, p: new Vector3(), n: sunDir.clone(), rgb: mul(sun.color, s.power * 5), cos: 0.009 });
-      for (const g of glass) { const p = g.at.clone().addScaledVector(g.dir, 450 + r.wall + 4); lamps.push({ kind: 1, p, u: g.side.clone().multiplyScalar(g.w / 2), v: new Vector3(0, g.h / 2, 0), n: g.dir.clone(), rgb: [0.92, 0.94, 0.93], seen: 2 }); }
+      for (const g of glass) { const p = g.at.clone().addScaledVector(g.dir, g.back); lamps.push({ kind: 1, p, u: g.side.clone().multiplyScalar(g.w / 2), v: new Vector3(0, g.h / 2, 0), n: g.dir.clone(), rgb: [0.92, 0.94, 0.93], seen: 2 }); }
       for (const b of bulbs) if (b.visible && b.intensity > 0) lamps.push({ kind: 3, p: b.position.clone(), n: new Vector3(0, 1, 0), rgb: mul(b.color, b.intensity / 1e6), cos: 45 });
-      const day = Math.min(1, s.power / 2 + (s.id === "cloudy" ? 1 : 0)); const v = shell.view(), k = mul(window_.color, 4.4 * Math.max(0.05, day)); t.around(v?.map ?? null, v ? (k.map((c, i) => c * v.gain[i]) as [number, number, number]) : k, v?.turn);
+      const day = Math.min(1, s.power / 2 + (s.id === "cloudy" ? 1 : 0)); const v = shell.view(), k = mul(window_.color, 4.4 * Math.max(0.05, day)); t.around(v?.map ?? null, v ? (k.map((c, i) => c * v.gain[i]) as [number, number, number]) : k, v?.turn, null, v ? (k.map((c, i) => c * v.hue[i]) as [number, number, number]) : k);
     } else {
       for (const b of boxes) lamps.push({ kind: 1, p: b.p, u: b.u, v: b.v, n: b.n, rgb: mul(b.tint, b.bright), seen: 1 });
       if (gradient?.id !== st!.set.light) { gradient?.t.dispose(); gradient = { id: st!.set.light, t: shade(rig_) }; } t.around(gradient.t, [1, 1, 1], 0, null);
@@ -774,7 +794,8 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
       // Only the development of the picture changed: the light that was gathered stays
       if (prev && prev.grade !== next.grade && (Object.keys(next) as (keyof StageState)[]).every((q) => q === "grade" || prev[q] === next[q])) { regrade(); if (traced() && trail.on && tracer!.count) { lens.cast(tracer!.picture(), next.room ? 0.18 : 0.12, spill()); overlay(); } else if (lens.count) develop(); else wake(1); return; }
       if (prev?.quality !== next.quality) { mode = next.quality === "auto" ? "studio" : next.quality; slow = 0; thin = 1; tune(); }
-      if (prev?.room !== next.room) { shell.set(next.room); away = []; if (prev?.room?.light.preset !== next.room?.light.preset) metered = false; }
+      if (prev?.room !== next.room) { shell.set(next.room); away = []; if (prev?.room?.light.preset !== next.room?.light.preset || prev?.room?.light.mood !== next.room?.light.mood) metered = false; }
+      if (prev?.lamps !== next.lamps) shell.hold(!!next.lamps);
       if (prev?.ajar !== next.ajar) shell.swing(next.ajar);
       if (prev?.show !== next.show || prev?.room !== next.room) shell.dress(next.show === "real" ? (m, own) => modes.wear(m, "real", own) : (m, own, seen) => modes.wear(m, next.show, own, seen), lined(next.show));
       if (!prev || prev.ink !== next.ink) {

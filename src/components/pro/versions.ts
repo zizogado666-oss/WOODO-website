@@ -1,6 +1,6 @@
 import type { L } from "@/lib/i18n";
 import { roles, type Role } from "./kit.ts";
-import type { Look } from "./materials.ts";
+import { lookKey, type Look } from "./materials.ts";
 import { isProp, make, sizeOf, type Item } from "./project.ts";
 import type { Room } from "./room.ts";
 
@@ -9,7 +9,7 @@ export type Scene = { items: Item[]; room: Room | null };
 export type Gap = { added: Item[]; gone: Item[]; changed: { was: Item; now: Item; what: L[] }[]; room: L[] };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b), sorted = (o: object) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)), W = (en: string, ar: string): L => ({ en, ar });
 /** The materials a piece is really made of, by the part that wears them. */
-export function wears(it: Item): [Role, Look][] { const out = new Map<string, [Role, Look]>(); for (const p of make(it).parts) if (!p.hidden && !p.decor && !p.fixed) { const k = `${p.role}|${p.look.m}|${p.look.f}|${p.look.c ?? ""}`; if (!out.has(k)) out.set(k, [p.role, p.look]); } return [...out.values()]; }
+export function wears(it: Item): [Role, Look][] { const out = new Map<string, [Role, Look]>(); for (const p of make(it).parts) if (!p.hidden && !p.decor && !p.fixed) { const k = `${p.role}|${lookKey(p.look)}`; if (!out.has(k)) out.set(k, [p.role, p.look]); } return [...out.values()]; }
 const looks = (it: Item) => wears(it).map((x) => JSON.stringify(x)).sort();
 export function gap(a: Scene, b: Scene): Gap {
   const seen = (s: Scene) => s.items.filter((i) => !i.hidden), A = new Map(seen(a).map((i) => [i.id, i])), B = seen(b), ids = new Set(B.map((i) => i.id)), changed: Gap["changed"] = [];
@@ -28,7 +28,7 @@ export function gap(a: Scene, b: Scene): Gap {
 
 /** Where each material is used: the parts and pieces that wear it, and the room's own surfaces first. */
 export function whereUsed(s: Scene): { look: Look; m2: number; where: { role: L; names: string[] }[]; room: L[] }[] {
-  const all = new Map<string, { look: Look; m2: number; by: Map<Role, Set<string>>; room: L[] }>(), get = (l: Look) => { const k = `${l.m}|${l.f}|${l.c ?? ""}`; let o = all.get(k); if (!o) all.set(k, (o = { look: l, m2: 0, by: new Map(), room: [] })); return o; }, r = s.room;
+  const all = new Map<string, { look: Look; m2: number; by: Map<Role, Set<string>>; room: L[] }>(), get = (l: Look) => { const k = lookKey(l); let o = all.get(k); if (!o) all.set(k, (o = { look: l, m2: 0, by: new Map(), room: [] })); return o; }, r = s.room;
   if (r) { get(r.floor).room.push(W("Floor", "الأرضية")); get(r.walls).room.push(W("Walls", "الحوائط")); get(r.ceiling).room.push(W("Ceiling", "السقف")); if (r.accent) get(r.accent.look).room.push(W("One wall", "حائط واحد")); }
   for (const it of s.items) if (!it.hidden && !isProp(it)) for (const p of make(it).parts) if (!p.hidden && !p.decor) { const o = get(p.look), [x, y] = [...p.size].sort((m, n) => n - m); o.m2 += (x * y) / 1e6; if (!o.by.has(p.role)) o.by.set(p.role, new Set()); o.by.get(p.role)!.add(it.name.replace(/ \d+$/, "")); }
   return [...all.values()].map(({ by, ...o }) => ({ ...o, where: [...by.entries()].map(([k, n]) => ({ role: roles[k], names: [...n] })) })).sort((x, y) => y.room.length - x.room.length || y.m2 - x.m2);

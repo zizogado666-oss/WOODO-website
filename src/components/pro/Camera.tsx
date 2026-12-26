@@ -60,7 +60,7 @@ export default function Camera({ stage, items, about, room, cam, onCam, fov, onL
         </Section>
         <Section title={t({ en: "Light", ar: "الإضاءة" })}><LightSets room={room} onRoom={onRoom} set={set} onSet={onSet} /></Section>
       </div>
-      <div className="border-t border-(--line) p-3"><button type="button" className="pro-b pro-go w-full !min-h-11" onClick={onRender}><Icon name="photo" />{t({ en: "Studio Render", ar: "تصوير الاستوديو" } as L)}</button></div>
+      <div className="border-t border-(--line) p-3"><button type="button" className="pro-b pro-go w-full !min-h-11" onClick={onRender}><Icon name="photo" />{t({ en: "Presentation Render", ar: "تصوير للعرض" } as L)}</button></div>
     </div>
   );
 }

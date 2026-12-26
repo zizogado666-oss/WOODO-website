@@ -3,7 +3,8 @@ import { template, templates, type V3 } from "./furniture.ts";
 import { isProp, make, newPiece, resize, sizeOf, turn, worldBox, type Item, type Piece } from "./project.ts";
 import { kitchenRules } from "./rules.ts";
 import { retop } from "./tops.ts";
-import { along, bounds, inside, isDoor, wallsOf, type Opening, type P2, type Room, type Wall } from "./room.ts";
+import { ceilingAt, headroom } from "./ceiling.ts";
+import { along, bounds, inside, isDoor, isGlass, isWay, isWindow, openKinds, wallsOf, type Opening, type P2, type Room, type Wall } from "./room.ts";
 
 /* Where things may stand. Footprints are true rectangles seen from above, turned as the piece is turned, so an angled chair is judged as it stands. */
 export type Foot = { pts: P2[]; lo: number; hi: number };
@@ -39,6 +40,8 @@ export function overlap(a: Item, b: Item): boolean {
 
 /* ---------- Zones that must stay open ---------- */
 const zoneRect = (w: Wall, at: number, wide: number, deep: number, off = 0): P2[] => [along(w, at - wide / 2, off), along(w, at + wide / 2, off), along(w, at + wide / 2, off + deep), along(w, at - wide / 2, off + deep)];
+/** How high something may stand before it hides a window. A sofa in front of a window down to the floor hides nothing that matters. */
+const coverAt = (o: Opening) => Math.max(o.sill + 60, o.sill < 100 ? 950 : 0);
 export const doorZone = (r: Room, o: Opening): Foot => { const leaf = o.kind === "double" ? o.w / 2 : o.w; return { pts: zoneRect(wallsOf(r)[o.wall], o.at, o.w - 10, isDoor(o) && o.swing === "in" ? leaf : 600), lo: 0, hi: o.h }; };
 /** How far a piece needs open space in front of it: for its doors to swing or its drawers to run, with room to stand. */
 export function reachOf(it: Item): number {
@@ -69,12 +72,12 @@ export function faults(it: Item, items: Item[], r: Room, first = false): Fault[]
   const out: Fault[] = []; if (it.hidden) return out;
   const f = footOf(it), hung = on(it) === "wall" || gen(it) === "curtain", b = bounds(r.pts);
   if (!hung && on(it) !== "flat" ? !cornersIn(r, f) : f.pts.some(([x, z]) => x < b.x0 - 90 || x > b.x1 + 90 || z < b.z0 - 90 || z > b.z1 + 90)) out.push({ kind: "out" });
-  if (f.hi > r.h + 3) out.push({ kind: "tall" });
+  if (f.hi > r.h - 1500 && f.hi > headroom(r, f.pts) + 3) out.push({ kind: "tall" });
   if (soft(it) || (first && out.length)) return out;
   if (f.hi > 60) for (const o of r.open) {
     const z = doorZone(r, o);
-    if (o.kind !== "window") { if (level(f, z) && meet(f.pts, z.pts)) out.push({ kind: "door", open: o }); }
-    else if (f.hi > o.sill + 60 && f.lo < o.sill + o.h - 60 && meet(f.pts, zoneRect(wallsOf(r)[o.wall], o.at, o.w - 60, 200)) && gen(it) !== "plant" && gen(it) !== "lamp" && gen(it) !== "person" && on(it) !== "top") out.push({ kind: "window", open: o });
+    if (isWay(o)) { if (level(f, z) && meet(f.pts, z.pts)) out.push({ kind: "door", open: o }); }
+    else if (f.hi > coverAt(o) && f.lo < o.sill + o.h - 60 && meet(f.pts, zoneRect(wallsOf(r)[o.wall], o.at, o.w - 60, 200)) && gen(it) !== "plant" && gen(it) !== "lamp" && gen(it) !== "person" && on(it) !== "top") out.push({ kind: "window", open: o });
   }
   if (first && out.length) return out;
   for (const x of items) if (x.id !== it.id && overlap(it, x)) { out.push({ kind: "over", other: x }); if (first) return out; }
@@ -88,10 +91,10 @@ export const fits = (it: Item, items: Item[], r: Room) => faults(it, items, r, t
 /** The gaps along a wall where something from `lo` to `hi` could stand, `deep` mm into the room. */
 export function gaps(r: Room, w: Wall, items: Item[], skip: string[], lo: number, hi: number, deep: number): [number, number][] {
   const cut: [number, number][] = [];
-  for (const o of r.open.filter((x) => x.wall === w.i)) if (o.kind !== "window" || (hi > o.sill + 60 && lo < o.sill + o.h - 60)) cut.push([o.at - o.w / 2 - 20, o.at + o.w / 2 + 20]);
+  for (const o of r.open.filter((x) => x.wall === w.i)) if (isWay(o) || (hi > coverAt(o) && lo < o.sill + o.h - 60)) cut.push([o.at - o.w / 2 - 20, o.at + o.w / 2 + 20]);
   const strip: Foot = { pts: zoneRect(w, w.len / 2, w.len, deep), lo, hi };
   const block = (pts: P2[]) => { const t = pts.map((p) => (p[0] - w.a[0]) * w.dir[0] + (p[1] - w.a[1]) * w.dir[1]); cut.push([Math.min(...t), Math.max(...t)]); };
-  for (const o of r.open.filter((x) => x.wall !== w.i && x.kind !== "window")) { const z = doorZone(r, o); if (level(z, strip) && meet(z.pts, strip.pts)) block(z.pts); }
+  for (const o of r.open.filter((x) => x.wall !== w.i && isWay(x))) { const z = doorZone(r, o); if (level(z, strip) && meet(z.pts, strip.pts)) block(z.pts); }
   for (const it of items) if (!skip.includes(it.id) && !soft(it) && on(it) !== "ceiling") { const f = footOf(it); if (level(f, strip) && meet(f.pts, strip.pts)) block(f.pts); }
   const out: [number, number][] = []; let from = 0;
   for (const [a, b] of cut.sort((x, y) => x[0] - y[0])) { if (a - from > 50) out.push([from, a]); from = Math.max(from, b); }
@@ -115,7 +118,7 @@ export function intoCorner(it: Item, r: Room, j: number): Item { return backTo(i
 /** The height something should rest at: on whatever lies beneath its middle, on the floor, or up on its wall or ceiling. */
 export function restAt(it: Item, items: Item[], r: Room | null): number {
   const b = make(it).box, where = on(it), tall = b.max[1] - b.min[1];
-  if (where === "ceiling" && r) return r.h - tall - b.min[1];
+  if (where === "ceiling" && r) return ceilingAt(r, [it.pos[0], it.pos[2]]) - tall - b.min[1];
   if (where !== "top") return it.pos[1];
   const c: P2 = [it.pos[0], it.pos[2]]; let y = 0;
   for (const x of items) if (x.id !== it.id && !soft(x) && !["top", "ceiling"].includes(on(x) ?? "") && gen(x) !== "person") { const f = footOf(x); if (insideOf(f.pts, c, 1)) { const under = f.parts.filter((p) => insideOf(p.pts, c, 1)); if (under.length) y = Math.max(y, ...under.map((p) => p.hi)); } }
@@ -131,7 +134,7 @@ export function drop(it: Item, p: P2, items: Item[], r: Room | null, snap = true
     if (wall || (snap && n.far < s[2] / 2 + 260 && likesWall(it))) {
       let at = Math.min(Math.max(n.at, s[0] / 2), Math.max(s[0] / 2, n.w.len - s[0] / 2));
       if (snap) { // sides catch on neighbours along the same wall, and centres on windows
-        const f = footOf(backTo(out, n.w, at)), ends = gaps(r, n.w, others, [it.id], f.lo + 1, f.hi, s[2]).flat(), marks = [...ends.flatMap((e) => [e + s[0] / 2, e - s[0] / 2]), n.w.len / 2, ...r.open.filter((o) => o.wall === n.w.i && o.kind === "window").map((o) => o.at)].filter((m) => m >= s[0] / 2 - 1 && m <= n.w.len - s[0] / 2 + 1);
+        const f = footOf(backTo(out, n.w, at)), ends = gaps(r, n.w, others, [it.id], f.lo + 1, f.hi, s[2]).flat(), marks = [...ends.flatMap((e) => [e + s[0] / 2, e - s[0] / 2]), n.w.len / 2, ...r.open.filter((o) => o.wall === n.w.i && isGlass(o) && isWindow(o)).map((o) => o.at)].filter((m) => m >= s[0] / 2 - 1 && m <= n.w.len - s[0] / 2 + 1);
         const best = marks.sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0]; if (best !== undefined && Math.abs(best - at) < 110) at = best;
       }
       out = backTo(out, n.w, at, gen(it) === "curtain" ? 40 : 0);
@@ -164,7 +167,7 @@ export function settle(before: Item[], after: Item[]): Item[] {
 
 /** After the walls moved: what stood against a wall stays against it, curtains stay on their window and lamps on the ceiling. */
 export function follow(items: Item[], before: Room, after: Room): Item[] {
-  if (before.pts.length !== after.pts.length || (before.pts === after.pts && before.open === after.open && before.h === after.h)) return items;
+  if (before.pts.length !== after.pts.length || (before.pts === after.pts && before.open === after.open && before.h === after.h && before.roof === after.roof)) return items;
   const old = wallsOf(before), now = wallsOf(after), by = new Map<string, Item>();
   for (const it of items) {
     if (it.locked) continue;
@@ -244,9 +247,9 @@ export function check(items: Item[], r: Room, okay: string[] = []): Finding[] {
       if (over > 0) say(`wide:${it.id}`, "stop", [it], `${n} is ${cmText(over)} wider than the free space on this wall.`, `${n} أعرض من المساحة المتاحة على هذا الحائط بـ${cmAr(over)}.`, fixes);
       else say(`out:${it.id}`, "stop", [it], `${n} goes through a wall.`, `${n} تخترق الحائط.`, fixes);
     }
-    if (f.kind === "tall") { const b = footOf(it), max = r.h - b.lo; say(`tall:${it.id}`, "stop", [it], `${n} is ${cmText(b.hi - r.h)} taller than the ceiling allows.`, `${n} أعلى من السقف بـ${cmAr(b.hi - r.h)}.`, [{ label: { en: "Lower it to fit", ar: "اخفضها لتناسب" }, run: (all) => { const now = all.find((i) => i.id === it.id)!, x = on(now) ? { ...now, pos: [now.pos[0], Math.max(0, now.pos[1] - (b.hi - r.h)), now.pos[2]] as V3 } : resize(now, 1, max); return footOf(x).hi <= r.h + 3 ? swap(all, x) : null; } }]); }
+    if (f.kind === "tall") { const b = footOf(it), top = headroom(r, b.pts), max = top - b.lo; say(`tall:${it.id}`, "stop", [it], `${n} is ${cmText(b.hi - top)} taller than the ceiling allows.`, `${n} أعلى من السقف بـ${cmAr(b.hi - top)}.`, [{ label: { en: "Lower it to fit", ar: "اخفضها لتناسب" }, run: (all) => { const now = all.find((i) => i.id === it.id)!, x = on(now) ? { ...now, pos: [now.pos[0], Math.max(0, now.pos[1] - (b.hi - r.h)), now.pos[2]] as V3 } : resize(now, 1, max); return footOf(x).hi <= r.h + 3 ? swap(all, x) : null; } }]); }
     if (f.kind === "door") say(`door:${it.id}:${f.open!.id}`, "warn", [it], isDoor(f.open!) ? `${n} stands where the door opens.` : `${n} blocks the way through.`, isDoor(f.open!) ? `${n} في مسار فتح الباب.` : `${n} تسد الممر.`, [moveFix(it, r)]);
-    if (f.kind === "window") say(`window:${it.id}`, "warn", [it], `${n} covers part of the window.`, `${n} تغطي جزءًا من الشباك.`, [moveFix(it, r)]);
+    if (f.kind === "window") say(`window:${it.id}`, "warn", [it], `${n} covers part of the ${openKinds[f.open!.kind].label.en.toLowerCase()}.`, `${n} تغطي جزءًا من ${openKinds[f.open!.kind].label.ar}.`, [moveFix(it, r)]);
     if (f.kind === "over") { const key = [it.id, f.other!.id].sort().join(); if (pairs.has(key)) continue; pairs.add(key); const move = isProp(it) || !isProp(f.other!) ? it : f.other!; say(`over:${key}`, "stop", [it, f.other!], `${n} and ${f.other!.name} take up the same space.`, `${n} و${f.other!.name} يشغلان المساحة نفسها.`, [moveFix(move, r, { en: `Move ${move.name}`, ar: `انقل ${move.name}` })]); }
     if (f.kind === "front") { const o = f.other; say(`front:${it.id}`, "warn", o ? [it, o] : [it], o ? `${n} cannot open fully: ${o.name} is in the way.` : `${n} is too close to a wall to open.`, o ? `${n} لا تفتح بالكامل: ${o.name} في الطريق.` : `${n} قريبة من الحائط ولا تفتح.`, [moveFix(o && !o.locked && !reachOf(o) ? o : it, r, o && !reachOf(o) ? { en: `Move ${o.name}`, ar: `انقل ${o.name}` } : undefined)]); }
   }

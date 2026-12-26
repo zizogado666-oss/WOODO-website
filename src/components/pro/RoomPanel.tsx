@@ -2,7 +2,7 @@
 import { Check, Choice, Icon, Length, Section, useSay, useT } from "./bits";
 import { AddOpening, OpeningFields, type SetRoom } from "./Openings";
 import { Look1 } from "./Properties";
-import { area, bounds, refit, roomType, sizeTo, skies, sunTurn, wallsOf, type Room, type Skirt } from "./room";
+import { area, bounds, openKinds, refit, roomType, sizeTo, skies, sunTurn, wallsOf, type Room, type Skirt } from "./room";
 import type { Look } from "./materials";
 import { styleOf, styles } from "./styles";
 import { useEffect, useRef } from "react";
@@ -37,7 +37,7 @@ export default function RoomPanel({ room, onRoom, chosen, onChosen, ajar, onSwin
         <Choice<Skirt> label={t({ en: "Skirting", ar: "الوزرة" })} value={room.skirt} of={[["none", t({ en: "None", ar: "بدون" })], ["low", t({ en: "Low", ar: "منخفضة" })], ["tall", t({ en: "Tall", ar: "عالية" })]]} onChange={(skirt) => onRoom({ ...room, skirt })} />
       </Section>
       <Section title={t({ en: "Doors and windows", ar: "الأبواب والشبابيك" })}>
-        {room.open.length > 0 && <ul>{room.open.map((o) => <li key={o.id}><button type="button" aria-pressed={o.id === chosen} onClick={() => onChosen(o.id === chosen ? null : o.id)} className="flex min-h-9 w-full cursor-pointer items-center justify-between text-start aria-pressed:text-(--mark)"><span>{t({ door: { en: "Door", ar: "باب" }, double: { en: "Double door", ar: "باب مزدوج" }, balcony: { en: "Balcony door", ar: "باب بلكونة" }, window: { en: "Window", ar: "شباك" }, arch: { en: "Open passage", ar: "فتحة ممر" } }[o.kind])}</span><span className="text-(--dim) tabular-nums">{say(o.w)}</span></button></li>)}</ul>}
+        {room.open.length > 0 && <ul>{room.open.map((o) => <li key={o.id}><button type="button" aria-pressed={o.id === chosen} onClick={() => onChosen(o.id === chosen ? null : o.id)} className="flex min-h-9 w-full cursor-pointer items-center justify-between text-start aria-pressed:text-(--mark)"><span>{t(openKinds[o.kind].label)}</span><span className="text-(--dim) tabular-nums">{say(o.w)}</span></button></li>)}</ul>}
         <AddOpening room={room} onRoom={onRoom} onAdded={onChosen} onNote={onNote} />
       </Section>
       <Section title={t(roomType(room.type).label)} aside={<button type="button" className="pro-b pro-line" onClick={() => onPlan(1)}>{t({ en: "Edit the plan", ar: "عدّل المسقط" })}</button>}>

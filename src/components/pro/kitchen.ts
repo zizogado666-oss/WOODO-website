@@ -4,7 +4,7 @@ import { backTo, faults, footOf, gaps, meet, overlap, squareCorners } from "./fi
 import { appIn, cm, cmA, divide, makeCorner, spare, WIDTHS } from "./fitting.ts";
 import type { Raw } from "./furniture.ts";
 import { sizeOf, type Item, type Piece } from "./project.ts";
-import { along, bounds, wallsOf, type P2, type Room, type Wall } from "./room.ts";
+import { along, bounds, isGlass, isWindow, wallsOf, type P2, type Room, type Wall } from "./room.ts";
 import { genOf, isTop, kindOf, paramsOf, retop, slideBy, zoneOf } from "./tops.ts";
 
 /* Lays out a kitchen the way a planner would: corners first, then the things that need water, fire and height, then cabinets of made widths in what is left.
@@ -65,7 +65,7 @@ function lay(r: Room, had: Item[], plan: { shape: Shape; walls: number[]; corner
     return best ? (add(best.it) as Piece) : null;
   };
   const miss = (a: string, b: string) => { short++; notes.push({ en: `No room for ${a}.`, ar: `لا توجد مساحة لـ${b}.` }); };
-  const windowAt = (w: Wall, at: number) => { const o = r.open.filter((x) => x.wall === w.i && x.kind === "window").sort((x, y) => Math.abs(x.at - at) - Math.abs(y.at - at))[0]; return o ? Math.abs(o.at - at) : Infinity; };
+  const windowAt = (w: Wall, at: number) => { const o = r.open.filter((x) => x.wall === w.i && isGlass(x) && isWindow(x)).sort((x, y) => Math.abs(x.at - at) - Math.abs(y.at - at))[0]; return o ? Math.abs(o.at - at) : Infinity; };
   const distTo = (it: Item | undefined, w: Wall, at: number) => { if (!it) return 1500; const p = along(w, at, 300); return Math.hypot(p[0] - it.pos[0], p[1] - it.pos[2]); };
   const find = (slot: string) => items.find((i) => appIn(i).some((a) => a.slot === slot));
   const nearCorner = (w: Wall, at: number, wide: number) => plan.corners.some((j) => (j === w.i && at - wide / 2 < 1150) || ((j + W.length - 1) % W.length === w.i && w.len - at - wide / 2 < 1150)) ? 1 : 0;
