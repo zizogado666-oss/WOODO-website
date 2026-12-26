@@ -10,7 +10,7 @@ import { TransformControls } from "three/examples/jsm/controls/TransformControls
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { template, type Part, type V3 } from "./furniture.ts";
 import { drop, faults, footOf, meet, nearestWall, riders } from "./fit.ts";
-import { openSide } from "./views.ts";
+import { ISO, isoSide, openSide } from "./views.ts";
 import { createLens, drops } from "./lens.ts";
 import { balance, graded } from "./tone.ts";
 import { ground, kelvin, LINES, ray as rays } from "./rays.ts";
@@ -30,7 +30,7 @@ import { canTrace, createTracer, type Lamp_, type Tracer } from "./trace.ts";
 import { geometry, lampsAt, mirrorsShow, surface, surfaces } from "./wood.ts";
 
 export type Tool = "select" | "move" | "rotate" | "size" | "measure";
-export type ViewName = "iso" | "front" | "back" | "left" | "right" | "top" | "bottom";
+export type ViewName = "iso" | "isometric" | "front" | "back" | "left" | "right" | "top" | "bottom";
 export type Mode = "performance" | "balanced" | "studio" | "cinematic";
 export type Quality = "auto" | Mode;
 /** How many exposures a still picture gets. */
@@ -75,7 +75,7 @@ export type Hooks = {
 };
 export type Stage = ReturnType<typeof createStage>;
 
-const VIEWS: Record<ViewName, [phi: number, theta: number]> = { iso: [1.05, -0.62], front: [Math.PI / 2, 0], back: [Math.PI / 2, Math.PI], left: [Math.PI / 2, -Math.PI / 2], right: [Math.PI / 2, Math.PI / 2], top: [0.0001, 0], bottom: [Math.PI - 0.0001, 0] };
+const VIEWS: Record<ViewName, [phi: number, theta: number]> = { iso: [1.05, -0.62], isometric: [ISO, -Math.PI / 4], front: [Math.PI / 2, 0], back: [Math.PI / 2, Math.PI], left: [Math.PI / 2, -Math.PI / 2], right: [Math.PI / 2, Math.PI / 2], top: [0.0001, 0], bottom: [Math.PI - 0.0001, 0] };
 const EDGES = [0, 1, 1, 3, 3, 2, 2, 0, 4, 5, 5, 7, 7, 6, 6, 4, 0, 4, 1, 5, 2, 6, 3, 7];
 const v3 = (a: V3) => new Vector3(...a), EAST = new Vector3(1, 0, 0), HIGH = new Vector3(0, 1, 0);
 
@@ -311,7 +311,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     // Lamps
     const on = !!r && r.light.lamps && !even, all: { p: Vector3; k: number }[] = [];
     if (on) for (const n of nodes.values()) if (!n.item.hidden) for (const p of make(n.item).parts) if (p.glow && p.glow > 5) { const low = n.item.kind === "piece" && template(n.item.tpl)!.on === "ceiling"; all.push({ p: v3(p.pos).add(new Vector3(0, low ? -p.size[1] / 2 - 60 : 0, 0)).applyMatrix4(n.group.matrixWorld), k: p.glow }); }
-    all.sort((x, y) => y.k - x.k); lampsAt(on ? 1.9 : 0);
+    all.sort((x, y) => y.k - x.k); lampsAt(on ? 1.9 : !r && !lined(st!.show) ? 2.4 : 0); // a lamp on its own is shown lit
     bulbs.forEach((l, i) => { l.visible = on; if (all[i]) { l.position.copy(all[i].p); l.intensity = all[i].k * 190; } else l.intensity = 0; });
     shining(); for (const l of leds) l.visible = beams.length > 0; lens.turns(lap()); // lights that take turns shine brighter in their own turn
     stale = trail.old = true;
@@ -465,7 +465,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   function go(to: { view?: ViewName; box?: Box3 }, quick = calm) {
     if (camera === persp && persp.fov !== st?.fov) { persp.fov = st?.fov ?? 30; persp.updateProjectionMatrix(); }
     const s0 = new Spherical().setFromVector3(heading()), t0 = orbit.target.clone(), d0 = reach();
-    const [phi, side] = to.view ? VIEWS[to.view] : [s0.phi, s0.theta], theta = to.view === "iso" && st?.room ? openSide(st.items, st.room) : side, t1 = to.box ? to.box.getCenter(new Vector3()) : t0;
+    const [phi, side] = to.view ? VIEWS[to.view] : [s0.phi, s0.theta], theta = st?.room && to.view === "iso" ? openSide(st.items, st.room) : st?.room && to.view === "isometric" ? isoSide(openSide(st.items, st.room)) : side, t1 = to.box ? to.box.getCenter(new Vector3()) : t0;
     let turn = theta - s0.theta; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     const d1 = to.box ? room(to.box, new Vector3().setFromSpherical(new Spherical(1, phi, theta))) : d0;
     const at = (k: number) => { orbit.target.lerpVectors(t0, t1, k); aim(new Vector3().setFromSpherical(new Spherical(1, Math.min(Math.PI - 1e-4, Math.max(1e-4, s0.phi + (phi - s0.phi) * k)), s0.theta + turn * k)), d0 + (d1 - d0) * k); };

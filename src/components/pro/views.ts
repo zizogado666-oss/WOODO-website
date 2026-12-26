@@ -38,6 +38,9 @@ export function mark(items: Item[], r: Room, from: P2, to: P2, fov: number, eye 
   }
   return all.reduce((n, o) => n + o.big * Math.sqrt(Math.min(1, o.seen / 0.03)) * (o.back ? 0.25 : 1), 0) + Math.min(2, glass.size) * 0.7 - close * 9 - Math.abs(left - right) * 0.25 - (all.some((o) => o.clear && inside(o.f.pts, from)) ? 1.5 : 0); // from inside a shower its frame crosses the picture
 }
+/** A true isometric view: this far from straight above, and 45° to the walls, so that a metre is as long in all three directions. */
+export const ISO = Math.acos(1 / Math.sqrt(3));
+export const isoSide = (side: number) => (Math.PI / 4) * (2 * Math.round((side / (Math.PI / 4) - 1) / 2) + 1);
 /** The corner to look into the room from, as a turn in radians: the usual one, unless tall furniture there shows only its back. */
 export function openSide(items: Item[], r: Room): number {
   const b = bounds(r.pts), mid: P2 = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2], tall = items.filter((i) => !i.hidden && gen(i) !== "curtain" && gen(i) !== "person" && template((i as { tpl?: string }).tpl ?? "")?.on !== "wall").map(footOf).filter((f) => f.hi > 1250 && f.lo < 600);

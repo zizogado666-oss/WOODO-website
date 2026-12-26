@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Euler, Quaternion, Vector3 } from "three";
 import { build, template, templates } from "../src/components/pro/furniture.ts";
 import { make, newPiece, resize, type Piece } from "../src/components/pro/project.ts";
 import { material } from "../src/components/pro/materials.ts";
@@ -62,4 +63,15 @@ test("a product can be found by price only when every price it needs is known", 
   const need = costs({ items: [newPiece([], "kbase", "x")], hours: 0 }, priceDefaults).lines.map((l) => l.key), unit = Object.fromEntries(need.map((k) => [k, { v: 100, on }])), prices = { ...priceDefaults, margin: 0, unit }, cost = costs({ items: [newPiece([], "kbase", "x")], hours: 0 }, prices).total, got = priceOf(one("kbase"), prices, desk, noCatalogue)!;
   assert.ok(Math.abs(cost - got - 300 * (1 + prices.overhead / 100)) < 0.01, `packing, delivery and fitting belong to the job: ${cost} ${got}`); assert.ok(Math.abs(priceOf(one("kbase"), { ...prices, margin: 50 }, desk, noCatalogue)! - got * 2 * (1 + prices.vat / 100)) < 0.01);
   assert.equal(priceOf(one("rug"), { ...prices, unit: { "item:rug": { v: 900, on } } }, desk, noCatalogue)! >= 900, true); const { [need.find((k) => k.startsWith("sheet"))!]: _, ...less } = unit; void _; assert.equal(priceOf(one("kbase"), { ...prices, unit: less }, desk, noCatalogue), null);
+});
+
+// Sets, things that are fixed to a wall or a worktop one by one, and parts that lie inside the wall
+const APART = new Set("bk1-mags ar-gal ar-trip bathshelf bm-slats bmm-pebble by-gem by-wallcross clothes dk-keyboard dk-speaker e-water float fp-long fp-module kfiller ki-blocks ki-train kx-two mrectlit plinths sc-bookhorse sc-books settings shgrid shhidden shjets shwalk2 tapcross tapwall tc-quad tc-twolevel tp-stone tvwall tvwalldark tw-carafe tw-jars tw-jarsglass tw-napkin tw-ricebowl tw-shaker tw-tumblers tw-wine vdoublebowl vflute vguest vslim vthick wcframe".split(" "));
+test("no part of a product hangs in the air: every part touches another, unless the product is a set", () => {
+  const loose = templates.filter((t) => !t.old && t.gen !== "model" && !APART.has(t.id)).filter((t) => {
+    const all = make(newPiece([], t.id, t.id)).parts.filter((p) => !p.hidden).map((p) => { const h = p.size.map((v) => v / 2), q = p.tilt && new Quaternion().setFromEuler(new Euler(...(p.tilt.map((v) => (v * Math.PI) / 180) as [number, number, number]))), far = [0, 1, 2].map((i) => (q ? Math.max(...[[1, 1, 1], [1, 1, -1], [1, -1, 1], [1, -1, -1]].map((s) => Math.abs(new Vector3(h[0] * s[0], h[1] * s[1], h[2] * s[2]).applyQuaternion(q).getComponent(i)))) : h[i]) + 5); return { lo: p.pos.map((c, i) => c - far[i]), hi: p.pos.map((c, i) => c + far[i]) }; });
+    const seen = new Set([0]), next = [0]; for (let i; (i = next.pop()) !== undefined; ) for (const [j, b] of all.entries()) if (!seen.has(j) && [0, 1, 2].every((k) => all[i!].lo[k] <= b.hi[k] && b.lo[k] <= all[i!].hi[k])) { seen.add(j); next.push(j); }
+    return seen.size < all.length;
+  });
+  assert.deepEqual(loose.map((t) => t.id), []);
 });

@@ -39,7 +39,7 @@ const doors: Line[] = [
   ["fd-diamond", "Door with diamond cushions", "ضلفة معينات بارزة", `${W},${H},22|fp@0,350,0/${W},${H},22! relief diamond 6 8 7`, sage],
   ["fd-wave", "Door with carved waves", "ضلفة أمواج محفورة", `${W},${H},24|fp@0,350,0/${W},${H},24! relief wave 7 1 9`, white],
   ["fd-scallop", "Hollow-fluted door", "ضلفة تجويفات عريضة", `${W},${H},24|fp@0,350,0/${W},${H},24! relief flutes 7 1 10`, nut],
-  ["fd-groove", "Door with a cut-in grip", "ضلفة بمقبض محفور", pick(`${W},${H},20|fp@0,330,0/500,660,20! box|fp@0,686,-6/500,28!,8! box|fr@0,694,4/500,12!,12! soft k3`), dark],
+  ["fd-groove", "Door with a cut-in grip", "ضلفة بمقبض محفور", pick(`${W},${H},20|fp@0,330,0/500,660,20! box|fp@0,680,-6/500,40!,8! box|fr@0,694,4/500,12!,12! soft k3`), dark],
   ["fd-square", "Door with a framed square", "ضلفة بمربع غائر", `${W},${H},22|fp@0,350,-3/500,700,16! box|av@0,640,7/420,14!,8! soft k3|av@0,60,7/420,14!,8! soft k3|av@203,350,7/14!,566,8! soft k3 ~x|av@0,560,7/260,14!,8! soft k3|av@0,140,7/260,14!,8! soft k3|av@123,350,7/14!,406,8! soft k3 ~x`, sage],
   ["fd-inlay", "Door with brass lines", "ضلفة بخطوط نحاس", slab(W, H, `ml@-90,350,7/6!,700,4! box|ml@-60,350,7/6!,700,4! box|ml@0,250,7.5/500,6!,4! box`), nut],
   ["fd-glass", "Glazed door in a wooden frame", "ضلفة زجاج بإطار خشب", framed(W, H, 20, 60, glass), { ...oak, glass: raw("glass") }],

@@ -84,6 +84,7 @@ function asBought(look: Look, use: Use, ready: boolean): Float32Array {
   if (wood && look.f === "stain") { const l = base[0] * 0.3 + base[1] * 0.6 + base[2] * 0.1; base = mix(lin(c ?? "#ffffff"), lin(c ?? "#ffffff").map((v) => v * Math.min(1.6, l * 3.2)), 0.6); }
   if (painted) { base = lin(c ?? "#ffffff"); vary = 0; }
   if (m.img) base = [1, 1, 1];
+  if (m.id === "led" && use === "glow") base = [0.86, 0.82, 0.74]; // the cover of a lamp is white opal, whatever the light behind it
   const rough = wood ? f.rough : m.rough ?? (m.kind === "fabric" ? (m.tex === "hide" ? 0.5 : 0.92) : m.kind === "stone" ? 0.14 : m.tex === "screen" ? 0.1 : m.tex === "leaf" ? 0.5 : 0.92), shiny = !wood && (m.done || m.kind === "stone") && rough < 0.3;
   set(0, ...base, shiny ? Math.max(rough, 0.28) : rough);
   if (scan) { const mono = m.kind === "fabric" || !grain, lum = scan.mean[0] * 0.3 + scan.mean[1] * 0.6 + scan.mean[2] * 0.1, e = painted ? 0 : Math.min(3, vary / scan.vary); if (mono && m.kind === "fabric") set(1, 0.3 / lum, 0.6 / lum, 0.1 / lum, -e); else set(1, ...scan.mean.map((v) => 1 / v), e); }
@@ -96,7 +97,7 @@ function asBought(look: Look, use: Use, ready: boolean): Float32Array {
   // The coat: lacquer, polish, or the clear layer of a high-gloss board
   set(5, 0, wood ? f.coat : shiny ? 1 : 0, wood ? ({ gloss: 0.025, satin: 0.22, matt: 0.42, wax: 0.4, paint: 0.4 }[look.f as string] ?? 0.3) : Math.max(0.012, rough * 0.4), m.kind === "fabric" && m.tex !== "hide" ? (m.tex === "pile" ? 0.9 : 0.3) : 0);
   set(6, m.img ? 5 : grain && scan ? 0 : 1, scan && open ? 1 / scan.rough : 0, m.tex === "tile" ? 600 : m.kind === "stone" && ["vein", "pits"].includes(m.tex ?? "") ? -1 : 0, m.kind === "fabric" ? 0.16 : m.tex === "wall" ? 0.05 : 0);
-  if (use === "glow" || use === "lamp") { const e = use === "glow" ? mix(base, lin("#ffd9a0"), 0.55) : base; k[24] = 4; k.set(e, 28); }
+  if (use === "glow" || use === "lamp") { const e = use === "glow" ? mix(m.id === "led" ? lin(c ?? m.light) : base, lin("#ffd9a0"), 0.55) : base; k[24] = 4; k.set(e, 28); }
   k[31] = solid ? 0.26 : m.kind === "sheet" && grain && !m.done ? 0.1 : 0;
   return k;
 }

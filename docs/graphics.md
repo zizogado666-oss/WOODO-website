@@ -38,7 +38,7 @@ Read before building. We took principles, not looks.
 4. **Five light sets that really move the lights**: Premium furniture photography, Luxury interior, Bright daylight, Modern showroom, Cinematic presentation. Each has its own softboxes, colours of light, backdrop and exposure, and a matching mood for rooms. Four single lights for testing a finish. (`modes.ts`)
 5. **Real geometry**: rounded edges on every part, bar, knob, shell and profile handles with posts and screws, hinges with cup, arm and plate, drawer runners, shelf pins, adjustable feet, aluminium door frames with gaskets, LED profiles with covers. (`fittings.ts`, `shapes.ts`)
 6. **Photo mode**: nine places to stand that are worked out from the piece itself, lenses from 18 to 135 mm, distance, height, sharpness and what is sharp, exposure, warmth, contrast, frame sizes up to 4K, composition lines. (`camera.ts`, `Camera.tsx`)
-7. **Qualities**: Draft, Balanced, High, Ultra and Automatic for the live view; Draft, High, Ultra and Studio Render for saved pictures.
+7. **Qualities**: Fast Preview, Balanced, High Quality, Photorealistic and Automatic for the live view; the same names and Presentation Render for saved pictures. In the older parts of this page Draft, High, Ultra and Studio Render are the earlier names of Fast Preview, High Quality, Photorealistic and Presentation Render.
 8. **Library check**: every product is measured for loose parts, holes, wrong faces, missing surfaces and weight. A person then approves or rejects it, and rejected products leave the library. (`inspect.ts`, `LibraryCheck.tsx`)
 9. **New pictures of every product, material, style, room and light set**, all drawn from the studio's own models. (`scripts/studio-pictures.cjs`)
 
@@ -83,3 +83,12 @@ So moving is about 16 to 33% heavier than before. "Automatic" changes to a light
 - "Luxury interior", "Modern showroom" and "Cinematic" look much alike **inside rooms**; on a single piece they differ clearly.
 - The small discs of ceiling lamps seem to float when a room is seen from above. They stay visible so that they can be picked.
 - Appliances and lamps are our own neutral models, not those of a brand.
+
+## 7. Added after version 1.1.0
+
+1. **Rooms have lights of their own.** Twelve kinds of light, from morning sun to kitchen task light and bathroom light, each set the sky and lay out real lamps in the ceiling. A lamp can be moved in the picture, aimed, dimmed, made warmer, narrower, switched off or taken away. It lights both the live view and the ray traced picture. (`moods.ts`, `RoomLights.tsx`)
+2. **Every surface can be tuned**: roughness, relief, metal, polish, clearness, size and turn of the pattern, how much it varies. The cut list notes a turned grain. (`Look.adj` in `materials.ts`, `SurfaceFields.tsx`)
+3. **Rooms got more to see**: niches with light, arches, sliding, pocket and folding doors that open, coves with hidden light, lowered and pitched ceilings, tiles laid from the middle of the wall. (`shell.ts`, `ceiling.ts`, `patterns.ts`)
+4. **A true isometric view**, next to plan, sides, corner and flat view.
+
+Not done: displacement, where relief changes the outline of a surface. Relief is drawn by light and shadow only, so a deep stone still has a straight edge when seen from the side. On furniture this is hard to see, and it would cost much speed.

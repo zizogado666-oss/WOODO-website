@@ -9,7 +9,7 @@ import { shopDefaults } from "../src/components/pro/making.ts";
 import { blank, issuesOf, make, readProject } from "../src/components/pro/project.ts";
 import { pack, unpack } from "../src/components/pro/share.ts";
 import { paramsOf } from "../src/components/pro/tops.ts";
-import { openSide } from "../src/components/pro/views.ts";
+import { ISO, isoSide, openSide } from "../src/components/pro/views.ts";
 import { cutList, hardware } from "../src/components/pro/workshop.ts";
 
 const built = Object.fromEntries(demos.map((d) => [d.id, d.build((l) => l.en)])), tpls = (id: string) => built[id].items.map((i) => (i.kind === "piece" ? i.tpl : "")), bays = (id: string) => built[id].items.flatMap((i) => (i.kind === "piece" ? [1, 2, 3, 4].map((n) => i.raw[`b${n}`]) : []));
@@ -34,4 +34,11 @@ test("each example holds what was asked for", () => {
 test("a room opens from the side where tall furniture does not turn its back", () => {
   assert.equal(openSide(built.kitchen.items, built.kitchen.room!), -0.62); // nothing in the way: the usual corner
   assert.ok(openSide(built.bedroom.items, built.bedroom.room!) > 0); // the wardrobe stands on the left wall
+});
+
+test("the isometric view shows all three directions at one scale, from whichever corner is open", () => {
+  for (const side of [-0.62, 0.62, Math.PI - 0.62, Math.PI + 0.62]) {
+    const a = isoSide(side), eye = [Math.sin(ISO) * Math.sin(a), Math.cos(ISO), Math.sin(ISO) * Math.cos(a)], seen = eye.map((e) => Math.sqrt(1 - e * e)); // how long a metre along each axis looks from there
+    assert.ok(Math.max(...seen) - Math.min(...seen) < 1e-9, seen.join()); assert.ok(Math.abs(Math.atan2(Math.sin(a - side), Math.cos(a - side))) < Math.PI / 4 + 1e-9);
+  }
 });
