@@ -78,7 +78,7 @@ export const along = (w: Wall, at: number, off = 0): P2 => [w.a[0] + w.dir[0] * 
 export const area = (pts: P2[]) => pts.reduce((n, [x, z], i) => { const [X, Z] = pts[(i + 1) % pts.length]; return n + x * Z - X * z; }, 0) / 2;
 export const bounds = (pts: P2[]) => { const x = pts.map((p) => p[0]), z = pts.map((p) => p[1]); return { x0: Math.min(...x), x1: Math.max(...x), z0: Math.min(...z), z1: Math.max(...z) }; };
 export const inside = (pts: P2[], [x, z]: P2) => { let odd = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [a, b] = pts[i], [c, d] = pts[j]; if (b > z !== d > z && x < ((c - a) * (z - b)) / (d - b) + a) odd = !odd; } return odd; };
-const cuts = (a: P2, b: P2, c: P2, d: P2) => { const s = (p: P2, q: P2, r: P2) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return s(a, b, c) * s(a, b, d) < 0 && s(c, d, a) * s(c, d, b) < 0; };
+export const cuts = (a: P2, b: P2, c: P2, d: P2) => { const s = (p: P2, q: P2, r: P2) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return s(a, b, c) * s(a, b, d) < 0 && s(c, d, a) * s(c, d, b) < 0; };
 /** Why an outline cannot be a room, or null when it can. */
 export function badShape(pts: P2[]): L | null {
   if (pts.length < 3) return { en: "A room needs at least three corners.", ar: "الغرفة تحتاج ثلاثة أركان على الأقل." };

@@ -3,7 +3,7 @@
 const { chromium } = require("playwright"), sharp = require("sharp"), fs = require("fs"), http = require("http"), path = require("path"), { stripTypeScriptTypes } = require("module");
 const root = path.join(__dirname, ".."), [only = "", out = path.join(root, "public/images/studio")] = process.argv.slice(2), WORKERS = +(process.env.WORKERS ?? 4);
 const page = `<body style="margin:0;background:#dedbd5"><div id="host" style="width:480px;height:360px"></div><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/examples/":"/node_modules/three/examples/","three-mesh-bvh":"/node_modules/three-mesh-bvh/src/index.js"}}</script><script type="module">
-const at = "/src/components/pro/", all = await Promise.all(["stage", "room", "auto", "views", "project", "furniture", "styles", "skin", "materials", "modes", "demos", "camera", "moods"].map((f) => import(at + f + ".ts"))); Object.assign(window, ...all.map((m) => ({ ...m })));
+const at = "/src/components/pro/", all = await Promise.all(["stage", "room", "auto", "views", "project", "furniture", "styles", "skin", "materials", "modes", "demos", "camera", "moods", "rooms"].map((f) => import(at + f + ".ts"))); Object.assign(window, ...all.map((m) => ({ ...m })));
 const d = () => document.createElement("div"), no = () => {};
 window.base = { items: [], room: null, ids: [], part: null, tool: "select", snap: true, step: 10, ortho: false, local: false, fov: 30, apart: 0, alone: false, grid: false, dims: false, ink: { line: "#2f74c0", grid: "#bbb", major: "#999", shadow: 0.34 }, ajar: [], quality: "studio", walk: false, eye: 1700, bare: true, lens: 0, show: "real", upright: false, cut: null, set: { back: rigs.photo.back, light: "photo" } };
 window.s = createStage(document.getElementById("host"), { pick: no, commit: no, say: String, open: no, opening: no, twice: no, pace: no, tell: no, fitted: no, cube: d(), dims: [d(), d(), d()], tape: d(), dot: d(), bar: d(), spin: d() });
@@ -18,6 +18,7 @@ window.light = (k, room) => { if (room) { const x = demos.find((q) => q.id === "
 window.example = (id) => { const x = demos.find((q) => q.id === id).build((l) => l.en); s.set({ ...base, ...x }); const v = shots(x.items, x.room)[0]; s.look(v.at, v.to, v.fov, 0); return 0; };
 window.draw = async (W, H, n, traced) => { await pictured(); return traced ? s.render({ w: W, h: H, bg: "#dedbd5", type: "image/png", passes: n }, () => {}, new AbortController().signal) : s.shot(W, H, "#dedbd5", "image/png", 1, n); };
 window.room = (type, style, preset, seed = 0) => { const r = newRoom(type), x = design(r, style, [], (l) => l.en, seed); x.room = { ...x.room, light: { ...x.room.light, preset, lamps: ["evening", "hotel"].includes(preset) } }; s.set({ ...base, ...x }); const v = shots(x.items, x.room)[0]; s.look(v.at, v.to, v.fov, 0); };
+window.kind = (id, style) => { const k = roomKinds.find((q) => q.id === id), x = design(roomOf(id, { style }), style, [], (l) => l.en, seedOf(k, style)); s.set({ ...base, ...x }); const v = shots(x.items, x.room)[0]; s.look(v.at, v.to, v.fov, 0); return 0; };
 window.ready = 1;
 </script>`;
 const server = http.createServer((q, r) => {
@@ -32,11 +33,12 @@ const LOOKS = { living: "warm", bedroom: "japandi", master: "luxury", dining: "e
 
 (async () => {
   await new Promise((ok) => server.listen(0, ok)); fs.mkdirSync(out, { recursive: true });
-  const { allMaterials } = await import("../src/components/pro/materials.ts"), { templates } = await import("../src/components/pro/furniture.ts"), { styles } = await import("../src/components/pro/styles.ts");
+  const { allMaterials } = await import("../src/components/pro/materials.ts"), { templates } = await import("../src/components/pro/furniture.ts"), { styles } = await import("../src/components/pro/styles.ts"), { roomKinds } = await import("../src/components/pro/rooms.ts");
   const jobs = [
     ...templates.filter((x) => x.gen !== "model").map((x) => ({ name: `t-${x.id}`, go: ["piece", x.id], W: 360, H: 270, n: 40, traced: x.id !== "person" && !!process.env.TRACED })),
     ...allMaterials().filter((m) => m.id !== "led").map((m) => ({ name: `m-${m.id}`, go: ["sample", m.id], W: 160, H: 160, n: 24 })),
     ...Object.entries(LOOKS).map(([id, style]) => ({ name: `room-${id}`, go: ["room", id, style, "afternoon"], W: 640, H: 427, n: 48 })),
+    ...roomKinds.flatMap((k) => k.styles.map((s) => ({ name: `k-${k.id}-${s}`, go: ["kind", k.id, s], W: 480, H: 320, n: +(process.env.N ?? 32) }))),
     ...styles.map((s, i) => ({ name: `style-${s.id}`, go: ["room", "living", s.id, ["hotel", "deco"].includes(s.id) ? "evening" : "afternoon", i % 3], W: 640, H: 427, n: 48 })),
     ...["photo", "luxury", "day", "morning", "afternoon", "evening", "warm", "cool", "bath", "task", "showroom", "cinema"].flatMap((k) => [{ name: `light-${k}`, go: ["light", k], W: 276, H: 192, n: 64, traced: true }, { name: `light-${k}-room`, go: ["light", k, true], W: 276, H: 192, n: 64 }]),
     ...["day", "evening"].map((k) => ({ name: `welcome-${k}`, go: ["room", "living", "warm", k === "day" ? "afternoon" : "evening"], W: 1600, H: 1000, n: 96 })),
@@ -49,7 +51,7 @@ const LOOKS = { living: "warm", bedroom: "japandi", master: "luxury", dining: "e
     for (let j; (j = jobs.shift()); ) {
       const t = Date.now(), shots = await p.evaluate(async ({ go, W, H, n, turns, traced }) => { const near = window[go[0]](...go.slice(1)), pause = (ms) => new Promise((r) => setTimeout(r, ms)); for (let was = "", same = 0; same < 4; ) { await pause(100); const now = JSON.stringify(s.where()); same = now === was ? same + 1 : 0; was = now; } if (near) { s.zoom(near); await pause(60); } const all = []; for (let i = 0; i < (turns || 1); i++) { all.push(await draw(W, H, n, traced)); if (turns) { s.turn((Math.PI * 2) / turns, 0); await new Promise((r) => setTimeout(r, 40)); } } return all; }, j);
       const files = j.name === "t-person" ? [await p.screenshot()] : shots.map((u) => Buffer.from(u.split(",")[1], "base64")), img = j.turns ? sharp({ create: { width: j.W * j.turns, height: j.H, channels: 3, background: "#dedbd5" } }).composite(files.map((input, i) => ({ input, left: i * j.W, top: 0 }))) : sharp(files[0]);
-      await img.webp({ quality: /^(t-|m-|room|style|light|example)/.test(j.name) ? 80 : 90 }).toFile(path.join(out, `${j.name}.webp`)); console.log(j.name, Date.now() - t, "ms");
+      await img.webp({ quality: /^(t-|m-|k-|room|style|light|example)/.test(j.name) ? 80 : 90 }).toFile(path.join(out, `${j.name}.webp`)); console.log(j.name, Date.now() - t, "ms");
     }
     await b.close();
   }));

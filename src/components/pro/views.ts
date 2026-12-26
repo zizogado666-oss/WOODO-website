@@ -18,13 +18,21 @@ function clear(r: Room, tall: Tall, [x, z]: P2, to: P2): P2 {
   const b = bounds(r.pts); let best: P2 = [x, z], far = Infinity; for (let X = b.x0 + 250; X < b.x1; X += 150) for (let Z = b.z0 + 250; Z < b.z1; Z += 150) { const n = Math.hypot(X - x, Z - z); if (n < far && free([X, Z])) { far = n; best = [X, Z]; } }
   return best;
 }
-/** Marks a view down when something tall stands right in front of it. */
-const blocked = (r: Room, tall: Tall, from: P2, to: P2) => { const a = Math.atan2(to[1] - from[1], to[0] - from[0]); let n = 0; for (const k of [-0.42, -0.2, 0, 0.2, 0.42]) for (let t = 100; t < 1500; t += 100) { const q: P2 = [from[0] + Math.cos(a + k) * t, from[1] + Math.sin(a + k) * t]; if (!tall.some((f) => inside(f, q)) && (r.pts.length < 5 || inside(r.pts, q))) continue; n += (1500 - t) / 350; break; } return n; };
-/** How much furniture a view shows, and how evenly it fills the picture. */
-function mark(items: Item[], at: V3, to: V3, fov: number): number {
-  const dir = Math.atan2(to[0] - at[0], to[2] - at[2]), half = (fov * 0.8 * Math.PI) / 180; let n = 0, l = 0, r = 0;
-  for (const i of items) { if (i.hidden || gen(i) === "curtain") continue; const s = sizeOf(i), v = [i.pos[0] - at[0], i.pos[2] - at[2]], d = Math.hypot(v[0], v[1]); let a = Math.atan2(v[0], v[1]) - dir; a = Math.atan2(Math.sin(a), Math.cos(a)); const big = Math.min(2.2, (s[0] * Math.max(s[1], s[2])) / 1e6) ** 0.6; if (Math.abs(a) < half) { n += big; if (a < 0) l += big; else r += big; } if (d < 900 && s[1] > 700) n -= 3; }
-  return n - Math.abs(l - r) * 0.2;
+/** How well a picture from here shows the room. Rays fan out over the plan; along each one, whatever stands in front hides what is behind it as far up as it reaches.
+    Every piece counts for how much of it is really seen, so a view past the back of a wardrobe loses to an open one. */
+export function mark(items: Item[], r: Room, from: P2, to: P2, fov: number, eye = 1450): number {
+  const RAYS = 56, half = Math.atan(1.5 * Math.tan((fov * Math.PI) / 360)), mid = Math.atan2(to[1] - from[1], to[0] - from[0]), step = (2 * half) / RAYS, walls = wallsOf(r);
+  const cross = (d: P2, a: P2, b: P2) => { const e = [b[0] - a[0], b[1] - a[1]], w = [a[0] - from[0], a[1] - from[1]], k = d[0] * e[1] - d[1] * e[0]; if (Math.abs(k) < 1e-9) return Infinity; const t = (w[0] * e[1] - w[1] * e[0]) / k, u = (w[0] * d[1] - w[1] * d[0]) / k; return t > 1 && u >= 0 && u <= 1 ? t : Infinity; };
+  const all = items.filter((i) => !i.hidden && !["curtain", "rug"].includes(gen(i))).map((i) => { const f = footOf(i), s = sizeOf(i), n = turn([0, 0, 1], [0, i.rot[1], 0]); return { f, seen: 0, l: 0, near: Infinity, big: Math.min(2.2, (s[0] * Math.max(s[1], s[2])) / 1e6) ** 0.6, back: s[1] > 650 && s[2] < 900 && (n[0] * (from[0] - i.pos[0]) + n[2] * (from[1] - i.pos[2])) < 0 }; });
+  let close = 0, left = 0, right = 0; const glass = new Set<string>();
+  for (let k = 0; k < RAYS; k++) {
+    const a = mid - half + (k + 0.5) * step, d: P2 = [Math.cos(a), Math.sin(a)]; let end = Infinity, wall = -1; for (const w of walls) { const t = cross(d, w.a, w.b); if (t < end) { end = t; wall = w.i; } }
+    const hits = all.flatMap((o) => { let t = Infinity; for (let i = 0; i < o.f.pts.length; i++) t = Math.min(t, cross(d, o.f.pts[i], o.f.pts[(i + 1) % o.f.pts.length])); return t < end ? [{ o, t }] : []; }).sort((x, y) => x.t - y.t);
+    let up = -1; for (const { o, t } of hits) { const top = Math.atan2(o.f.hi - eye, t), low = Math.max(up, Math.atan2(o.f.lo - eye, t), (-fov * Math.PI) / 360 - 0.25); if (top > low) { const s = (top - low) * step; o.seen += s; if (t < 1500 && o.f.hi > 900) close += s; } if (o.f.lo < 300) up = Math.max(up, top); o.near = Math.min(o.near, t); }
+    if (wall >= 0 && up < 0.05) { const w = walls[wall], at = d[0] * end * w.dir[0] + d[1] * end * w.dir[1] + (from[0] - w.a[0]) * w.dir[0] + (from[1] - w.a[1]) * w.dir[1]; for (const o of r.open) if (o.wall === wall && isGlass(o) && Math.abs(at - o.at) < o.w / 2) glass.add(o.id); }
+    for (const { o } of hits) if (o.seen > 0) (k < RAYS / 2 ? (left += o.big / RAYS) : (right += o.big / RAYS));
+  }
+  return all.reduce((n, o) => n + o.big * Math.sqrt(Math.min(1, o.seen / 0.03)) * (o.back ? 0.25 : 1), 0) + Math.min(2, glass.size) * 0.7 - close * 9 - Math.abs(left - right) * 0.25;
 }
 /** The corner to look into the room from, as a turn in radians: the usual one, unless tall furniture there shows only its back. */
 export function openSide(items: Item[], r: Room): number {
@@ -36,7 +44,7 @@ export function shots(items: Item[], r: Room): Shot[] {
   const b = bounds(r.pts), mid: P2 = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2], out: Shot[] = [], tall = tallOf(items), add = (id: string, en: string, ar: string, from: P2, to: P2, y = 1450, ty = 850, fov = 52) => { const p = clear(r, tall, from, to); out.push({ id, label: { en, ar }, at: [p[0], Math.min(y, r.h - 200), p[1]], to: [to[0], ty, to[1]], fov }); };
   const counters = items.filter((i) => !i.hidden).map(footOf).filter((f) => f.hi > 650 && f.hi <= 1250 && f.lo < 300).map((f) => f.pts);
   const spots: P2[] = [...r.pts, ...wallsOf(r).map((w) => along(w, w.len / 2))]; // every corner, and the middle of every wall
-  const seenBy = spots.map((p) => { const l = Math.hypot(mid[0] - p[0], mid[1] - p[1]) || 1, from = clear(r, tall, [p[0] + ((mid[0] - p[0]) / l) * 380, p[1] + ((mid[1] - p[1]) / l) * 380], mid), to: P2 = [mid[0] + (mid[0] - from[0]) * 0.2, mid[1] + (mid[1] - from[1]) * 0.2]; return { from, to, v: mark(items, [from[0], 1450, from[1]], [to[0], 850, to[1]], 56) - blocked(r, tall, from, to) - (counters.some((f) => [300, 700, 1000].some((t) => inside(f, [from[0] + ((mid[0] - from[0]) / l) * t, from[1] + ((mid[1] - from[1]) / l) * t]))) ? 2.5 : 0) + l / 2500 }; }).sort((x, y) => y.v - x.v);
+  const seenBy = spots.map((p) => { const l = Math.hypot(mid[0] - p[0], mid[1] - p[1]) || 1, from = clear(r, tall, [p[0] + ((mid[0] - p[0]) / l) * 380, p[1] + ((mid[1] - p[1]) / l) * 380], mid), to: P2 = [mid[0] + (mid[0] - from[0]) * 0.2, mid[1] + (mid[1] - from[1]) * 0.2]; return { from, to, v: mark(items, r, from, to, 56) - (counters.some((f) => [300, 700, 1000].some((t) => inside(f, [from[0] + ((mid[0] - from[0]) / l) * t, from[1] + ((mid[1] - from[1]) / l) * t]))) ? 2.5 : 0) + l / 2500 }; }).sort((x, y) => y.v - x.v);
   if (seenBy[0]) add("best", "Best view", "أفضل زاوية", seenBy[0].from, seenBy[0].to, 1450, 850, 56);
   const door = r.open.find((o) => isWay(o) && !isGlass(o)) ?? r.open[0]; if (door) add("door", "From the door", "من الباب", along(wallsOf(r)[door.wall], door.at, 250), mid, 1600, 900, 58);
   const other = seenBy.slice(1).find((x) => Math.hypot(x.from[0] - seenBy[0].from[0], x.from[1] - seenBy[0].from[1]) > 1500); if (other) add("corner", "Another side", "من جهة أخرى", other.from, other.to, 1450, 850, 56);
