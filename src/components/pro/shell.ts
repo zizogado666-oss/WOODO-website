@@ -1,6 +1,6 @@
 import { BackSide, BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Path, PlaneGeometry, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, type Texture, type Camera, type Material } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import type { Look } from "./materials.ts";
+import { isSlab, type Look } from "./materials.ts";
 import { kelvin } from "./rays.ts";
 import { picture } from "./skin.ts";
 import { ceilingAt, faces, half, lampsOf, slabs, topOf } from "./ceiling.ts";
@@ -121,8 +121,8 @@ export function createShell() {
       s.lineTo(far, top[top.length - 1][1]); for (const [at, y] of [...top].reverse()) s.lineTo(at, y); s.lineTo(back, top[0][1]);
       if (start) { s.lineTo(back, start.sill + start.h); s.lineTo(start.w, start.sill + start.h); s.lineTo(start.w, start.sill); if (start.sill >= 1) s.lineTo(back, start.sill); } s.closePath();
       for (const o of open) if (o.sill >= 1 && !o.join) { const h = new Path(); h.moveTo(o.at - o.w / 2, o.sill); h.lineTo(o.at + o.w / 2, o.sill); h.lineTo(o.at + o.w / 2, o.sill + o.h); h.lineTo(o.at - o.w / 2, o.sill + o.h); h.closePath(); s.holes.push(h); }
-      add(new ExtrudeGeometry(s, { depth: T, bevelEnabled: false }), lookOfWall(r, w.i), w.i, g, "", [w.i * 700, 0, 0], [0, 1, 2]).userData = { wall: w.i };
-      const cover = (r.patches ?? []).filter((q) => q.wall === w.i); for (const q of cover) for (const [x0, x1, y0, y1] of shownOf(r, q)) { const m = add(new BoxGeometry(x1 - x0, y1 - y0, SKIN).translate((x0 + x1) / 2, (y0 + y1) / 2, -SKIN / 2), q.look, w.i, g, "", [w.i * 700, 0, 0], [0, 1, 2]); m.castShadow = false; m.userData = { wall: w.i, patch: q.id }; }
+      add(new ExtrudeGeometry(s, { depth: T, bevelEnabled: false }), lookOfWall(r, w.i), w.i, g, "", [w.i * 700, isSlab(lookOfWall(r, w.i)) ? -1400 : 0, 0], [0, 1, 2]).userData = { wall: w.i }; // a slab stands on the floor
+      const cover = (r.patches ?? []).filter((q) => q.wall === w.i); for (const q of cover) for (const [x0, x1, y0, y1] of shownOf(r, q)) { const m = add(new BoxGeometry(x1 - x0, y1 - y0, SKIN).translate((x0 + x1) / 2, (y0 + y1) / 2, -SKIN / 2), q.look, w.i, g, "", [w.i * 700, isSlab(q.look) ? -1400 : 0, 0], [0, 1, 2]); m.castShadow = false; m.userData = { wall: w.i, patch: q.id }; }
       const rim = [[back, top[0][1]], ...top.slice(1, -1), [far, top[top.length - 1][1]]]; for (let k = 1; k < rim.length; k++) { const [x, y] = rim[k - 1], [X, Y] = rim[k], l = Math.hypot(X - x, Y - y), cap = add(new PlaneGeometry(l, T).rotateX(-Math.PI / 2).applyMatrix4(new Matrix4().makeRotationZ(Math.atan2(Y - y, X - x))).translate((x + X) / 2, (y + Y) / 2 + 1, T / 2), CUT, w.i, g); cap.castShadow = false; cap.userData = { wall: w.i }; }
       if (r.skirt !== "none") {
         const h = r.skirt === "tall" ? 140 : 80; let from = 0;

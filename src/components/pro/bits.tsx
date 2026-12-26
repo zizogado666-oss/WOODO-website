@@ -56,6 +56,8 @@ export const MenuItem = ({ icon, children, keys, ...rest }: { icon?: IconName; k
 
 /* ---------- Fields ---------- */
 type EntryProps = { label: string; bare?: boolean; tag?: string; text: string; /** Takes what was typed. Returns a message when it cannot be used. */ read: (s: string) => string | void; nudge?: (steps: number) => void; suffix?: string; disabled?: boolean; onHot?: (on: boolean) => void; placeholder?: string };
+/** Selects what a field holds once it is drawn, unless the person has already left it: selecting would pull them back. */
+const pick = (t: HTMLInputElement) => requestAnimationFrame(() => { if (document.activeElement === t) t.select(); });
 export function Entry({ label, bare, tag, text, read, nudge, suffix, disabled, onHot, placeholder }: EntryProps) {
   const id = useId(), [draft, setDraft] = useState<string | null>(null), [note, setNote] = useState("");
   const take = (leaving: boolean) => {
@@ -67,9 +69,9 @@ export function Entry({ label, bare, tag, text, read, nudge, suffix, disabled, o
   const input = (
     <input id={id} className="pro-in" dir="ltr" autoComplete="off" spellCheck={false} value={shown} placeholder={placeholder} disabled={disabled} aria-label={bare ? label : undefined} title={bare ? note || label : undefined}
       aria-invalid={!!note && draft !== null} aria-describedby={note && !bare ? `${id}-n` : undefined} style={bare ? ({ "--n": Math.max(3, shown.length) } as React.CSSProperties) : undefined}
-      onFocus={(e) => { setNote(""); onHot?.(true); const t = e.currentTarget; requestAnimationFrame(() => t.select()); }} onBlur={() => { take(true); onHot?.(false); }} onChange={(e) => { setDraft(e.target.value); setNote(""); }}
+      onFocus={(e) => { setNote(""); onHot?.(true); const t = e.currentTarget; pick(t); }} onBlur={() => { take(true); onHot?.(false); }} onChange={(e) => { setDraft(e.target.value); setNote(""); }}
       onKeyDown={(e) => {
-        if (e.key === "Enter") { take(false); const t = e.currentTarget; requestAnimationFrame(() => t.select()); }
+        if (e.key === "Enter") { take(false); const t = e.currentTarget; pick(t); }
         else if (e.key === "Escape" && draft !== null) { e.stopPropagation(); setDraft(null); setNote(""); }
         else if (e.key === "Escape") e.currentTarget.blur();
         else if (nudge && draft === null && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); nudge((e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1)); }

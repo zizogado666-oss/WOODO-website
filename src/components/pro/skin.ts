@@ -1,5 +1,5 @@
 import { Color, DataTexture, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from "three";
-import { finish, material, takesFinish, type Look, type Material } from "./materials.ts";
+import { finish, isSlab, material, takesFinish, type Look, type Material } from "./materials.ts";
 import { LAID, patterns } from "./patterns.ts";
 import { scans } from "./scans.ts";
 
@@ -96,7 +96,7 @@ function asBought(look: Look, use: Use, ready: boolean): Float32Array {
   set(4, m.core && !floor && !painted ? CORE[m.core] : 0, look.cut === "rustic" ? 0.42 : 0, floor && grain ? 190 : solid ? STAVE : 0, floor && grain ? 1900 : 0);
   // The coat: lacquer, polish, or the clear layer of a high-gloss board
   set(5, 0, wood ? f.coat : shiny ? 1 : 0, wood ? ({ gloss: 0.025, satin: 0.22, matt: 0.42, wax: 0.4, paint: 0.4 }[look.f as string] ?? 0.3) : Math.max(0.012, rough * 0.4), m.kind === "fabric" && m.tex !== "hide" ? (m.tex === "pile" ? 0.9 : 0.3) : 0);
-  set(6, m.img ? 5 : grain && scan ? 0 : 1, scan && open ? 1 / scan.rough : 0, m.tex === "tile" ? 600 : m.kind === "stone" && ["vein", "pits"].includes(m.tex ?? "") ? -1 : 0, m.kind === "fabric" ? 0.16 : m.tex === "wall" ? 0.05 : 0);
+  set(6, m.img ? 5 : grain && scan ? 0 : 1, scan && open ? 1 / scan.rough : 0, m.tex === "tile" ? 600 : isSlab({ m: m.id }) ? -1 : 0, m.kind === "fabric" ? 0.16 : m.tex === "wall" ? 0.05 : 0);
   if (use === "glow" || use === "lamp") { const e = use === "glow" ? mix(m.id === "led" ? lin(c ?? m.light) : base, lin("#ffd9a0"), 0.55) : base; k[24] = 4; k.set(e, 28); }
   k[31] = solid ? 0.26 : m.kind === "sheet" && grain && !m.done ? 0.1 : 0;
   return k;

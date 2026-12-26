@@ -1,6 +1,6 @@
 import { type BufferGeometry, Color, DoubleSide, Float32BufferAttribute, MeshPhysicalMaterial, type Texture } from "three";
 import type { Part } from "./furniture.ts";
-import { lookKey, material, type Look } from "./materials.ts";
+import { isSlab, lookKey, material, type Look } from "./materials.ts";
 import { lit } from "./rays.ts";
 import { form } from "./shapes.ts";
 import { numbers, pair, reach, ROWS, scanOf, SKIN, STAVE, type Use } from "./skin.ts";
@@ -63,7 +63,8 @@ export function geometry(p: Pick<Part, "shape" | "axis" | "size" | "grain" | "ba
   const g = form(p, seed), [a, b] = [0, 1, 2].filter((k) => k !== p.grain).sort((x, y) => p.size[y] - p.size[x]), long = p.grain, hard = p.shape === "box" || p.shape === "cyl" || p.shape === "flute" || p.shape === "slab" || p.shape === "snip";
   const [, run] = reach(p.look), solid = material(p.look.m).kind === "solid", one = match !== undefined && p.role === "front" && b === 2, slack = Math.max(0, run * 0.66 - p.size[long]); // the board starts where a length starts, so short ones hold no join
   const column = one ? match! + Math.round(p.pos[0] + p.pos[2]) * 0.731 : 0; // each door has a leaf of veneer of its own; whatever hangs above or below it is cut from the same one
-  const o = one ? [p.pos[a] + 5000 + rnd(column) * 9000, p.pos[long] + run * (Math.floor(rnd(match! + 5) * 40) + rnd(column + 2)), 0] : [solid && p.size[a] <= STAVE * 1.25 ? (Math.floor(rnd(seed) * 40) + 0.5) * STAVE : rnd(seed) * 4000, run * Math.floor(rnd(seed + 5) * 40) + p.size[long] / 2 + rnd(seed + 9) * slack, 0];
+  // a stone top is one slab, and which part of the photograph it shows already differs; fronts above each other run on
+  const o = isSlab(p.look) ? [0, one ? p.pos[long] - 1300 : 0, 0] : one ? [p.pos[a] + 5000 + rnd(column) * 9000, p.pos[long] + run * (Math.floor(rnd(match! + 5) * 40) + rnd(column + 2)), 0] : [solid && p.size[a] <= STAVE * 1.25 ? (Math.floor(rnd(seed) * 40) + 0.5) * STAVE : rnd(seed) * 4000, run * Math.floor(rnd(seed + 5) * 40) + p.size[long] / 2 + rnd(seed + 9) * slack, 0];
   const cut = stamp(g, [a, long, b], o, p.look, hard ? (face, plus, deep) => {
     const side = "xyz"[face] + (plus ? "+" : "-"), raw = face !== b && !(p.band ?? []).some((x) => x === side);
     return [raw ? (face === long ? 2 : 1) : 0, deep + p.size[b] / 2];

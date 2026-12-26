@@ -167,3 +167,5 @@ export function readLook(v: unknown): Look | undefined {
   const adj: Adj = {}; if (o.adj && typeof o.adj === "object") for (const k of Object.keys(ADJ) as AdjKey[]) { const x = o.adj[k], [lo, hi] = ADJ[k]; if (typeof x === "number" && Number.isFinite(x)) adj[k] = Math.min(hi, Math.max(lo, x)); }
   const lay = readLay(o.lay); return { m: o.m, f: o.f, ...(typeof o.c === "string" && /^#[0-9a-f]{6}$/i.test(o.c) ? { c: o.c } : {}), ...(isCut(o.cut) ? { cut: o.cut } : {}), ...(Object.keys(adj).length ? { adj } : {}), ...(lay ? { lay } : {}) };
 }
+/** Stone that is sawn from slabs of 1.6 by 3.2 m, which meet in a fine joint. */
+export const isSlab = (l: { m: string }) => { const m = material(l.m); return m.kind === "stone" && (m.tex === "vein" || m.tex === "pits"); };
