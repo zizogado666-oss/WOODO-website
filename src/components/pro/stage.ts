@@ -236,10 +236,10 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   const behind = (i: Item) => { if (!st?.room || !away.length || i.kind !== "piece") return false; const t = template(i.tpl)!; return (t.on === "wall" || t.gen === "curtain" || t.gen === "slatted" || t.gen === "panelling") && away.includes(nearestWall(st.room, [i.pos[0], i.pos[2]]).w.i); };
   /** Shows, hides and spreads boards according to the current state. */
   function arrange() {
-    if (!st) return; dark = trail.old = true;
+    if (!st) return; dark = trail.old = true; const gone = new Set(away.length ? st.items.filter(behind).flatMap((i) => [i.id, ...riders(i, st!.items).map((x) => x.id)]) : []); // what stands on a hidden piece goes with it
     for (const n of nodes.values()) {
       const picked = st.ids.includes(n.item.id), b = make(n.item).box, c = new Vector3((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
-      n.group.visible = !n.item.hidden && (!st.alone || !st.ids.length || picked) && !behind(n.item) && !(st.bare && person(n.item));
+      n.group.visible = !n.item.hidden && (!st.alone || !st.ids.length || picked) && !gone.has(n.item.id) && !(st.bare && person(n.item));
       for (const m of n.group.children as Mesh[]) {
         const d = m.userData;
         m.visible = !d.gone && !(st.alone && picked && st.part && st.part !== d.part); m.material = modes.wear(m, st.show, d.lamp ? surface(d.look, burns(n, d.lamp) ? "lamp" : "") : d.own);

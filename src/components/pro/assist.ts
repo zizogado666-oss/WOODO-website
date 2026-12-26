@@ -9,7 +9,7 @@ import { align, copies, isProp, make, resize, sizeOf, type Item, type Piece, typ
 import type { V3 } from "./kit.ts";
 import { bounds as extent, type Room } from "./room.ts";
 import { autoDivide, isRobe, toCeiling } from "./robes.ts";
-import { restyle, restyleRoom } from "./auto.ts";
+import { inStyle, restyle } from "./auto.ts";
 import { styles } from "./styles.ts";
 import { genOf, zoneOf } from "./tops.ts";
 import type { Unit } from "./units.ts";
@@ -178,7 +178,7 @@ export function carry(scene: Scene, steps: Step[], x: Context): Outcome {
   const off = (it: Item, size: Size, was?: Item): L[] => (["w", "h", "d"] as const).flatMap((k, i) => { if (size[k] === undefined) return []; const want = was ? sizeOf(was)[i] + size[k]! : size[k]!, got = sizeOf(it)[i]; return Math.abs(got - want) > 1 ? [{ en: `${it.name}: ${x.long(want)} is not possible, the closest is ${x.long(got)}.`, ar: `${it.name}: ${x.long(want)} غير ممكن، والأقرب ${x.long(got)}.` }] : []; });
   for (const s of steps) {
     if (s.do === "run") { run.push(s.id); continue; }
-    if (s.do === "style") { const st = styles.find((q) => q.id === s.id)!; items = restyle(items, st.id); if (room) room = restyleRoom(room, st); done.push({ en: `Everything in the ${st.label.en} style`, ar: `كل القطع بطراز ${st.label.ar}` }); continue; }
+    if (s.do === "style") { const st = styles.find((q) => q.id === s.id)!; if (room) ({ items, room } = inStyle(items, room, st.id)); else items = restyle(items, st.id); done.push({ en: `Everything in the ${st.label.en} style`, ar: `كل القطع بطراز ${st.label.ar}` }); continue; }
     if (s.do === "add") {
       for (let n = 0; n < s.n; n++) { let it: Item = fresh(items, s.id, x.cat, x.say); if (x.dress && !s.id.startsWith(OWN)) it = x.dress(it); const z = tidy(it, s.size), size = sized(it, z); it = free(s.wish) ? sound(wishes(size, s.wish) ?? size) : wishes(size, s.wish) ?? size; if (!n) no.push(...off(size, z), ...worries(it, s.wish, size)); const at = room ? findPlace(it, items, room) : it; if (!at) { no.push({ en: `No free place fits ${it.name} at ${x.long(sizeOf(it)[0])}.`, ar: `لا يوجد مكان يناسب ${it.name} بعرض ${x.long(sizeOf(it)[0])}.` }); break; } items = [...items, at]; added.push(at.id); }
       const made = items.filter((i) => added.includes(i.id)); if (made.length) { pick = added.slice(); done.push({ en: `${made.length > 1 ? `${made.length} × ` : ""}${made[0].name} added: ${sizeOf(made[0]).map((v) => x.long(v)).join(" × ")}`, ar: `أُضيف ${made.length > 1 ? `${made.length} × ` : ""}${made[0].name}: ${sizeOf(made[0]).map((v) => x.long(v)).join(" × ")}` }); } continue;

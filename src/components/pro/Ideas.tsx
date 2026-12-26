@@ -13,7 +13,7 @@ import { styleOf, styles } from "./styles";
 import { zoneOf } from "./tops";
 
 const CASTS: [string, L, string][] = [["a", { en: "Modern Minimal", ar: "بساطة حديثة" }, "minimal"], ["b", { en: "Warm Luxury", ar: "فخامة دافئة" }, "luxury"], ["c", { en: "Contemporary Elegant", ar: "أناقة معاصرة" }, "warm"]];
-const isBuilt = (i: Item) => i.kind === "piece" && template(i.tpl)!.group === "build";
+export const isBuilt = (i: Item) => i.kind === "piece" && template(i.tpl)!.group === "build";
 type Props = { room: Room; items: Item[]; picture: (s: Scene) => string; onClose: () => void; onTry: (s: Scene, label: string) => void; onKeep: (s: Scene, name: string) => void };
 /** Three rooms, planned one after another so that the page stays awake, each a real scene that can be edited. */
 export function AutoDesign({ room, items, picture, onClose, onTry, onKeep }: Props) {

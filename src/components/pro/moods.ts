@@ -52,7 +52,7 @@ export const lampId = () => `m${Date.now().toString(36)}${n++}`;
 /** Gives a room this kind of light. Lights the person placed themselves stay; those of the last mood make way. */
 /** Lights are worked out for a flat ceiling at the height of the room. Under any other they move up or down with it. */
 const seat = <T extends Omit<RoomLamp, "id">>(r: Room, l: T): T => { const by = l.p[1] > r.h - 170 ? Math.round(ceilingAt(r, [l.p[0], l.p[2]]) - r.h) : 0; return by ? { ...l, p: [l.p[0], l.p[1] + by, l.p[2]] } : l; };
-export const lightAs = (r: Room, id: MoodId): Room => { const m = moods[id]; return { ...r, light: { ...r.light, ...m.sky, mood: id }, lamps: [...(r.lamps ?? []).filter((l) => !l.auto), ...m.lights(r).map((l) => ({ ...seat(r, l), id: lampId(), auto: true as const }))] }; };
+export const lightAs = (r: Room, id: MoodId): Room => { const m = moods[id]; return { ...r, light: { ...r.light, ...m.sky, mood: id, scene: undefined }, lamps: [...(r.lamps ?? []).filter((l) => !l.auto), ...m.lights(r).map((l) => ({ ...seat(r, l), id: lampId(), auto: true as const }))] }; };
 /** How the camera answers to the light of this room. */
 export const answer = (r: Room | null) => (r?.light.mood && isMood(r.light.mood) ? moods[r.light.mood] : { contrast: 1, pull: 0.5, expose: 1 });
 

@@ -1,4 +1,5 @@
 import type { L } from "@/lib/i18n";
+import { bathLight, isScene } from "./bathlight.ts";
 import { check, faults, footOf, riders, walk } from "./fit.ts";
 import { template, type Looks, type Raw } from "./furniture.ts";
 import { recipes } from "./layouts.ts";
@@ -37,7 +38,7 @@ function lay(r: Room, styleId: string, keep: Item[], names: (l: L) => string, se
     const { lost } = walk(p.items, p.r); if (!lost.length) break; const mine = p.items.filter((x) => !keep.includes(x) && x.kind === "piece" && !["bed", "sofa"].includes(template(x.tpl)!.gen) && ["cabinet", "vanity", "table", "lounge", "sofa", "chair", "plant"].includes(template(x.tpl)!.gen) && lost.includes(x) && !(p.r.type === "bathroom" && template(x.tpl)!.gen === "vanity")); const gone = mine[0] ?? (p.r.type === "bathroom" ? p.items.filter((x) => !keep.includes(x) && x.kind === "piece" && template(x.tpl)!.gen === "cabinet").pop() : undefined) ?? p.items.filter((x) => !keep.includes(x) && x.kind === "piece" && ["club", "lounge", "bench", "side"].includes(x.tpl)).pop(); if (!gone) break; const with_ = [...riders(gone, p.items), ...drawnUp(gone, p.items)]; p.items = p.items.filter((x) => x !== gone && !with_.includes(x));
   }
   if (s.accent && !isWet(r)) { const a = p.gen("bed")[0] ?? p.items.find((i) => i.kind === "piece" && ["tv", "floattv", "reception"].includes(i.tpl)) ?? p.items[0], w = a && nearestBack(room, a); return { room: { ...room, accent: { wall: w ? w.w.i : longest(room), look: s.accent } }, items: p.items }; }
-  return { room: p.r, items: p.items };
+  return { room: p.r.type === "bathroom" ? bathLight(p.r, p.items, "day") : p.r, items: p.items };
 }
 /** Three ideas that differ in plan, pieces and materials, not only in colour. */
 export function concepts(r: Room, keep: Item[], names: (l: L) => string, seed = 0, first?: string): Concept[] {
@@ -64,6 +65,10 @@ export function missing(items: Item[], r: Room, names: (l: L) => string): { key:
 /** Clothes on the rails and things on the open shelves of the chosen pieces. */
 export function stock(items: Item[], ids: string[], r: Room, names: (l: L) => string): Item[] { const p = new Plan(r, styleOf(r.style), items, names, 1); for (const it of items) if (ids.includes(it.id)) hang(p, it); return p.items; }
 export const restyle = (items: Item[], styleId: string) => items.map((i) => dress(i, styleOf(styleId)));
+/** A whole room in another style: its surfaces, everything in it and, in a bathroom, the colour of its lights. */
+export function inStyle(items: Item[], room: Room, styleId: string): { items: Item[]; room: Room } {
+  const next = restyleRoom({ ...room, style: styleId }, styleOf(styleId)), all = restyle(items, styleId), scene = room.light.scene; return { items: all, room: next.type === "bathroom" && isScene(scene) ? bathLight(next, all, scene) : next };
+}
 /** Collections: pieces that go together, dropped in as one. */
 export const sets: { id: string; label: L; of: [tpl: string, x: number, z: number, rot: number, raw?: Raw][] }[] = [
   { id: "lounge", label: { en: "Sitting corner", ar: "ركن جلوس" }, of: [["sofa3", 0, 0, 0], ["rug", 0, 900, 0], ["coffeeround", 0, 1290, 0], ["club", -1650, 1290, 90], ["floorlamp", 1400, -150, 0]] },

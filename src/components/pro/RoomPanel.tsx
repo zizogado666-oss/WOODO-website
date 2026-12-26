@@ -8,14 +8,14 @@ import { FloorFields, RoofFields, RoomCheck, WallList } from "./RoomParts";
 import { kindLabel } from "./rooms";
 import type { Look } from "./materials";
 import { styleOf, styles } from "./styles";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 
 export const Slide = ({ label, value, min, max, step, onChange, ends }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; ends: [string, string] }) => (
   <label className="grid gap-0.5 text-(--dim)">{label}<input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(+e.target.value)} className="h-6 w-full accent-(--go)" /><span className="flex justify-between text-[12px]"><span>{ends[0]}</span><span>{ends[1]}</span></span></label>
 );
-type Props = { room: Room; onRoom: SetRoom; chosen: string | null; onChosen: (id: string | null) => void; ajar: string[]; onSwing: (id: string) => void; onPlan: () => void; /** The wall chosen on the plan or in the list. */ wall: number | null; onWall: (i: number | null) => void; onRestyle: (id: string) => void; onLeave: () => void; onNote: (s: string) => void };
+type Props = { room: Room; onRoom: SetRoom; chosen: string | null; onChosen: (id: string | null) => void; ajar: string[]; onSwing: (id: string) => void; onPlan: () => void; /** The wall chosen on the plan or in the list. */ wall: number | null; onWall: (i: number | null) => void; onRestyle: (id: string) => void; onLeave: () => void; onNote: (s: string) => void; /** The bathroom tools, when this is a bathroom. */ bath?: ReactNode };
 /** Everything about the room itself: light, surfaces, walls, doors and windows. */
-export default function RoomPanel({ room, onRoom, chosen, onChosen, ajar, onSwing, onPlan, wall, onWall, onRestyle, onLeave, onNote }: Props) {
+export default function RoomPanel({ room, onRoom, chosen, onChosen, ajar, onSwing, onPlan, wall, onWall, onRestyle, onLeave, onNote, bath }: Props) {
   const t = useT(), say = useSay(), b = bounds(room.pts), w = b.x1 - b.x0, d = b.z1 - b.z0, l = room.light, open = room.open.find((o) => o.id === chosen), spot = useRef<HTMLDivElement>(null), flaws = useMemo(() => examine(room), [room]);
   const light = (x: Partial<Room["light"]>, tag = "") => onRoom({ ...room, light: { ...l, ...x } }, tag), size = (nw: number, nd: number) => onRoom(refit({ ...room, pts: sizeTo(room.pts, nw, nd) }), "size");
   useEffect(() => { if (chosen) spot.current?.scrollIntoView({ block: "nearest" }); }, [chosen]);
@@ -23,6 +23,7 @@ export default function RoomPanel({ room, onRoom, chosen, onChosen, ajar, onSwin
   return (
     <div className="h-full overflow-y-auto">
       {open && <div ref={spot} className="border-b border-(--line) p-4 shadow-[inset_3px_0_0_var(--mark)]"><OpeningFields room={room} o={open} onRoom={onRoom} onGone={() => onChosen(null)} ajar={ajar.includes(open.id)} onSwing={() => onSwing(open.id)} /></div>}
+      {bath}
       <Section title={t(kindLabel(room))} aside={<button type="button" className="pro-b pro-line" data-edit-plan onClick={onPlan}>{t({ en: "Edit the plan", ar: "عدّل المسقط" })}</button>}>
         <Length label={t({ en: "Length", ar: "الطول" })} value={w} min={900} max={30000} onChange={(v) => size(v as number, d)} />
         <Length label={t({ en: "Width", ar: "العرض" })} value={d} min={900} max={30000} onChange={(v) => size(w, v as number)} />
@@ -41,11 +42,11 @@ export default function RoomPanel({ room, onRoom, chosen, onChosen, ajar, onSwin
       <Section title={t({ en: "Ceiling", ar: "السقف" })}><RoofFields room={room} onRoom={onRoom} /></Section>
       <Section title={t({ en: "Floor", ar: "الأرضية" })}><FloorFields room={room} onRoom={onRoom} /></Section>
       <Section title={t({ en: "Surfaces", ar: "الأسطح" })}>
-        {surface(t({ en: "Floor", ar: "الأرضية" }), room.floor, (floor) => ({ floor }), ["solid", "stone"], "floor")}
-        {surface(t({ en: "Walls", ar: "الحوائط" }), room.walls, (walls) => ({ walls }), ["other", "stone", "sheet"], "walls")}
-        {room.accent && surface(t({ en: "Feature wall", ar: "الحائط المميز" }), room.accent.look, (look) => ({ accent: { ...room.accent!, look } }), ["other", "sheet", "stone", "fabric"], "accent")}
+        {!bath && surface(t({ en: "Floor", ar: "الأرضية" }), room.floor, (floor) => ({ floor }), ["solid", "stone"], "floor")}
+        {!bath && surface(t({ en: "Walls", ar: "الحوائط" }), room.walls, (walls) => ({ walls }), ["other", "stone", "sheet"], "walls")}
+        {!bath && room.accent && surface(t({ en: "Feature wall", ar: "الحائط المميز" }), room.accent.look, (look) => ({ accent: { ...room.accent!, look } }), ["other", "sheet", "stone", "fabric"], "accent")}
         {surface(t({ en: "Ceiling", ar: "السقف" }), room.ceiling, (ceiling) => ({ ceiling }), ["other", "sheet"], "ceiling")}
-        <Choice label={t({ en: "Feature wall", ar: "الحائط المميز" })} value={room.accent ? `${room.accent.wall}` : "none"} of={[["none", t({ en: "None", ar: "بدون" })], ...wallsOf(room).map((x): [string, string] => [`${x.i}`, `${t({ en: "Wall", ar: "حائط" })} ${x.i + 1}`])]} onChange={(v) => onRoom({ ...room, accent: v === "none" ? null : { wall: +v, look: room.accent?.look ?? styleOf(room.style).accent ?? { m: "plaster", f: "raw", c: "#b98564" } } })} />
+        {!bath && <Choice label={t({ en: "Feature wall", ar: "الحائط المميز" })} value={room.accent ? `${room.accent.wall}` : "none"} of={[["none", t({ en: "None", ar: "بدون" })], ...wallsOf(room).map((x): [string, string] => [`${x.i}`, `${t({ en: "Wall", ar: "حائط" })} ${x.i + 1}`])]} onChange={(v) => onRoom({ ...room, accent: v === "none" ? null : { wall: +v, look: room.accent?.look ?? styleOf(room.style).accent ?? { m: "plaster", f: "raw", c: "#b98564" } } })} />}
         <Choice<Skirt> label={t({ en: "Skirting", ar: "الوزرة" })} value={room.skirt} of={[["none", t({ en: "None", ar: "بدون" })], ["low", t({ en: "Low", ar: "منخفضة" })], ["tall", t({ en: "Tall", ar: "عالية" })]]} onChange={(skirt) => onRoom({ ...room, skirt })} />
       </Section>
       <Section title={t({ en: "Light", ar: "الإضاءة" })}>

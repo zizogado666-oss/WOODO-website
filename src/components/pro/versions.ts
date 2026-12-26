@@ -22,7 +22,7 @@ export function gap(a: Scene, b: Scene): Gap {
     if (what.length) changed.push({ was, now, what });
   }
   const room: L[] = [], p = a.room, q = b.room; if (!p !== !q) room.push(q ? W("has a room", "لها غرفة") : W("has no room", "بلا غرفة"));
-  if (p && q) { if (!same(p.pts, q.pts) || p.h !== q.h) room.push(W("other room size", "مقاس غرفة آخر")); if (!same(p.open.map(({ id: _, ...o }) => o), q.open.map(({ id: _, ...o }) => o))) room.push(W("other doors and windows", "أبواب ونوافذ أخرى")); if (!same([p.floor, p.walls, p.ceiling, p.accent], [q.floor, q.walls, q.ceiling, q.accent])) room.push(W("other floor or wall finish", "تشطيب أرضية أو حوائط آخر")); if (!same(p.light, q.light)) room.push(W("other light", "إضاءة أخرى")); }
+  if (p && q) { if (!same(p.pts, q.pts) || p.h !== q.h) room.push(W("other room size", "مقاس غرفة آخر")); if (!same(p.open.map(({ id: _, ...o }) => o), q.open.map(({ id: _, ...o }) => o))) room.push(W("other doors and windows", "أبواب ونوافذ أخرى")); const skin = (x: Room) => [x.floor, x.walls, x.ceiling, x.accent, x.patches?.map(({ id: _, ...o }) => o), x.each?.map((o) => o?.look), x.zones?.map(({ id: _, ...o }) => o)]; if (!same(skin(p), skin(q))) room.push(W("other floor or wall finish", "تشطيب أرضية أو حوائط آخر")); if (!same(p.roof, q.roof) || !same(p.each?.map((o) => [o?.h, o?.t]), q.each?.map((o) => [o?.h, o?.t]))) room.push(W("other ceiling or wall heights", "سقف أو ارتفاعات حوائط أخرى")); const lamps = (x: Room) => (x.lamps ?? []).map(({ id: _, ...o }) => o); if (!same(p.light, q.light) || !same(lamps(p), lamps(q))) room.push(W("other light", "إضاءة أخرى")); }
   return { added: B.filter((i) => !A.has(i.id)), gone: [...A.values()].filter((i) => !ids.has(i.id)), changed, room };
 }
 
@@ -30,6 +30,7 @@ export function gap(a: Scene, b: Scene): Gap {
 export function whereUsed(s: Scene): { look: Look; m2: number; where: { role: L; names: string[] }[]; room: L[] }[] {
   const all = new Map<string, { look: Look; m2: number; by: Map<Role, Set<string>>; room: L[] }>(), get = (l: Look) => { const k = lookKey(l); let o = all.get(k); if (!o) all.set(k, (o = { look: l, m2: 0, by: new Map(), room: [] })); return o; }, r = s.room;
   if (r) { get(r.floor).room.push(W("Floor", "الأرضية")); get(r.walls).room.push(W("Walls", "الحوائط")); get(r.ceiling).room.push(W("Ceiling", "السقف")); if (r.accent) get(r.accent.look).room.push(W("One wall", "حائط واحد")); }
+  if (r) { for (const q of r.patches ?? []) { const o = get(q.look); if (!o.room.some((x) => x.en === "Part of a wall")) o.room.push(W("Part of a wall", "جزء من حائط")); } for (const q of r.zones ?? []) { const o = get(q.look); if (!o.room.some((x) => x.en === "Part of the floor")) o.room.push(W("Part of the floor", "جزء من الأرضية")); } }
   for (const it of s.items) if (!it.hidden && !isProp(it)) for (const p of make(it).parts) if (!p.hidden && !p.decor) { const o = get(p.look), [x, y] = [...p.size].sort((m, n) => n - m); o.m2 += (x * y) / 1e6; if (!o.by.has(p.role)) o.by.set(p.role, new Set()); o.by.get(p.role)!.add(it.name.replace(/ \d+$/, "")); }
   return [...all.values()].map(({ by, ...o }) => ({ ...o, where: [...by.entries()].map(([k, n]) => ({ role: roles[k], names: [...n] })) })).sort((x, y) => y.room.length - x.room.length || y.m2 - x.m2);
 }

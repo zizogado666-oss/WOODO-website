@@ -5,7 +5,7 @@ import { Check, Choice, Icon, IconButton, Length, Num, useSay, useT } from "./bi
 import { headroom } from "./ceiling";
 import { Look1 } from "./Properties";
 import type { SetRoom } from "./Openings";
-import { addCorner, angleOf, badShape, bounds, cornerAngle, dropCorner, highOf, lookOfWall, ownWall, refit, roofStart, setAngle, setLength, thickOf, wallsOf, type P2, type Roof, type RoofKind, type Room, type Zone } from "./room";
+import { addCorner, angleOf, badShape, bounds, cornerAngle, dropCorner, highOf, lookOfWall, ownWall, refit, roofStart, setAngle, setLength, thickOf, wallsOf, type P2, type Patch, type Roof, type RoofKind, type Room, type Zone } from "./room";
 import { examine } from "./roomcheck";
 
 /** Every wall with its length, height and thickness. The chosen one opens and takes exact numbers and a finish of its own. */
@@ -22,10 +22,26 @@ export function WallList({ room, wall, onWall, onRoom, onNote }: { room: Room; w
           <Length label={t({ en: "Height", ar: "الارتفاع" })} value={highOf(room, w.i)} min={300} max={room.h} onChange={(v) => onRoom(refit(ownWall(room, w.i, { h: (v as number) >= room.h ? undefined : (v as number) })), "wh")} />
           <Length label={t({ en: "Thickness", ar: "السُمك" })} value={thickOf(room, w.i)} min={50} max={600} onChange={(v) => onRoom(ownWall(room, w.i, { t: v === room.wall ? undefined : (v as number) }), "wt")} />
           <Look1 title={t({ en: "Finish of this wall", ar: "تشطيب هذا الحائط" })} look={lookOfWall(room, w.i)} only={["other", "stone", "sheet", "solid", "fabric"]} onChange={(look, tag) => onRoom(ownWall(room, w.i, { look }), tag && `wf${w.i}`)} onReset={own?.look ? () => onRoom(ownWall(room, w.i, { look: undefined }), "") : undefined} />
+          <PatchFields room={room} wall={w} onRoom={onRoom} />
           <div className="flex flex-wrap gap-2"><button type="button" className="pro-b pro-line" onClick={() => { onRoom(addCorner(room, w.i), ""); }}>{t({ en: "Add a corner in it", ar: "أضف ركنًا فيه" })}</button><button type="button" className="pro-b pro-line" disabled={ws.length < 4} onClick={() => { const r = dropCorner(room, (w.i + 1) % ws.length); if (!r) return onNote(t({ en: "Without that corner the walls would cross.", ar: "بدون هذا الركن ستتقاطع الحوائط." })); onRoom(r, ""); onWall(null); }}>{t({ en: "Join it with the next", ar: "ادمجه مع التالي" })}</button></div>
         </div>}
       </li>); })}</ol>
   );
+}
+
+/** Parts of one wall with a surface of their own: tiles behind a worktop, a panel behind a bed. */
+function PatchFields({ room, wall, onRoom }: { room: Room; wall: ReturnType<typeof wallsOf>[number]; onRoom: SetRoom }) {
+  const t = useT(), all = room.patches ?? [], mine = all.filter((q) => q.wall === wall.i), high = highOf(room, wall.i), put = (q: Patch, x: Partial<Patch>, tag: string) => onRoom(refit({ ...room, patches: all.map((o) => (o.id === q.id ? { ...o, ...x } : o)) }), tag && `patch${q.id}${tag}`);
+  const names: Partial<Record<NonNullable<Patch["use"]>, L>> = { wet: { en: "Tiles where water runs", ar: "بلاط حيث يجري الماء" }, half: { en: "Tiles at half height", ar: "بلاط بنصف الارتفاع" } };
+  return <>
+    {mine.map((q, i) => <div key={q.id} data-patch className="mt-1 grid gap-2 border-s-2 border-(--line) ps-3"><div className="flex items-center justify-between"><h4>{t((q.use && names[q.use]) || { en: `Part ${i + 1}`, ar: `جزء ${i + 1}` })}</h4><IconButton icon="bin" label={t({ en: "Remove this part", ar: "احذف هذا الجزء" })} onClick={() => onRoom({ ...room, patches: all.filter((o) => o.id !== q.id) }, "")} /></div>
+      <Look1 title={t({ en: "Its surface", ar: "سطحه" })} look={q.look} only={["stone", "other", "glass", "metal", "sheet", "solid", "fabric"]} onChange={(look, tag) => put(q, { look }, tag ? "l" : "")} />
+      <Length label={t({ en: "From the start of the wall", ar: "من بداية الحائط" })} value={Math.round(q.at - q.w / 2)} min={0} max={Math.round(wall.len) - 20} onChange={(v) => put(q, { at: Math.min((v as number) + q.w / 2, wall.len - q.w / 2) }, "a")} />
+      <Length label={t({ en: "Width", ar: "العرض" })} value={q.w} min={20} max={Math.round(wall.len)} onChange={(v) => { const w = v as number, a = Math.min(q.at - q.w / 2, wall.len - w); put(q, { w, at: Math.max(0, a) + w / 2 }, "w"); }} />
+      <Length label={t({ en: "Above the floor", ar: "الارتفاع عن الأرض" })} value={q.y} min={0} max={high - 20} onChange={(v) => put(q, { y: v as number, h: Math.min(q.h, high - (v as number)) }, "y")} />
+      <Length label={t({ en: "Height", ar: "الارتفاع" })} value={Math.min(q.h, high - q.y)} min={20} max={high - q.y} onChange={(v) => put(q, { h: v as number }, "h")} /></div>)}
+    <button type="button" className="pro-b pro-line justify-self-start" data-addpatch disabled={all.length > 59} onClick={() => { const w = Math.round(Math.min(1200, wall.len)); onRoom({ ...room, patches: [...all, { id: Math.random().toString(36).slice(2, 8), wall: wall.i, at: Math.round(wall.len / 2), w, y: 0, h: Math.min(1200, high), look: { m: "tile", f: "raw", c: "#d9d2c4" } }] }, ""); }}><Icon name="plus" />{t({ en: "Tile a part of it", ar: "بلّط جزءًا منه" })}</button>
+  </>;
 }
 
 const OAK = { m: "oak-euro", f: "oil" } as const;

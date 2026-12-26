@@ -53,8 +53,10 @@ export function dressed(it: Item, style: string): Looks | null {
   if (it.kind !== "piece") return null; const t = template(it.tpl)!, b = bathOf(style), metal = raw(b.metal), now = it.looks; if (t.group !== "bath") return null;
   if (t.gen === "vanity" || t.gen === "cabinet") return { ...now, body: b.wood, front: b.front ?? b.wood, top: b.top, metal, ...(t.gen === "cabinet" ? { back: it.raw.doors === 0 ? b.wood : now.back } : {}), leg: b.wood.f === "paint" ? { ...b.wood, m: "beech" } : { m: ({ "walnut-block": "walnut", "ebony-look": "walnut", "beech-block": "beech" } as Record<string, string>)[b.wood.m] ?? "oak-euro", f: b.wood.f } };
   if (t.gen === "cistern") return { ...now, body: b.wet, top: b.top, metal };
-  if (t.gen === "tub") return { ...now, metal, ...(it.tpl === "tubbuilt" || it.tpl === "tubshort" ? { front: b.wet } : {}) };
-  if (t.gen === "bathware") return { ...now, metal, soft: { ...raw("cotton"), c: b.towel } };
+  // Wooden tubs, baskets and benches are made of the wood of the cabinets, not each of another one
+  const own = b.wood.f === "paint" || !now.body || !["teak", "walnut", "oak-euro", "oak-block", "walnut-block", "ash", "beech"].includes(now.body.m) ? {} : { body: b.wood };
+  if (t.gen === "tub") return { ...now, ...own, metal, ...(it.tpl === "tubbuilt" || it.tpl === "tubshort" ? { front: b.wet } : {}) };
+  if (t.gen === "bathware") return { ...now, ...own, metal, soft: { ...raw("cotton"), c: b.towel } };
   return ["tap", "sprays", "shower", "glowmirror", "basin"].includes(t.gen) ? { ...now, metal, ...(t.gen === "glowmirror" ? { body: b.wood.f === "paint" ? metal : b.wood } : {}) } : null;
 }
 /** Which surface of the look a part of the room takes. */

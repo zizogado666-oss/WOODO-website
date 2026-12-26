@@ -4,7 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternal
 import { other, type L, type Lang } from "@/lib/i18n";
 import Logo from "../Logo";
 import { parseSpec } from "../studio/model";
-import { dress, finishRoom, isLittle, restyle, restyleRoom, addSet } from "./auto";
+import { dress, finishRoom, inStyle, isLittle, addSet } from "./auto";
 import { Choice, Env, Icon, IconButton, type IconName, lengthText, Menu, MenuItem, Section, Split, unitName, words } from "./bits";
 import { Ask, Help } from "./Ask";
 import { SwapMaterial } from "./Arrange";
@@ -42,6 +42,7 @@ import Present from "./Present";
 import Properties from "./Properties";
 import Quote, { Summary } from "./Quote";
 import { bounds, centreOf, type Room, type RoomLamp } from "./room";
+import BathPanel from "./BathPanel";
 import RoomPanel from "./RoomPanel";
 import { pack, unpack } from "./share";
 import type { Stage, StageState, Tool } from "./stage";
@@ -446,7 +447,8 @@ export default function Workspace({ lang }: { lang: Lang }) {
   const library = <Library {...shelf} onAdd={(id) => { addPiece(id); if (!wide) setSheetOpen(""); }} onBoard={ui.pro ? (s) => { add([newBoard(items, s, t(s === "box" ? { en: "Board", ar: "لوح" } : { en: "Round bar", ar: "عمود دائري" }))]); if (!wide) setSheetOpen("props"); } : undefined} />;
   const scene = <Scene boards={ui.pro} items={items} ids={ids} part={part} onPick={pick} onFlag={(id, k) => flag([id], k)} onPart={partFlag} />;
   const roomTab = room ? <RoomPanel room={room} onRoom={setRoom} chosen={chosen} onChosen={setChosen} ajar={ajar} onSwing={swing} onPlan={() => setWizard({ mode: "edit", room })} wall={spot?.kind === "wall" ? (spot.id as number) : null} onWall={(i) => setSpot(i === null ? null : { kind: "wall", id: i })} onNote={setNote}
-    onRestyle={(id) => { const st = styleOf(id), r = restyleRoom({ ...room, style: id }, st); propose({ items: restyle(items, id), room: r }, t({ en: `${st.label.en} style`, ar: `طراز ${st.label.ar}` })); }}
+    onRestyle={(id) => { const st = styleOf(id); propose(inStyle(items, room, id), t({ en: `${st.label.en} style`, ar: `طراز ${st.label.ar}` })); }}
+    bath={room.type === "bathroom" && <BathPanel room={room} items={items} found={found} onRoom={setRoom} onBoth={(s, tag) => { setTrial(null); setHist((h) => record(h, s.items, tag, s.room)); }} onTry={propose} onSee={(id) => { const s = shots(items, room).find((x) => x.id === id); if (s) stage.current?.look(s.at, s.to, s.fov, 1100); if (!wide) setSheetOpen(""); }} onLights={() => openLeft("light")} onIgnore={(key) => setMeta((m) => ({ ...m, okay: [...m.okay, key] }))} onShow={(its) => { pickIds(its.map((i) => i.id)); stage.current?.focus(its.map((i) => i.id)); if (!wide) setSheetOpen(""); }} onNote={setNote} />}
     onLeave={() => { propose({ items: items.filter((i) => i.kind !== "piece" || template(i.tpl)!.group !== "build"), room: null }, t({ en: "Furniture without the room", ar: "الأثاث دون الغرفة" })); setChosen(null); }} />
     : <div className="grid gap-3 p-4"><p className="text-(--dim)">{t({ en: "This design has no room around it. Add one to see your furniture in place, at the sizes you chose.", ar: "هذا التصميم بلا غرفة. أضف غرفة لترى الأثاث في مكانه بالمقاسات التي اخترتها." })}</p><button type="button" className="pro-b pro-go" onClick={() => setWizard({ mode: "around" })}><Icon name="room" />{t({ en: "View it in a room", ar: "اعرضه في غرفة" })}</button></div>;
   const doors = items.filter((i) => !i.hidden && make(i).parts.some((q) => q.swing || q.slide)).map((i) => i.id), allOpen = doors.length > 0 && doors.every((i) => ajar.includes(i));
