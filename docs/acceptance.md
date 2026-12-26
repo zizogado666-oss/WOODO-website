@@ -106,9 +106,9 @@ Measured without a graphics card, where the processor has to draw everything. A 
 
 | In the large hall | |
 | --- | --- |
-| Opening the project | 12 s the last time, 32 s once before |
-| One picture while turning | 733 ms |
-| Choosing a thing | 3.4 s |
+| Opening the project | between 12 and 34 s; 53 s while three other tests were running |
+| One picture while turning | 783 ms |
+| Choosing a thing | 3.6 s |
 | Final room cost | 3.1 s |
 | Memory | 462 MB |
 
@@ -135,9 +135,8 @@ Quality "High Quality", 1920 by 1080, straight from the studio. Looking at them,
 | | |
 | --- | --- |
 | Rules and sums | 265 of 265 pass |
-| Steps in the browser | 67 parts with more than 700 checks, every one passes in its latest run |
-| Run again after the last repairs | RERUN |
-| Desktop program | DESKTOP |
+| Steps in the browser, all run again after the last repair | 67 parts with more than 700 checks. 64 passed at once with four parts running side by side. The other three passed when run again: the two that measure speed on their own, the comparison of two materials four times out of four |
+| Mac and Windows programs | Not built for this version yet. They follow once the preview is approved |
 
 ## Known limits
 
@@ -149,4 +148,5 @@ Quality "High Quality", 1920 by 1080, straight from the studio. Looking at them,
 - A home with several rooms is seen room by room in 3D, together only on the plan.
 - Deep surface relief is painted by light, not cut into the shape.
 - In the finished picture: glass display doors in bronze look dark, oak is a little pale in strong light, and few passes leave faint light patches.
+- The small pictures of products without stone were drawn before the last repair. Their wood grain is a little softer than in the studio itself.
 - Some white products are hard to see on the light background of their picture.
