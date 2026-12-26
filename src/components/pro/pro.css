@@ -63,3 +63,5 @@ select.pro-in { padding-inline: 4px; }
 /* The tool bar drops its words when the panels beside the drawing leave it little room. */
 .pro-tools { container: tools / inline-size; }
 @container tools (max-width: 800px) { .pro-toolbar .pro-b > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* The tooltip: the panel's own ink turned round, so it stands off any surface. */
+.pro-tip { position: absolute; z-index: 60; width: max-content; max-width: 280px; padding: 5px 9px; background: var(--text); color: var(--panel); font-size: 13px; line-height: 1.35; pointer-events: none; }

@@ -75,7 +75,7 @@ export function bathRules(items: Item[], r: Room, say: BathSay) {
       if (Math.min(z[0], z[2]) < N("shower") - 1) say(`small:${w.id}`, "idea", [w], `${of(w)} is ${cm(z[0])} × ${cm(z[2])}. From ${cm(N("shower"))} on each side there is room to move.`, `${of(w)} مقاسه ${ar(z[0])} × ${ar(z[2])}. ابتداءً من ${ar(N("shower"))} لكل ضلع توجد مساحة للحركة.`);
       if (chair && Number(make(w).parts.find((p) => p.key === "tray")?.size[1] ?? 0) > 15) say(`step:${w.id}`, "warn", [w], `${of(w)} has a raised tray. A wheelchair needs a floor without a step.`, `${of(w)} له قاعدة مرتفعة، والكرسي المتحرك يحتاج أرضية بلا درجة.`, w.kind === "piece" ? [{ label: { en: "Make it level with the floor", ar: "اجعله بمستوى الأرضية" }, safe: true, run: (all) => all.map((i) => (i.id === w.id && i.kind === "piece" ? { ...i, raw: { ...i.raw, tray: "flush" } } : i)) }] : []);
     }
-    const open = shower && ["walkin", "walkin2"].includes(kind) ? (raw(w, "left") ? s.left : s.right) - z[0] / 2 : shower ? s.front : Math.max(s.front, s.back);
+    const open = shower && ["walkin", "walkin2"].includes(kind) ? (!!raw(w, "left") !== !!(w.kind === "piece" && w.flip) ? s.left : s.right) - z[0] / 2 : shower ? s.front : Math.max(s.front, s.back);
     if (kind !== "open" && open < entry - 1) say(`entry:${w.id}`, "warn", [w], `Only ${cm(open)} to get into ${of(w)}. ${cm(entry)} lets a person through.`, `مدخل ${of(w)} ${ar(open)} فقط. ${ar(entry)} تسمح بمرور شخص.`);
     // The walls it stands against
     const box = make(w).box, high = shower ? 1500 : Math.min(r.h - 100, footOf(w).hi + 120), dry = new Set<number>();

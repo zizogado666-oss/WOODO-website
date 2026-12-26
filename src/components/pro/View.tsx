@@ -15,7 +15,7 @@ const FACES: [ViewName, { en: string; ar: string }, string][] = [
 const TELL = { ok: "check", change: "tune", no: "close", free: "move" } as const;
 const AXES = [{ en: "Width", ar: "العرض" }, { en: "Height", ar: "الارتفاع" }, { en: "Depth", ar: "العمق" }];
 
-type Props = { state: StageState; stage: RefObject<Stage | null>; lang: Lang; unit: Unit; label: string; onPick: Hooks["pick"]; onPickAll: Hooks["pickAll"]; onCommit: (next: Item[]) => void; sizes: V3 | null; editable: boolean[]; onSize: (axis: 0 | 1 | 2, mm: number) => void; hot: number | null; on: Pick<Hooks, "open" | "opening" | "lamp" | "twice" | "pace" | "fitted" | "aimed">; /** Makes a new piece to show while it is dragged in. */ fresh: (tpl: string) => Item; onDrop: (tpl: string, at: [number, number]) => void; /** Buttons that stay with the chosen piece. */ bar: ReactNode; children?: ReactNode };
+type Props = { state: StageState; stage: RefObject<Stage | null>; lang: Lang; unit: Unit; label: string; onPick: Hooks["pick"]; onPickAll: Hooks["pickAll"]; onCommit: (next: Item[]) => void; sizes: V3 | null; editable: boolean[]; onSize: (axis: 0 | 1 | 2, mm: number) => void; hot: number | null; on: Pick<Hooks, "open" | "opening" | "lamp" | "twice" | "pace" | "fitted" | "aimed" | "menu">; /** Makes a new piece to show while it is dragged in. */ fresh: (tpl: string) => Item; onDrop: (tpl: string, at: [number, number]) => void; /** Buttons that stay with the chosen piece. */ bar: ReactNode; children?: ReactNode };
 /** The 3D view with its measurements, which can be typed into, and the view cube. */
 export default function View({ state, stage, lang, unit, label, onPick, onPickAll, onCommit, sizes, editable, onSize, hot, on, fresh, onDrop, bar, children }: Props) {
   const host = useRef<HTMLDivElement>(null), cube = useRef<HTMLDivElement>(null), tape = useRef<HTMLDivElement>(null), dot = useRef<HTMLDivElement>(null), dims = useRef<(HTMLDivElement | null)[]>([]), barAt = useRef<HTMLDivElement>(null), spin = useRef<HTMLButtonElement>(null), net = useRef<HTMLDivElement>(null);
@@ -30,7 +30,7 @@ export default function View({ state, stage, lang, unit, label, onPick, onPickAl
       stage.current = createStage(host.current!, {
         pick: (h, more) => now.current.onPick(h, more), pickAll: (l, more) => now.current.onPickAll(l, more), box: net.current!, commit: (n) => now.current.onCommit(n), say: (mm) => lengthText(mm, now.current.unit, now.current.lang),
         cube: cube.current!, dims: dims.current as HTMLElement[], tape: tape.current!, dot: dot.current!, bar: barAt.current!, spin: spin.current!,
-        open: (id) => now.current.on.open(id), aimed: (p) => now.current.on.aimed?.(p), opening: (id) => now.current.on.opening(id), lamp: (id, l) => now.current.on.lamp?.(id, l), twice: (id) => now.current.on.twice(id), pace: (p) => now.current.on.pace(p), fitted: (v) => now.current.on.fitted(v), tell: setTell,
+        open: (id) => now.current.on.open(id), aimed: (p) => now.current.on.aimed?.(p), opening: (id) => now.current.on.opening(id), lamp: (id, l) => now.current.on.lamp?.(id, l), twice: (id) => now.current.on.twice(id), menu: (u, at) => now.current.on.menu?.(u, at), pace: (p) => now.current.on.pace(p), fitted: (v) => now.current.on.fitted(v), tell: setTell,
       });
       stage.current.set(now.current.state);
       host.current!.dataset.ready = "true";

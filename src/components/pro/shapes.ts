@@ -1,3 +1,4 @@
+import { mirrorShape } from "./flip.ts";
 import { BoxGeometry, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Matrix4, Path, PlaneGeometry, Shape, SphereGeometry, Vector2, Vector3 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -205,7 +206,9 @@ function mitreCut(g0: BufferGeometry, size: V3, { end, long }: Mitre): BufferGeo
   const r = new BufferGeometry(); r.setAttribute("position", new Float32BufferAttribute(pos, 3)); r.setAttribute("normal", new Float32BufferAttribute(nor, 3)); return r;
 }
 /** The bare form of a part: position and normal only, never indexed. */
-export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "holes" | "snip" | "edge" | "mitre"> & { role?: Part["role"] }, seed: number): BufferGeometry {
+type Shaped = Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "holes" | "snip" | "edge" | "mitre" | "flip"> & { role?: Part["role"] };
+export const form = (p: Shaped, seed: number): BufferGeometry => (p.flip ? mirrorShape(bodied(p, seed)) : bodied(p, seed));
+function bodied(p: Shaped, seed: number): BufferGeometry {
   const [w, h, d] = p.size, k = p.k ?? 1; let g: BufferGeometry;
   switch (p.shape) {
     case "cyl": {

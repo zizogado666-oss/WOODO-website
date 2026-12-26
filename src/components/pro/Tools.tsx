@@ -21,6 +21,8 @@ import type { Cut_ } from "./section";
 import { shots } from "./views";
 
 export const TOOLS: [Tool, L, string, IconName][] = [["select", { en: "Select and drag", ar: "اختيار وسحب" }, "V", "select"], ["move", { en: "Move", ar: "تحريك" }, "W", "move"], ["rotate", { en: "Rotate", ar: "تدوير القطعة" }, "E", "rotate"], ["size", { en: "Resize", ar: "تغيير المقاس" }, "R", "size"], ["measure", { en: "Measure", ar: "قياس" }, "M", "measure"]];
+/** The sign beside a command in the menus. */
+export const ICON_OF: Record<string, IconName> = { group: "box", ungroup: "swap", style: "copy", wear: "theme", swapmat: "theme", turn: "turn", mirror: "mirror", "mirror-copy": "mirror", "mirror-deep": "mirror", dup: "copy", copy: "copy", del: "bin", hide: "hidden", lock: "lock", swap: "swap", rename: "tune", ajar: "door", fit: "fit", alone: "alone", fix: "fit", break: "box", ongrid: "snap", flat: "room", room: "room", grid: "grid", snap: "snap", dims: "dims", cost: "cost", all: "select", show: "eye", "open-edit": "tune", "open-swing": "door", "open-del": "bin", "wall-edit": "tune", "lamp-edit": "sun", "lamp-del": "bin" };
 export const opens = (it: Item) => it.kind === "piece" && make(it).parts.some((p) => p.swing || p.slide);
 
 /** Four ways to set out the same screen for the same design. */
@@ -61,7 +63,7 @@ export function PieceBar({ one, many, room, ajar, act, more }: { more: Command[]
       <IconButton icon="bin" label={t({ en: "Delete", ar: "حذف" })} keys="Delete" disabled={off} onClick={act.remove} />
       <Menu label={t({ en: "More", ar: "المزيد" })} icon="more">{(close) => { const go = (f: () => void) => () => { close(); f(); }; return <>
         <MenuItem icon="fit" keys="F" onClick={go(act.focus)}>{t({ en: "Look at it closely", ar: "انظر إليها عن قرب" })}</MenuItem>
-        {more.map((c) => <MenuItem key={c.id} icon={({ group: "box", ungroup: "swap", style: "copy", wear: "theme", swapmat: "theme" } as Record<string, IconName>)[c.id]} keys={c.keys} onClick={go(c.run)}>{t(c.label)}</MenuItem>)}
+        {more.map((c) => <MenuItem key={c.id} icon={ICON_OF[c.id]} keys={c.keys} onClick={go(c.run)}>{t(c.label)}</MenuItem>)}
         {one && !many && one.kind === "piece" && !template(one.tpl)!.prop && <MenuItem icon="box" onClick={go(act.looks)}>{t({ en: "Compare it in other woods", ar: "قارنها بأخشاب أخرى" })}</MenuItem>}
         <MenuItem icon={off ? "unlock" : "lock"} keys="L" onClick={go(act.lock)}>{off ? t({ en: "Unlock", ar: "افتح القفل" }) : t({ en: "Lock in place", ar: "ثبّت مكانها" })}</MenuItem>
         <MenuItem icon="hidden" keys="H" onClick={go(act.hide)}>{t({ en: "Hide", ar: "إخفاء" })}</MenuItem></>; }}</Menu>

@@ -25,7 +25,7 @@ function spansOf(it: Item): Span[] {
     const a = axes(rot), q = [[x0, z0], [x1, z1]].map(([x, z]): V3 => { const t = turn([x, 0, z], [0, it.rot[1], 0]); return [t[0] + it.pos[0], 0, t[2] + it.pos[2]]; }), u = q.map(a.u), v = q.map(a.v);
     return { it, rot, u0: Math.min(...u), u1: Math.max(...u), back: Math.min(...v), front: Math.max(...v), y };
   };
-  if (genOf(it) === "elbow") return [one(mod(it.rot[1]), -p.w / 2, p.w / 2, -p.b / 2, -p.b / 2 + p.leg), one(mod(it.rot[1] + 90), -p.w / 2, -p.w / 2 + p.leg, -p.b / 2 + p.leg, p.b / 2)];
+  if (genOf(it) === "elbow") return [one(mod(it.rot[1]), -p.w / 2, p.w / 2, -p.b / 2, -p.b / 2 + p.leg), it.kind === "piece" && it.flip ? one(mod(it.rot[1] - 90), p.w / 2 - p.leg, p.w / 2, -p.b / 2 + p.leg, p.b / 2) : one(mod(it.rot[1] + 90), -p.w / 2, -p.w / 2 + p.leg, -p.b / 2 + p.leg, p.b / 2)];
   const s = one(mod(it.rot[1]), -p.w / 2, p.w / 2, -p.d / 2, p.d / 2), on = appliance(str(p.on));
   if (on) s.hole = [(s.u0 + s.u1) / 2, (s.back + s.front) / 2 + 10, on.w[0], on.z!];
   return [s];

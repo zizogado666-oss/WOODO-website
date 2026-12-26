@@ -9,6 +9,8 @@ import { edgeName, frameOf, type Edge } from "./making";
 import type { Command } from "./Dialogs";
 import LookPicker, { type Kinds } from "./LookPicker";
 import { align, clashes, make, saw, sizeOf, worldBox, type Board, type Item, type Piece } from "./project";
+import { HowMany, OnWall, RowTool, States } from "./Precise";
+import type { Room } from "./room";
 import { units, type Unit } from "./units";
 import { cutList } from "./workshop";
 
@@ -16,12 +18,12 @@ export type Change = (fn: (items: Item[]) => Item[], tag?: string) => void;
 type Props = {
   /** Workshop detail: thicknesses, links between sizes, single boards. */ pro: boolean; top?: ReactNode; onCompare: () => void; onMatch: () => void;
   items: Item[]; ids: string[]; part: string | null; unit: Unit; step: number; onUnit: (u: Unit) => void; onStep: (n: number) => void; onHot: (axis: number | null) => void;
-  commands: Command[]; change: Change; add: (made: Item[], swap?: string[]) => void; act: { duplicate(): void; remove(): void; break(): void; mirror(): void; repeat(count: number, axis: 0 | 1 | 2, gap: number): void; pickWhole(): void };
+  room: Room | null; onFlag: (k: "hidden" | "locked") => void; onCount: (n: number) => void; commands: Command[]; change: Change; add: (made: Item[], swap?: string[]) => void; act: { duplicate(): void; remove(): void; break(): void; repeat(count: number, axis: 0 | 1 | 2, gap: number): void; pickWhole(): void };
 };
 const W = {
   w: { en: "Width", ar: "العرض" }, h: { en: "Height", ar: "الارتفاع" }, d: { en: "Depth", ar: "العمق" }, name: { en: "Name", ar: "الاسم" }, size: { en: "Size", ar: "المقاس" }, place: { en: "Position", ar: "المكان" },
   x: { en: "Left to right", ar: "يمين ويسار" }, y: { en: "Above the floor", ar: "عن الأرض" }, z: { en: "Back to front", ar: "أمام وخلف" }, turn: { en: "Turned", ar: "الدوران" }, mat: { en: "Materials", ar: "الخامات" }, one: { en: "Material", ar: "الخامة" },
-  dup: { en: "Duplicate", ar: "تكرار" }, del: { en: "Delete", ar: "حذف" }, brk: { en: "Break into boards", ar: "فك إلى ألواح" }, mir: { en: "Mirrored copy", ar: "نسخة معكوسة" }, locked: { en: "Locked. Unlock it to make changes.", ar: "مقفلة. افتح القفل للتعديل." },
+  dup: { en: "Duplicate", ar: "تكرار" }, del: { en: "Delete", ar: "حذف" }, brk: { en: "Break into boards", ar: "فك إلى ألواح" }, locked: { en: "Locked. Unlock it to make changes.", ar: "مقفلة. افتح القفل للتعديل." },
 };
 const AXES: [string, { en: string; ar: string }][] = [["0", { en: "To the right", ar: "لليمين" }], ["1", { en: "Upwards", ar: "لأعلى" }], ["2", { en: "To the front", ar: "للأمام" }]];
 
@@ -40,7 +42,7 @@ export function Look1({ title, look, from, only, onChange, onReset, disabled }: 
 }
 
 export default function Properties(props: Props) {
-  const { items, ids, part, unit, step, pro, top, onCompare, onMatch, onUnit, onStep, onHot, change, act, commands } = props, t = useT(), say = useSay(), nameOf = useLook();
+  const { items, ids, part, unit, step, pro, top, onCompare, onMatch, onUnit, onStep, onHot, change, act, commands, room, onFlag, onCount } = props, t = useT(), say = useSay(), nameOf = useLook();
   const sel = items.filter((i) => ids.includes(i.id)), one = sel.length === 1 ? sel[0] : null;
   const [more, setMore] = useState(false), [rep, setRep] = useState({ n: 1, axis: "0", gap: 0 });
   const edit = (it: Item, tag = "") => change((all) => all.map((i) => (i.id === it.id ? it : i)), tag && `${it.id}:${tag}`);
@@ -50,7 +52,7 @@ export default function Properties(props: Props) {
       <button type="button" className="pro-b pro-line" onClick={act.duplicate}><Icon name="copy" />{t(W.dup)}</button>
       <button type="button" className="pro-b pro-line" onClick={act.remove} disabled={sel.every((i) => i.locked)}><Icon name="bin" />{t(W.del)}</button>
       {pro && one?.kind === "piece" && !template(one.tpl)!.prop && <button type="button" className="pro-b pro-line col-span-2" onClick={act.break} disabled={one.locked}>{t(W.brk)}</button>}
-      {sel.length > 0 && sel.every((i) => i.kind === "board") && <button type="button" className="pro-b pro-line col-span-2" onClick={act.mirror}>{t(W.mir)}</button>}
+      {(["mirror", "mirror-copy", "ongrid"] as const).map((id) => { const c = commands.find((x) => x.id === id)!; return <button key={id} type="button" data-do={id} className={`pro-b pro-line ${id === "ongrid" ? "col-span-2" : ""}`} title={c.keys} disabled={c.off} onClick={c.run}>{id !== "ongrid" && <Icon name="mirror" />}{t(c.label)}</button>; })}
     </div>
   );
   const repeat = (
@@ -84,14 +86,15 @@ export default function Properties(props: Props) {
     const hit = clashes(sel).length;
     return (
       <>
+        <States sel={sel} onFlag={onFlag} />
         <Section title={t({ en: `${sel.length} chosen`, ar: `${sel.length} مختارة` })}>
           {([["0", { en: "Left to right", ar: "يمين ويسار" }, [["min", { en: "Left", ar: "يسار" }], ["mid", { en: "Middle", ar: "وسط" }], ["max", { en: "Right", ar: "يمين" }]]], ["2", { en: "Depth", ar: "العمق" }, [["min", { en: "Back", ar: "خلف" }], ["mid", { en: "Middle", ar: "وسط" }], ["max", { en: "Front", ar: "أمام" }]]], ["1", { en: "Height", ar: "الارتفاع" }, [["min", { en: "Bottom", ar: "أسفل" }], ["mid", { en: "Middle", ar: "وسط" }], ["max", { en: "Top", ar: "أعلى" }]]]] as const).map(([axis, l, to]) => (
             <div key={axis} role="group" aria-label={t({ en: `Line up: ${l.en}`, ar: `محاذاة: ${l.ar}` })} className="grid grid-cols-3 gap-1">{to.map(([v, x]) => <button key={v} type="button" className="pro-b pro-line" onClick={() => change((all) => align(all, ids, +axis as 0 | 1 | 2, v))}>{t(x)}</button>)}</div>
           ))}
-          <div className="mt-1 grid gap-1">{["group", "ungroup", "even-x", "even-z", "wear", "swapmat"].map((id) => commands.find((c) => c.id === id)!).filter((c) => !c.off).map((c) => <button key={c.id} type="button" data-do={c.id} className="pro-b pro-line" title={c.keys} onClick={c.run}>{t(c.label)}</button>)}</div>
+          <div className="mt-1 grid gap-1">{["group", "ungroup", "even-x", "even-z", "even-y", "mirror-deep", "wear", "swapmat"].map((id) => commands.find((c) => c.id === id)!).filter((c) => !c.off).map((c) => <button key={c.id} type="button" data-do={c.id} className="pro-b pro-line" title={c.keys} onClick={c.run}>{t(c.label)}</button>)}</div>
           {hit > 0 && <p className="text-(--alert)">{t({ en: "Some of these take up the same space.", ar: "بعضها يشغل المساحة نفسها." })}</p>}
         </Section>
-        {repeat}{actions}
+        <RowTool ids={ids} onEdit={change} />{repeat}{actions}
       </>
     );
   }
@@ -136,6 +139,7 @@ export default function Properties(props: Props) {
       {keys.map((a) => <Num key={a} label={keys.length === 1 ? t(W.turn) : `${t(W.turn)} ${"xyz"[a]}`} suffix="°" value={one.rot[a]} min={-360} max={360} step={a === 1 ? 15 : 5} disabled={off} onChange={(v) => { const rot = [...one.rot] as V3; rot[a] = v; edit({ ...one, rot }, `r${a}`); }} />)}
     </Section>
   );
+  const states = <States sel={sel} onFlag={onFlag} />, many = <HowMany it={one} items={items} room={!!room} onCount={onCount} />, wall = room && (one.kind === "board" || !["top", "ceiling"].includes(template(one.tpl)!.on ?? "")) && <OnWall it={one} room={room} onEdit={edit} />;
   const lockNote = off && <p className="flex items-center gap-2 border-b border-(--line) px-4 py-3 text-(--dim)"><Icon name="lock" />{t(W.locked)}</p>;
 
   /* A loose board */
@@ -144,7 +148,7 @@ export default function Properties(props: Props) {
     const resizeTo = (a: number, v: number) => { const size = [...b.size] as V3; size[a] = v; if (round && a !== ax) for (const k of [0, 1, 2]) if (k !== ax) size[k] = v; set({ size }, `s${a}`); };
     return (
       <>
-        {lockNote}
+        {states}{lockNote}
         <Section title={t(round ? { en: "Round bar", ar: "عمود دائري" } : { en: "Board", ar: "لوح" })}>
           {nameField}
           {(round ? [ax, (ax + 1) % 3] : [0, 1, 2]).map((a, i) => <Length key={a} label={round ? t(i ? { en: "Diameter", ar: "القطر" } : { en: "Length", ar: "الطول" }) : t([W.w, W.h, W.d][a])} value={b.size[a]} min={3} max={6000} disabled={off} onChange={(v) => resizeTo(a, v as number)} onHot={(on) => onHot(on ? a : null)} />)}
@@ -154,7 +158,7 @@ export default function Properties(props: Props) {
           {!round && <Choice label={t({ en: "Grain runs along", ar: "الألياف باتجاه" })} value={`${b.grain}`} of={[["0", t(W.w)], ["1", t(W.h)], ["2", t(W.d)]]} disabled={off} onChange={(v) => set({ grain: +v as 0 | 1 | 2 })} />}
           {!round && material(b.look.m).kind === "sheet" && <Bands b={b} off={off} onChange={(band) => set({ band })} />}
         </Section>
-        {place([0, 1, 2])}
+        {place([0, 1, 2])}{wall}{many}
         {!round && <SawBox b={b} off={off} onCut={(two) => props.add(two, [b.id])} />}
         {noteField}{repeat}{actions}
       </>
@@ -168,8 +172,10 @@ export default function Properties(props: Props) {
   const field = (d: Def) => {
     if (d.when && !d.when(p)) return null;
     const label = t(d.label), hot = ({ w: 0, h: 1, d: 2 } as Record<string, number>)[d.key], raw = it.raw[d.key];
-    if (d.type === "bool") return <Check key={d.key} label={label} value={p[d.key]} disabled={off} onChange={(v) => set(d.key, v)} />;
-    if (d.type === "pick") return <Choice key={d.key} label={label} value={p[d.key] as string} of={d.of.map(([v, l]) => [v, t(l)])} disabled={off} onChange={(v) => set(d.key, v)} />;
+    if (d.type === "bool") { const other = !!it.flip && d.key === "left"; return <Check key={d.key} label={label} value={p[d.key] !== other} disabled={off} onChange={(v) => set(d.key, v !== other)} />; }
+    // A mirrored piece shows its left where its plan says right
+    const seen = (v: string) => (it.flip && d.type === "pick" ? ({ left: "right", right: "left" } as Record<string, string>)[v] ?? v : v);
+    if (d.type === "pick") return <Choice key={d.key} label={label} value={p[d.key] as string} of={d.of.map(([v, l]) => [v, t(d.of.find(([x]) => x === seen(v))?.[1] ?? l)])} disabled={off} onChange={(v) => set(d.key, v)} />;
     if (d.type === "int") return <Count key={d.key} label={label} value={p[d.key]} min={d.min} max={d.max} disabled={off} onChange={(v) => set(d.key, v)} />;
     return (
       <div key={d.key}>
@@ -181,7 +187,7 @@ export default function Properties(props: Props) {
   const used = [...new Set(made.parts.filter((x) => !x.fixed).map((x) => x.role))], names = nameOf, extra = defs.filter((d) => pro && d.part === "more" && (!d.when || d.when(p)));
   return (
     <>
-      {lockNote}{top}
+      {states}{lockNote}{top}
       {made.issues.length > 0 && <ul className="grid gap-2 border-b border-(--line) px-4 py-3">{made.issues.map((i) => <li key={i.text.en} className={i.level === "stop" ? "text-(--alert)" : "text-(--dim)"}>{t(i.text)}</li>)}</ul>}
       <Section title={t(W.size)}>{nameField}{defs.filter((d) => ["w", "h", "d"].includes(d.key)).map(field)}</Section>
       {defs.some((d) => !["w", "h", "d"].includes(d.key) && !d.part && (!d.when || d.when(p))) && <Section title={t(tpl.prop ? { en: "Details", ar: "التفاصيل" } : { en: "Construction", ar: "التكوين" })}>
@@ -199,7 +205,7 @@ export default function Properties(props: Props) {
         ); })}
         {!tpl.prop && <><button type="button" className="pro-b pro-line" onClick={onCompare}>{t({ en: "Compare it in other woods", ar: "قارنها بأخشاب أخرى" })}</button>{items.some((i) => i.id !== it.id && i.kind === "piece" && !template(i.tpl)!.prop) && <button type="button" className="pro-b pro-line" onClick={onMatch}>{t({ en: "Use these materials on every piece", ar: "استخدم هذه الخامات في كل القطع" })}</button>}</>}
       </Section>}
-      {place([1])}
+      {place([1])}{wall}{many}
       {!tpl.prop && noteField}{sizeOf(it).every((v) => v > 0) && repeat}{actions}
     </>
   );

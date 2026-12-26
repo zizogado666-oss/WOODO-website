@@ -3,6 +3,7 @@ import type { L } from "@/lib/i18n";
 import type { Spec } from "../studio/model.ts";
 import { bays } from "../studio/model.ts";
 import { HIGH, type Edge, type Mitre } from "./kit.ts";
+import { flipPart } from "./flip.ts";
 import { build, defsOf, lookOf, resolve, roles, template, type Build, type Issue, type Looks, type Part, type Raw, type Role, type Side, type V3, type Value } from "./furniture.ts";
 import { customs, know, readCustom, readLook, type Custom, type Look } from "./materials.ts";
 import { readRoom, type P2, type Room } from "./room.ts";
@@ -10,7 +11,7 @@ import { units, type Unit } from "./units.ts";
 
 type Common = { id: string; name: string; pos: V3; rot: V3; hidden?: boolean; locked?: boolean; /** Things with the same group are chosen and moved together. */ group?: string; /** The maker's own note: on the workshop drawings, never on the customer's papers or in a link. */ note?: string };
 /** A piece made from a template. `own` holds changes to single boards, by board key, so they survive a resize. */
-export type Piece = Common & { kind: "piece"; tpl: string; raw: Raw; looks: Looks; own: Record<string, { look?: Look; hidden?: boolean; grain?: 0 | 1 | 2; /** Edges that get banding, instead of the usual ones. */ band?: Side[]; /** The workshop may turn it on the sheet although the material has a grain. */ turn?: boolean; note?: string; edge?: Edge }>; /** How the edges of its boards are shaped, by role or for all. */ edges?: Partial<Record<Role | "all", Edge>>; /** Repairs to a 3D file that was brought in. The file itself stays as it is. */ mend?: Mend };
+export type Piece = Common & { kind: "piece"; tpl: string; raw: Raw; looks: Looks; /** Built as its mirror image, left for right. */ flip?: boolean; own: Record<string, { look?: Look; hidden?: boolean; grain?: 0 | 1 | 2; /** Edges that get banding, instead of the usual ones. */ band?: Side[]; /** The workshop may turn it on the sheet although the material has a grain. */ turn?: boolean; note?: string; edge?: Edge }>; /** How the edges of its boards are shaped, by role or for all. */ edges?: Partial<Record<Role | "all", Edge>>; /** Repairs to a 3D file that was brought in. The file itself stays as it is. */ mend?: Mend };
 /** One free board or round part. Its position is its centre. */
 export type Board = Common & { kind: "board"; shape: Part["shape"]; axis?: 0 | 1 | 2; size: V3; look: Look; grain: 0 | 1 | 2; band: Side[]; /** What it was in the piece it came from. */ role?: Role; edge?: Edge; mitre?: Mitre[]; /** The rest of its form: width of a door's rails, openings, a cut corner. */ as?: Pick<Part, "k" | "pose" | "snip" | "holes">; /** How it stood in the piece it was taken from, so that what was designed is told from what slipped later. */ born?: Born };
 export type Born = { of: string; pos: V3; rot: V3; size: V3 };
@@ -70,7 +71,7 @@ export function make(it: Item): Made {
     out = { parts: [part], ware: [], issues: [], bad: [], box: partBox(part) };
   } else {
     const b = build(template(it.tpl)!, it.raw, it.looks);
-    const parts = b.parts.map((p) => { const o = it.own[p.key]; return { ...p, grain: o?.grain ?? p.grain, look: o?.look ?? p.fixed ?? lookOf(it.looks, p.role), hidden: o?.hidden, ...edgeOf(o?.edge ?? it.edges?.[p.role] ?? it.edges?.all, p), ...(o?.band ? { band: o.band } : {}), ...(o?.turn ? { turn: true } : {}), ...(o?.note ? { say: o.note } : {}) }; });
+    const parts = (it.flip ? b.parts.map(flipPart) : b.parts).map((p) => { const o = it.own[p.key]; return { ...p, grain: o?.grain ?? p.grain, look: o?.look ?? p.fixed ?? lookOf(it.looks, p.role), hidden: o?.hidden, ...edgeOf(o?.edge ?? it.edges?.[p.role] ?? it.edges?.all, p), ...(o?.band ? { band: o.band } : {}), ...(o?.turn ? { turn: true } : {}), ...(o?.note ? { say: o.note } : {}) }; });
     const whole = template(it.tpl)!.gen === "thing" && b.p ? b.p : null; // written with its outside size, which tilted parts would not show
     out = { ...b, parts, box: whole ? { min: [-whole.w / 2, 0, -whole.d / 2], max: [whole.w / 2, whole.h, whole.d / 2] } : parts.length ? union((parts.some((q) => !q.through) ? parts.filter((q) => !q.through) : parts).map(partBox)) : { min: [0, 0, 0], max: [0, 0, 0] } };
   }
@@ -91,7 +92,7 @@ export function clashes(items: Item[]): [Item, Item][] {
 }
 
 /* ---------- Editing. Every function returns new items and leaves the old ones alone, which is what makes undo safe. ---------- */
-const named = (items: Item[], name: string) => { let n = name, i = 2; while (items.some((x) => x.name === n)) n = `${name} ${i++}`; return n; };
+export const named = (items: Item[], name: string) => { let n = name, i = 2; while (items.some((x) => x.name === n)) n = `${name} ${i++}`; return n; };
 /** True for things that only dress the scene. */
 export const isProp = (it: Item) => it.kind === "piece" && !!template(it.tpl)!.prop;
 const thin = (it: Item) => it.kind === "piece" && template(it.tpl)!.on === "flat"; // a rug may lie under anything
@@ -135,13 +136,6 @@ export function copies(items: Item[], ids: string[], count: number, axis: 0 | 1 
   for (let n = 1; n <= count; n++) for (const s of regroup(src)) { const by: V3 = [0, 0, 0]; by[axis] = step * n; out.push({ ...shift(s, by), id: uid(), name: named([...items, ...out], s.name.replace(/ \d+$/, "")), locked: false }); }
   return out;
 }
-/** A mirrored copy of loose boards, across the right-hand side of the selection. */
-export function mirrored(items: Item[], ids: string[]): Item[] {
-  const src = items.filter((i) => ids.includes(i.id) && i.kind === "board");
-  if (!src.length) return [];
-  const at = union(src.map(worldBox)).max[0];
-  return src.map((s) => ({ ...s, id: uid(), locked: false, name: named(items, s.name.replace(/ \d+$/, "")), pos: [2 * at - s.pos[0], s.pos[1], s.pos[2]], rot: [s.rot[0], -s.rot[1], -s.rot[2]] }) as Item);
-}
 /** Lines things up on one side, or on their middles, of the space they take together. */
 export function align(items: Item[], ids: string[], axis: 0 | 1 | 2, to: "min" | "mid" | "max"): Item[] {
   const src = items.filter((i) => ids.includes(i.id));
@@ -164,10 +158,10 @@ export function saw(b: Board, axis: 0 | 1 | 2, at: number, name: (n: number) => 
 }
 /** One turn after another, as one. */
 const DEG = Math.PI / 180;
-const turned = (a: V3, b: V3): V3 => { const e = new Euler().setFromQuaternion(new Quaternion().setFromEuler(new Euler(...(a.map((v) => v * DEG) as V3))).multiply(new Quaternion().setFromEuler(new Euler(...(b.map((v) => v * DEG) as V3))))); return [e.x, e.y, e.z].map((v) => Math.round((v / DEG) * 1e4) / 1e4) as V3; };
+export const turned = (a: V3, b: V3): V3 => { const e = new Euler().setFromQuaternion(new Quaternion().setFromEuler(new Euler(...(a.map((v) => v * DEG) as V3))).multiply(new Quaternion().setFromEuler(new Euler(...(b.map((v) => v * DEG) as V3))))); return [e.x, e.y, e.z].map((v) => Math.round((v / DEG) * 1e4) / 1e4) as V3; };
 /** Turns a piece into loose boards that can be edited one by one. The rules that linked them are gone afterwards. */
 export const breakApart = (it: Piece, name: (l: L) => string): Board[] =>
-  make(it).parts.filter((p) => !p.hidden && !(p.decor && p.shape === "ware" && p.pose !== "channel")).map((p) => { const pos = add(it.pos, turn(p.pos, it.rot)), rot = p.tilt ? turned(it.rot, p.tilt) : it.rot, own = Object.fromEntries((["k", "pose", "snip", "holes"] as const).filter((k) => p[k] !== undefined && p.pose !== "channel").map((k) => [k, p[k]])); return { id: uid(), kind: "board", name: name(p.name), pos, rot, born: { of: it.id, pos, rot, size: p.size }, ...(Object.keys(own).length ? { as: own } : {}), shape: p.pose === "channel" ? "box" : p.shape, axis: p.axis, size: p.size, look: p.look, grain: p.grain, band: p.band ?? [], role: p.role, ...(p.edge ? { edge: p.edge } : {}) }; });
+  make(it).parts.filter((p) => !p.hidden && !(p.decor && p.shape === "ware" && p.pose !== "channel")).map((p) => { const pos = add(it.pos, turn(p.pos, it.rot)), rot = p.tilt ? turned(it.rot, p.tilt) : it.rot, own = Object.fromEntries((["k", "pose", "snip", "holes", "flip"] as const).filter((k) => p[k] !== undefined && p.pose !== "channel").map((k) => [k, p[k]])); return { id: uid(), kind: "board", name: name(p.name), pos, rot, born: { of: it.id, pos, rot, size: p.size }, ...(Object.keys(own).length ? { as: own } : {}), shape: p.pose === "channel" ? "box" : p.shape, axis: p.axis, size: p.size, look: p.look, grain: p.grain, band: p.band ?? [], role: p.role, ...(p.edge ? { edge: p.edge } : {}) }; });
 
 /* ---------- Undo ---------- */
 export type Scene = { items: Item[]; room: Room | null };
@@ -202,7 +196,7 @@ const SIDES = ["x-", "x+", "y-", "y+", "z-", "z+"];
 const readEdge = (v: unknown): Edge | undefined => { const o = v as Edge | undefined, r = o && num(o.r, 0, 40), n = o && num(o.n, 1, 8), c = o && num(o.c, 0, 1000); return typeof r === "number" && typeof n === "number" ? { r, n: Math.round(n), ...(c ? { c } : {}) } : undefined; };
 const SHAPES: Part["shape"][] = ["box", "cyl", "flute", "taper", "bend", "soft", "ball", "drape", "leaf", "figure", "shaker", "slab", "frame", "raised", "vee", "reed", "louvre", "snip", "ware", "cast"];
 const readForm = (v: unknown): Pick<Board, "as"> => { if (!v || typeof v !== "object") return {}; const o = v as Record<string, unknown>, k = num(o.k, -2000, 2000), s = o.snip as Part["snip"], a = s && num(s.cut?.[0], 0, 6000), b = s && num(s.cut?.[1], 0, 6000), holes = Array.isArray(o.holes) ? o.holes.slice(0, 40).filter((h): h is [number, number, number, number] => Array.isArray(h) && h.length === 4 && h.every((n) => num(n, -6000, 6000) !== null)) : [];
-  const as = { ...(k !== null ? { k } : {}), ...(text(o.pose, 160) ? { pose: text(o.pose, 160) } : {}), ...(typeof a === "number" && typeof b === "number" ? { snip: { side: s!.side === -1 ? (-1 as const) : (1 as const), cut: [a, b] as [number, number], ...(s!.round ? { round: true } : {}) } } : {}), ...(holes.length ? { holes } : {}) }; return Object.keys(as).length ? { as } : {}; };
+  const as = { ...(k !== null ? { k } : {}), ...(text(o.pose, 160) ? { pose: text(o.pose, 160) } : {}), ...(typeof a === "number" && typeof b === "number" ? { snip: { side: s!.side === -1 ? (-1 as const) : (1 as const), cut: [a, b] as [number, number], ...(s!.round ? { round: true } : {}) } } : {}), ...(holes.length ? { holes } : {}), ...(o.flip === true ? { flip: true } : {}) }; return Object.keys(as).length ? { as } : {}; };
 const readBorn = (v: unknown): Pick<Board, "born"> => { const o = (v ?? {}) as Record<string, unknown>, pos = vec(o.pos, -1e5, 1e5), rot = vec(o.rot, -3600, 3600), size = vec(o.size, 0.1, 6000); return pos && rot && size && text(o.of, 20) ? { born: { of: text(o.of, 20), pos, rot, size } } : {}; };
 const readMend = (v: unknown): Mend | undefined => { const o = v as Mend | undefined, weld = o && num(o.weld, 0, 20); return o && typeof weld === "number" ? { weld, faces: o.faces === true, holes: num(o.holes, 0, 1000) ?? 0, turn: o.turn === true, smooth: num(o.smooth, 0, 180) ?? 0, scraps: num(o.scraps, 0, 100) ?? 0 } : undefined; };
 
@@ -228,10 +222,10 @@ function readItem(v: unknown): Item | null {
   for (const [k, x] of Object.entries((o.looks ?? {}) as object)) { const l = readLook(x); if (l && k in roles) looks[k as Role] = l; }
   for (const [k, x] of Object.entries((o.own ?? {}) as object).slice(0, 400)) if (x && typeof x === "object" && k !== "__proto__") own[k] = { look: readLook(x.look), hidden: x.hidden === true, grain: axisOf(x.grain), ...(Array.isArray(x.band) ? { band: x.band.filter((b: unknown): b is Side => typeof b === "string" && /^[xyz][-+]$/.test(b)).slice(0, 4) } : {}), ...(x.turn === true ? { turn: true } : {}), ...(text(x.note) ? { note: text(x.note) } : {}), ...(readEdge(x.edge) ? { edge: readEdge(x.edge) } : {}) };
   const edges: NonNullable<Piece["edges"]> = {}; for (const [k, x] of Object.entries((o.edges ?? {}) as object)) { const e = readEdge(x); if (e && (k === "all" || Object.hasOwn(roles, k))) edges[k as Role] = e; }
-  return { ...common, kind: "piece", tpl: t.id, raw, looks, own, ...(Object.keys(edges).length ? { edges } : {}), ...(readMend(o.mend) ? { mend: readMend(o.mend) } : {}) };
+  return { ...common, kind: "piece", tpl: t.id, raw, looks, own, ...(o.flip === true ? { flip: true } : {}), ...(Object.keys(edges).length ? { edges } : {}), ...(readMend(o.mend) ? { mend: readMend(o.mend) } : {}) };
 }
 /** The part of a piece that the catalogue keeps: what it is, without where it stands. */
-export const readSaved = (v: unknown): Pick<Piece, "tpl" | "raw" | "looks" | "own"> | null => { const it = readItem({ ...((v ?? {}) as object), kind: "piece", pos: [0, 0, 0], rot: [0, 0, 0] }); return it?.kind === "piece" ? { tpl: it.tpl, raw: it.raw, looks: it.looks, own: it.own } : null; };
+export const readSaved = (v: unknown): Pick<Piece, "tpl" | "raw" | "looks" | "own" | "flip"> | null => { const it = readItem({ ...((v ?? {}) as object), kind: "piece", pos: [0, 0, 0], rot: [0, 0, 0] }); return it?.kind === "piece" ? { tpl: it.tpl, raw: it.raw, looks: it.looks, own: it.own, ...(it.flip ? { flip: true } : {}) } : null; };
 const readItems = (v: unknown): Item[] => {
   const ids = new Set<string>();
   return (Array.isArray(v) ? v.slice(0, 1000) : []).map(readItem).filter((i): i is Item => !!i).map((i) => { const id = ids.has(i.id) ? uid() : i.id; ids.add(id); return { ...i, id }; });

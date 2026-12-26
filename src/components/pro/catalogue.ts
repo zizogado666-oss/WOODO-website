@@ -23,7 +23,7 @@ const CODE: Record<Group, string> = { living: "LIV", bedroom: "BED", dining: "DI
 export const skuOf = (t: Template) => `W-${CODE[t.group]}-${t.id.replace(/^(app|e)-/, "").toUpperCase()}`;
 
 /** A product the person saved: one of ours with their sizes, materials and board changes. */
-export type Own = { id: string; name: string; sku: string; group: Group; note: string; piece: Pick<Piece, "tpl" | "raw" | "looks" | "own">; added: number; /** A small picture of it. */ thumb?: string };
+export type Own = { id: string; name: string; sku: string; group: Group; note: string; piece: Pick<Piece, "tpl" | "raw" | "looks" | "own" | "flip">; added: number; /** A small picture of it. */ thumb?: string };
 export type Catalogue = { own: Own[]; /** Lists of products: ours by id, their own as own:id. */ sets: { name: string; ids: string[] }[]; /** Ours that they do not want to see. */ off: string[]; /** Ours that they looked at and approved. */ ok: string[] };
 export const noCatalogue: Catalogue = { own: [], sets: [], off: [], ok: [] };
 export const OWN = "own:", LIMIT = 300;
@@ -63,7 +63,7 @@ export function fitsAsk(e: Entry, a: Ask, c: Catalogue, liked: string[], used: R
 
 /** A new piece from one of our products or one of theirs. */
 export function fresh(items: Parameters<typeof newPiece>[0], id: string, c: Catalogue, say: (l: L) => string): Piece {
-  const o = id.startsWith(OWN) ? c.own.find((x) => OWN + x.id === id) : undefined; if (o) return { ...newPiece(items, o.piece.tpl, o.name, o.piece.raw, o.piece.looks), own: o.piece.own };
+  const o = id.startsWith(OWN) ? c.own.find((x) => OWN + x.id === id) : undefined; if (o) return { ...newPiece(items, o.piece.tpl, o.name, o.piece.raw, o.piece.looks), own: o.piece.own, ...(o.piece.flip ? { flip: true } : {}) };
   const t = template(id) ?? templates[0]; return newPiece(items, t.id, say(t.label));
 }
 const sizes = new Map<string, [number, number, number]>();

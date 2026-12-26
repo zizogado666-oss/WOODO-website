@@ -60,8 +60,7 @@ export function reachOf(it: Item): number {
   return n;
 }
 export function frontZone(it: Item, deep: number): Foot { const m = make(it), b = m.box, p = m.p;
-  if (gen(it) === "elbow" && p!.front === ("angle" as unknown as number) && (p!.base === ("wall" as unknown as number) || p!.h > 1400)) return flatten(it, [b.min[0] + p!.leg + 40, b.min[1], b.min[2] + p!.leg + 40], [b.max[0] + 200, b.max[1], b.max[2] + 200]); // its door swings out past the corner
-  if (gen(it) === "elbow") return flatten(it, [b.min[0] + p!.leg + 40, b.min[1], b.min[2] + p!.leg + 40], b.max); // a corner unit opens into its own elbow
+  if (gen(it) === "elbow") { const far = p!.front === ("angle" as unknown as number) && (p!.base === ("wall" as unknown as number) || p!.h > 1400) ? 200 : 0, in_ = p!.leg + 40, other = it.kind === "piece" && it.flip; return flatten(it, [b.min[0] + (other ? -far : in_), b.min[1], b.min[2] + in_], [b.max[0] + (other ? -in_ : far), b.max[1], b.max[2] + far]); } // a corner unit opens into its own elbow; a slanted door swings out past it
   if (gen(it) === "unit" && p!.kind === ("blind" as unknown as number)) { const left = p!.side === ("left" as unknown as number); return flatten(it, [b.min[0] + (left ? p!.bw : 0) + 20, b.min[1], b.max[2] + 5], [b.max[0] - (left ? 0 : p!.bw) - 20, b.max[1], b.max[2] + deep]); }
   return flatten(it, [b.min[0] + 20, b.min[1], b.max[2] + 5], [b.max[0] - 20, b.max[1], b.max[2] + deep]); }
 
@@ -122,6 +121,13 @@ export function backTo(it: Item, w: Wall, at: number, gap = 0): Item {
 export function nearestWall(r: Room, p: P2): { w: Wall; at: number; far: number } {
   return wallsOf(r).map((w) => { const t = Math.min(w.len, Math.max(0, (p[0] - w.a[0]) * w.dir[0] + (p[1] - w.a[1]) * w.dir[1])), q = along(w, t); return { w, at: t, far: Math.hypot(p[0] - q[0], p[1] - q[1]) }; }).sort((a, b) => a.far - b.far)[0];
 }
+/** Where a thing stands along the wall it is nearest to: the free length to each end, seen from inside the room, and how far off the wall it is. Null when it is not square to that wall. */
+export function onWall(it: Item, r: Room): { w: Wall; left: number; right: number; off: number } | null {
+  const q = footOf(it).pts, x = q.map((p) => p[0]), z = q.map((p) => p[1]), { w } = nearestWall(r, [(Math.min(...x) + Math.max(...x)) / 2, (Math.min(...z) + Math.max(...z)) / 2]), a = Math.abs(it.rot[1] - w.rot) % 90; if (Math.min(a, 90 - a) > 0.5 || Math.abs(it.rot[0]) > 0.5 || Math.abs(it.rot[2]) > 0.5) return null;
+  const u = q.map((p) => (p[0] - w.a[0]) * w.dir[0] + (p[1] - w.a[1]) * w.dir[1]), v = q.map((p) => (p[0] - w.a[0]) * w.in[0] + (p[1] - w.a[1]) * w.in[1]), one = (n: number) => Math.round(n * 10) / 10 + 0; return { w, left: one(Math.min(...u)), right: one(w.len - Math.max(...u)), off: one(Math.min(...v)) };
+}
+/** Slides a thing along or away from that wall until one of those distances is what was asked for. */
+export function setOnWall(it: Item, r: Room, k: "left" | "right" | "off", mm: number): Item { const s = onWall(it, r); if (!s) return it; const by = k === "right" ? s.right - mm : mm - s[k], d = k === "off" ? s.w.in : s.w.dir; return { ...it, pos: [it.pos[0] + by * d[0], it.pos[1], it.pos[2] + by * d[1]].map((n) => Math.round(n * 100) / 100 + 0) as V3 }; }
 const WALLISH = ["cabinet", "vanity", "wc", "basin", "shower", "cistern", "bed", "slatted", "panelling", "frame", "wallShelf", "art", "curtain", "corner", "unit", "elbow"];
 export const likesWall = (it: Item) => on(it) === "wall" || WALLISH.includes(gen(it)) || (it.kind === "piece" && ["console", "desk", "dressing", "sofa3", "sofa2", "sectional", "tvset", "radiator", "fridge", "toilet", "bath", "ac", "outlet", "walllamp"].includes(it.tpl));
 /** Corners of the room where two walls meet at a right angle and point outwards. Each is named by the wall that starts there. */

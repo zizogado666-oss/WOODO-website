@@ -23,6 +23,7 @@ export type Part = {
   /** A light that shines somewhere: which way, how strong (lumens for the whole part), and its colour in kelvin or as #rrggbb. `half` makes it a strip: half its length, as a direction. `wide` is the beam of a spot, in degrees. */
   lamp?: { dir: V3; lm: number; k: number | string; half?: V3; wide?: number; /** What to buy and how it is wired. */ fit?: { tape: string; chan: string; cover: string; ctrl: string; ring: number; w: number; full: number; mm: number; volts?: number } };
   pose?: string; // figure, leaf: which one. slab: the outline of its openings when they are not square, see cast.ts. cyl: knob or post. frame: mitre. ware: which fitting, see fittings.ts. cast: the form in words, see cast.ts
+  flip?: boolean; // drawn as its mirror image, left for right
   mesh?: number; // a 3D file the person brought in is drawn in place of this box
   holes?: [number, number, number, number][]; // slab: openings cut through it, each x, z, width and depth from its middle
   /** snip: a level board without its front corner on the left (-1) or the right (1). `cut` is how much goes along x and along z, in a straight line or a curve. */ snip?: { side: 1 | -1; cut: [number, number]; round?: boolean };

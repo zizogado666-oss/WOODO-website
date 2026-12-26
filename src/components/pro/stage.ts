@@ -23,6 +23,7 @@ import { answer } from "./moods.ts";
 import { ceilingAt, lampsOf } from "./ceiling.ts";
 import { along, bounds as extent, inside, isGlass, lampAxes, thickOf, skyOf, sunTurn, wallsOf, type P2, type Room, type RoomLamp } from "./room.ts";
 import { createShell } from "./shell.ts";
+import { mirrorShape } from "./flip.ts";
 import { mirrored, createModes, flatLit, lined, mirrorBall, rigOf, rigs, shade, stands as softboxes, sweep, tintOf, type Box_, type LightSet, type Set_, type Show } from "./modes.ts";
 import { pictured, pictures } from "./skin.ts";
 import { canTrace, createTracer, type Lamp_, type Tracer } from "./trace.ts";
@@ -45,6 +46,8 @@ export type StageState = {
 };
 /** What would happen if the thing being dragged were let go here. "free" is a spot in the open. */
 export type Tell = { level: "ok" | "change" | "no" | "free"; text: L; x: number; y: number };
+/** What lies under the pointer when its menu is asked for. */
+export type Under = { kind: "item"; id: string; part: string } | { kind: "open" | "lamp"; id: string } | { kind: "wall"; id: number };
 export type Hooks = {
   /** Says how a dragged thing fits where it is. Null when the drag ends. */
   tell(v: Tell | null): void;
@@ -64,6 +67,7 @@ export type Hooks = {
   opening(id: string): void;
   /** A light of the room was pressed, or dragged to a new place. */ lamp?(id: string, next?: RoomLamp): void;
   twice(id: string): void;
+  /** What can be done here was asked for: a right click, or a long press with a finger. */ menu?(on: Under | null, at: { x: number; y: number }): void;
   /** Frames a second while moving, and how many exposures the still picture has. */
   pace(p: { fps: number; mode: Mode; done: boolean }): void;
   bar: HTMLElement; spin: HTMLElement;
@@ -207,7 +211,7 @@ export function createStage(host: HTMLElement, hooks: Hooks) {
   type Node = { item: Item; group: Group; seed: number; one: boolean };
   const nodes = new Map<string, Node>();
   let seeds = 1;
-  const shape = (i: Item) => (i.kind === "piece" ? [i.tpl, i.raw, i.looks, i.own, i.edges, i.mend] : [i.shape, i.axis, i.size, i.look, i.grain, i.band, i.edge, i.mitre, i.as]);
+  const shape = (i: Item) => (i.kind === "piece" ? [i.tpl, i.raw, i.looks, i.own, i.edges, i.mend, i.flip] : [i.shape, i.axis, i.size, i.look, i.grain, i.band, i.edge, i.mitre, i.as]);
   const same = (a: Item, b: Item) => a.kind === b.kind && shape(a).every((x, i) => x === shape(b)[i]);
   const empty = (g: Group) => { for (const m of g.children as Mesh[]) { modes.drop(m); m.geometry.dispose(); } g.clear(); };
   function put(n: Node, it: Item, force = false) {
@@ -225,7 +229,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
       else parts.forEach((p, i) => {
         const got = p.mesh ? modelNow(p.mesh) : null; if (p.mesh && got === undefined) fetchModel(p.mesh).then(() => { const now = nodes.get(it.id); if (dead || !now || now.item !== it || !modelNow(p.mesh!)) return; put(now, it, true); arrange(); wake(3); });
         if (!got || p.hidden) return add(form(p, i), p, p.pos, p.size); const s = make(it).p!.scale / 100;
-        for (const x of it.kind === "piece" && it.mend ? mended(p.mesh!, it.mend, got) : got) { const m = new Mesh(x.geo.clone().scale(s, s, s), x.mat); m.castShadow = m.receiveShadow = true; m.userData = { id: it.id, part: p.key, at: new Vector3(), size: p.size, own: x.mat, gone: false, look: p.look, name: p.name.en }; n.group.add(m); }
+        for (const x of it.kind === "piece" && it.mend ? mended(p.mesh!, it.mend, got) : got) { const m = new Mesh(p.flip ? mirrorShape(x.geo.clone().scale(s, s, s)) : x.geo.clone().scale(s, s, s), x.mat); m.castShadow = m.receiveShadow = true; m.userData = { id: it.id, part: p.key, at: new Vector3(), size: p.size, own: x.mat, gone: false, look: p.look, name: p.name.en }; n.group.add(m); }
       });
     }
     n.item = it;
@@ -658,7 +662,14 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
 
   let net: { x: number; y: number } | null = null;
   const caught = (a: { x: number; y: number }, b: { x: number; y: number }) => { const r = el.getBoundingClientRect(), v = new Vector3(), box = new Box3(); return visible().filter((n) => { box.setFromObject(n.group).getCenter(v).project(camera); const x = ((v.x + 1) / 2) * r.width, y = ((1 - v.y) / 2) * r.height; return v.z < 1 && x > Math.min(a.x, b.x) && x < Math.max(a.x, b.x) && y > Math.min(a.y, b.y) && y < Math.max(a.y, b.y); }).map((n) => n.item.id); };
+  /* The menu opens when the right button comes up where it went down (dragging with it moves the view), or when a finger rests. */
+  let right: { x: number; y: number } | null = null, rest = 0, rested = false;
+  const under_ = (e: PointerEvent): Under | null => { const h = hit(e); if (!st) return null; const bulb = lampAt(h); if (bulb) return { kind: "lamp", id: bulb.id }; const w = st.room ? ray.intersectObjects(shell.targets(), false)[0] : undefined, u = w?.object.userData; if (h && (!w || h.distance <= w.distance || (!u!.open && u!.wall === undefined))) return { kind: "item", id: h.object.userData.id, part: h.object.userData.part }; return u?.open ? { kind: "open", id: u.open } : u?.wall !== undefined ? { kind: "wall", id: u.wall } : null; };
+  const ask_ = (e: PointerEvent) => { if (st && !st.walk && !st.bare && !st.aiming) hooks.menu?.(under_(e), { x: e.clientX, y: e.clientY }); };
+  const noMenu = (e: Event) => e.preventDefault();
   const onDown = (e: PointerEvent) => {
+    clearTimeout(rest); rested = false; if (e.button === 2) right = { x: e.clientX, y: e.clientY };
+    if (e.pointerType === "touch" && e.isPrimary) rest = window.setTimeout(() => { if (!down || down.onGizmo || slide?.live || hang?.next) return; rested = true; down = null; slide = null; hang = null; orbit.enabled = false; ask_(e); }, 550);
     if (!e.isPrimary || e.button !== 0) { if (slide && !slide.live) { slide = null; orbit.enabled = true; } if (hang && !hang.next) { hang = null; orbit.enabled = true; } return; }
     down = { x: e.clientX, y: e.clientY, onGizmo: !!gizmo.axis && !!gizmo.object };
     if (st?.walk) { look_ = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); return; }
@@ -667,6 +678,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
   };
   const onDouble = (e: MouseEvent) => { if (st?.walk || st?.bare) return; const h = hit(e as PointerEvent); if (h) hooks.twice(h.object.userData.id); };
   const onUp = (e: PointerEvent) => {
+    clearTimeout(rest); if (rested) { rested = false; orbit.enabled = true; return; } if (e.button === 2) { const r = right; right = null; if (r && e.type === "pointerup" && Math.hypot(e.clientX - r.x, e.clientY - r.y) < 5) ask_(e); return; }
     const d = down; down = null; look_ = null; if (net) { const n = net, p = screen(e); net = null; orbit.enabled = true; hooks.box.style.visibility = "hidden"; if (e.type === "pointerup" && Math.hypot(p.x - n.x, p.y - n.y) > 5) hooks.pickAll(caught(n, p), true); return; } if (let_go()) return; if (hang) { const g = hang; hang = null; orbit.enabled = true; hooks.lamp?.(g.l.id, g.next ?? undefined); return; }
     if (!d || !st || d.onGizmo || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;
     const h = hit(e);
@@ -677,6 +689,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     hooks.pick(h ? { id: h.object.userData.id, part: h.object.userData.part } : null, e.shiftKey || e.ctrlKey || e.metaKey);
   };
   const onHover = (e: PointerEvent) => {
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) clearTimeout(rest);
     if (look_ && st?.walk) { yaw += (e.clientX - look_.x) * 0.0042; pitch = Math.max(-1.3, Math.min(1.3, pitch + (e.clientY - look_.y) * 0.0036)); look_ = { x: e.clientX, y: e.clientY }; return wake(3); }
     if (net) { const p = screen(e), b = hooks.box.style; b.visibility = "visible"; b.transform = `translate(${Math.min(p.x, net.x)}px, ${Math.min(p.y, net.y)}px)`; b.width = `${Math.abs(p.x - net.x)}px`; b.height = `${Math.abs(p.y - net.y)}px`; return; }
     if (slide && down && (slide.live || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5)) return pull(e);
@@ -684,7 +697,7 @@ const parts = make(it).parts; n.one = isProp(it) && parts.length > 1 && !parts.s
     if (st?.tool !== "measure" || e.buttons) return;
     const h = hit(e); dotOn = !!h; if (h) dotAt.copy(snapPoint(h, e)); wake(1);
   };
-  el.addEventListener("pointerdown", onDown); el.addEventListener("pointerup", onUp); el.addEventListener("pointermove", onHover); el.addEventListener("pointercancel", onUp); el.addEventListener("dblclick", onDouble);
+  el.addEventListener("pointerdown", onDown); el.addEventListener("pointerup", onUp); el.addEventListener("pointermove", onHover); el.addEventListener("pointercancel", onUp); el.addEventListener("dblclick", onDouble); el.addEventListener("contextmenu", noMenu);
 
   function size() {
     const W = host.clientWidth, H = host.clientHeight;

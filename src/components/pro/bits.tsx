@@ -27,7 +27,7 @@ const ICONS = {
   room: "M3 17V6l7-3.500L17 6v11zM8 17v-6h4v6", sun: "M10 13.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM10 1.500v2.500M10 16v2.500M1.500 10H4M16 10h2.500M4 4l1.700 1.700M14.300 14.300L16 16M16 4l-1.700 1.700M5.700 14.300L4 16", walk: "M10.500 4.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zM10 6.500L8.500 11.500l3 2.500 1 4.500M8.500 11.500L6 18M10 6.500L6.500 8.500 6 11M10 6.500l2.500 3 2.500.500",
   person: "M10 6.500a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400zM6.500 8h7v5.500H12V18H8v-4.500H6.500z", ideas: "M7.500 14.500h5M8.300 17h3.400M10 2.800a5 5 0 0 0-3.200 8.900c.700.600 1 1.300 1 2.100v.700h4.400v-.700c0-.800.300-1.500 1-2.100A5 5 0 0 0 10 2.800z", heart: "M10 16.500S3 12.500 3 7.500A3.600 3.600 0 0 1 10 6a3.600 3.600 0 0 1 7 1.500c0 5-7 9-7 9z", share: "M5 12.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM15 7a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM15 18a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM7.200 8.800l5.600-3.100M7.200 11.200l5.600 3.100", play: "M6 3.500v13l10.500-6.500z", pause: "M6 4v12M14 4v12",
   swap: "M3 7h13M13 4l3 3-3 3M17 13H4M7 10l-3 3 3 3", door: "M5 18V2.500h10V18M2.500 18h15M12 10v1", turn: "M4 10a6 6 0 1 0 2-4.500M6 2v3.500h3.500", stretch: "M2.500 4v12M17.500 4v12M5 10h10M5 10l2.500-2.500M5 10l2.500 2.500M15 10l-2.500-2.500M15 10l-2.500 2.500", more: "M4 10h.01M10 10h.01M16 10h.01", check: "M4 10.500l4 4 8-9", list: "M3 5h14M3 10h14M3 15h9",
-  box: "M10 2.500l7 3.500v8l-7 3.500L3 14V6zM3 6l7 3.500L17 6M10 9.500v8", tune: "M3 6h8M15 6h2M13 4v4M3 14h2M9 14h8M7 12v4", cost: "M4 2.500h12v15l-2-1.300-2 1.300-2-1.300-2 1.300-2-1.300-2 1.300zM7 6.500h6M7 9.500h6M7 12.500h3.500", table: "M3 4h14v12H3zM3 8h14M8 8v8",
+  mirror: "M10 2.500v15M7.500 6L3 14h4.500zM12.500 6L17 14h-4.500z", box: "M10 2.500l7 3.500v8l-7 3.500L3 14V6zM3 6l7 3.500L17 6M10 9.500v8", tune: "M3 6h8M15 6h2M13 4v4M3 14h2M9 14h8M7 12v4", cost: "M4 2.500h12v15l-2-1.300-2 1.300-2-1.300-2 1.300-2-1.300-2 1.300zM7 6.500h6M7 9.500h6M7 12.500h3.500", table: "M3 4h14v12H3zM3 8h14M8 8v8",
 };
 export type IconName = keyof typeof ICONS;
 export const Icon = ({ name, className = "" }: { name: IconName; className?: string }) => <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round" aria-hidden className={`shrink-0 ${className}`}><path d={ICONS[name]} /></svg>;
@@ -79,7 +79,7 @@ export function Entry({ label, bare, tag, text, read, nudge, suffix, disabled, o
   return (
     <div className="grid grid-cols-[1fr_116px] items-center gap-x-3">
       <label htmlFor={id} className="leading-tight text-(--dim)">{label}{tag && <> <bdi className="text-[12px]">{tag}</bdi></>}</label>
-      <span className="relative">{input}{suffix && <span className="pointer-events-none absolute inset-y-0 end-2 grid place-items-center text-[12px] text-(--dim)">{suffix}</span>}</span>
+      <span className="relative">{input}{suffix && <span className="pointer-events-none absolute inset-y-0 right-2 grid place-items-center text-[12px] text-(--dim)">{suffix}</span>}</span>
       {note && <p id={`${id}-n`} role="alert" className="col-span-2 mt-1 text-[13px] text-(--alert)">{note}</p>}
     </div>
   );

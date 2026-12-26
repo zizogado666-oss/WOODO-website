@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { build, defsOf, resolve, sag, template, templates, type Raw } from "../src/components/pro/furniture.ts";
 import { material } from "../src/components/pro/materials.ts";
-import { align, blank, breakApart, clashes, copies, fromSpec, make, mirrored, newBoard, newPiece, patch, readProject, record, redo, resize, saw, setValue, sizeOf, turn, undo, worldBox, type Item, type Piece } from "../src/components/pro/project.ts";
+import { mirror } from "../src/components/pro/arrange.ts";
+import { align, blank, breakApart, clashes, copies, fromSpec, make, newBoard, newPiece, patch, readProject, record, redo, resize, saw, setValue, sizeOf, turn, undo, worldBox, type Item, type Piece } from "../src/components/pro/project.ts";
 import { evaluate, show } from "../src/components/pro/units.ts";
 import { chains, csv, cutList, flat, hardware, sheetDefaults, sheetPlan, type SheetSet } from "../src/components/pro/workshop.ts";
 import { costs, priceDefaults } from "../src/components/pro/costing.ts";
@@ -137,7 +138,7 @@ test("sawing, copying, mirroring, breaking apart", () => {
   const row = copies([b], [b.id], 3, 2, 50);
   assert.equal(row.length, 3); near(row[2].pos[2] - b.pos[2], 3 * 850);
   assert.equal(new Set([b, ...row].map((x) => x.name)).size, 4);
-  const m = mirrored([b], [b.id])[0]; near(worldBox(m).min[0], worldBox(b).max[0]);
+  const m = mirror([b], [b.id], { copy: true }).items[1]; near(worldBox(m).max[2], worldBox(b).min[2]); // at its own right-hand end: this board is turned a quarter
   const n = piece("desk"), loose = breakApart(n, (l) => l.en), sum = (rows: ReturnType<typeof cutList>) => rows.reduce((s, r) => s + r.qty * r.l * r.w * r.t, 0);
   near(sum(cutList(loose)), sum(cutList([n])), 1);
   near(turn([1, 0, 0], [0, 90, 0])[2], -1);
