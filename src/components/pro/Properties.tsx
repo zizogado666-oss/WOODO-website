@@ -190,7 +190,7 @@ export default function Properties(props: Props) {
         {more && extra.map(field)}
         {pro && <p className="text-[13px] text-(--dim)">{t({ en: "Sizes accept sums and links: 2400/3, or w/2 to follow the width.", ar: "المقاسات تقبل العمليات والربط: 2400/3 أو w/2 لتتبع العرض." })}</p>}
       </Section>}
-      {defs.some((d) => d.part === "bays") && <Section title={t({ en: "Inside each bay", ar: "داخل كل قسم" })}>{defs.filter((d) => d.part === "bays").map(field)}{(p.cols as number) > 1 && <p className="text-[13px] text-(--dim)">{t({ en: "A width of 0 shares the space that is left.", ar: "العرض ٠ يعني اقتسام المساحة المتبقية." })}</p>}</Section>}
+      {defs.some((d) => d.part === "bays") && <Section title={t({ en: "Inside each bay", ar: "داخل كل قسم" })}>{defs.filter((d) => d.part === "bays").map(field)}{(p.cols as number) > 1 && <p className="text-[13px] text-(--dim)">{t({ en: "A width of 0 shares the space that is left.", ar: "العرض 0 يعني اقتسام المساحة المتبقية." })}</p>}</Section>}
       {defs.some((d) => d.part === "light" && (!d.when || d.when(p))) && <Section title={t({ en: "Lighting", ar: "الإضاءة" })}>{defs.filter((d) => d.part === "light").map(field)}</Section>}
       {used.length > 0 && <Section title={t(W.mat)}>
         {used.map((r: Role) => { const own = it.looks[r], linked = !own && ["top", "front", "leg"].includes(r) && used.includes("body"); return (
@@ -217,7 +217,7 @@ function SawBox({ b, off, onCut }: { b: Board; off: boolean; onCut: (two: Item[]
     <Section title={t({ en: "Saw in two", ar: "قص إلى جزأين" })}>
       <Choice label={t({ en: "Across the", ar: "عبر" })} value={axis} of={[["0", t(W.w)], ["1", t(W.h)], ["2", t(W.d)]]} onChange={(v) => { setAxis(v); setAt(null); }} disabled={off} />
       <Length label={t({ en: "First part", ar: "الجزء الأول" })} value={where} min={3} max={b.size[a]} onChange={(v) => setAt(v as number)} disabled={off} />
-      <button type="button" className="pro-b pro-line" disabled={off || !two} onClick={() => two && onCut(two)}>{t({ en: "Cut (3 mm saw)", ar: "قص (منشار ٣ مم)" })}</button>
+      <button type="button" className="pro-b pro-line" disabled={off || !two} onClick={() => two && onCut(two)}>{t({ en: "Cut (3 mm saw)", ar: "قص (منشار 3 مم)" })}</button>
     </Section>
   );
 }

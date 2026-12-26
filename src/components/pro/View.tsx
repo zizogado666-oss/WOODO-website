@@ -55,7 +55,7 @@ export default function View({ state, stage, lang, unit, label, onPick, onPickAl
         {tell && <p role="status" data-tell={tell.level} dir={lang === "ar" ? "rtl" : "ltr"} className="pro-tell" style={{ left: `clamp(8px, ${tell.x + 18}px, calc(100% - 268px))`, top: Math.max(8, tell.y - 74) }}><Icon name={TELL[tell.level]} />{t(tell.text)}</p>}
         <button ref={spin} type="button" tabIndex={-1} aria-hidden className="pro-label grid h-9 w-9 cursor-grab touch-none place-items-center rounded-full bg-(--mark) text-(--mark-ink)" title={t({ en: "Drag to turn. Click for a quarter turn.", ar: "اسحب للتدوير، وانقر لربع دورة." })}><Icon name="turn" /></button>
         <div ref={barAt} dir={lang === "ar" ? "rtl" : "ltr"} className="pro-label pro-bar">{bar}</div>
-        <div className={`absolute top-5 right-5 grid h-[84px] w-[84px] place-items-center [perspective:420px] ${state.walk || state.bare || state.clean ? "invisible" : ""}`} role="group" aria-label={t({ en: "Views", ar: "زوايا العرض" })}>
+        <div className={`absolute top-5 ${lang === "ar" ? "left-5" : "right-5"} grid h-[84px] w-[84px] place-items-center [perspective:420px] ${state.walk || state.bare || state.clean ? "invisible" : ""}`} role="group" aria-label={t({ en: "Views", ar: "زوايا العرض" })}>
           <div ref={cube} className="pro-cube">{FACES.map(([v, l, tf]) => <button key={v} type="button" onClick={() => stage.current?.view(v)} style={{ transform: `${tf} translateZ(29px)` }}>{t(l)}</button>)}</div>
         </div>
       </div>

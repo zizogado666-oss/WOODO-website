@@ -64,7 +64,7 @@ function stretch(bits: Bit[], a: 0 | 1 | 2, base: number, want: number): (v: num
 export const thing: Gen = {
   defs: [
     len("w", "Width", "العرض", 3, 6000, 200), len("h", "Height", "الارتفاع", 1, 3600, 200), len("d", "Depth", "العمق", 1, 4000, 200), pick("form", "Form", "الشكل", "", [], { when: () => false } as Partial<Def>), int("lit", "Gives light", "يضيء", 0, 2, 0, { when: () => false }), yes("make", "Made in the workshop", "يُصنع في الورشة", false, { when: () => false }),
-    int("lum", "Brightness, %", "السطوع ٪", 5, 100, 100, { part: "light", when: (p) => p.lit > 0 }), pick("tone", "Colour of the light", "لون الضوء", "2700", [["2700", "2700 K, very warm", "٢٧٠٠ كلفن، دافئ جدًا"], ["3000", "3000 K, warm", "٣٠٠٠ كلفن، دافئ"], ["4000", "4000 K, neutral", "٤٠٠٠ كلفن، محايد"], ["5000", "5000 K, daylight", "٥٠٠٠ كلفن، نهاري"], ["6500", "6500 K, cool", "٦٥٠٠ كلفن، بارد"]], { part: "light", when: (p) => p.lit > 1 }),
+    int("lum", "Brightness, %", "السطوع ٪", 5, 100, 100, { part: "light", when: (p) => p.lit > 0 }), pick("tone", "Colour of the light", "لون الضوء", "2700", [["2700", "2700 K, very warm", "2700 كلفن، دافئ جدًا"], ["3000", "3000 K, warm", "3000 كلفن، دافئ"], ["4000", "4000 K, neutral", "4000 كلفن، محايد"], ["5000", "5000 K, daylight", "5000 كلفن، نهاري"], ["6500", "6500 K, cool", "6500 كلفن، بارد"]], { part: "light", when: (p) => p.lit > 1 }),
   ],
   build(p) {
     const k = new Kit(), { box, bits } = read(p.form as unknown as string), want: V3 = [p.w, p.h, p.d], to = want.map((v, i) => stretch(bits, i as 0 | 1 | 2, box[i], v));

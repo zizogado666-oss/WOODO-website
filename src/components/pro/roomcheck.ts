@@ -22,9 +22,9 @@ export function examine(r: Room): Flaw[] {
   const say = (x: Omit<Flaw, "fixes"> & { fixes?: Flaw["fixes"] }) => out.push({ fixes: [], ...x });
   // the outline
   if (n < 3) say({ key: "few", level: "stop", text: { en: "A room needs at least three walls.", ar: "الغرفة تحتاج ثلاثة حوائط على الأقل." } });
-  for (const w of ws) if (w.len < 200) say({ key: `short${w.i}`, level: "stop", wall: w.i, at: w.a, text: { en: `Wall ${W(w.i)} is only ${Math.round(w.len)} mm long. The shortest wall is 200 mm.`, ar: `حائط ${W(w.i)} طوله ${Math.round(w.len)} مم فقط. أقصر حائط ٢٠٠ مم.` }, fixes: less([w.i, (w.i + 1) % n]) });
+  for (const w of ws) if (w.len < 200) say({ key: `short${w.i}`, level: "stop", wall: w.i, at: w.a, text: { en: `Wall ${W(w.i)} is only ${Math.round(w.len)} mm long. The shortest wall is 200 mm.`, ar: `حائط ${W(w.i)} طوله ${Math.round(w.len)} مم فقط. أقصر حائط 200 مم.` }, fixes: less([w.i, (w.i + 1) % n]) });
   for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) if ((j + 1) % n !== i && cuts(ws[i].a, ws[i].b, ws[j].a, ws[j].b)) say({ key: `cross${i}-${j}`, level: "stop", wall: i, at: ws[j].a, text: { en: `Walls ${W(i)} and ${W(j)} cross each other.`, ar: `الحائطان ${W(i)} و${W(j)} يتقاطعان.` }, fixes: less([j, (i + 1) % n, i, (j + 1) % n]) });
-  if (n >= 3 && Math.abs(area(r.pts)) < 1e6) say({ key: "area", level: "stop", text: { en: "The floor is smaller than 1 m².", ar: "مساحة الأرضية أقل من ١ م²." } });
+  if (n >= 3 && Math.abs(area(r.pts)) < 1e6) say({ key: "area", level: "stop", text: { en: "The floor is smaller than 1 m².", ar: "مساحة الأرضية أقل من 1 م²." } });
   if (!out.length) for (let i = 0; i < n; i++) {
     const a = cornerAngle(r, i), off = Math.min(Math.abs(a - 90), Math.abs(a - 270));
     if (Math.abs(a - 180) < 1) say({ key: `flat${i}`, level: "warn", at: r.pts[i], text: { en: `Corner ${W(i)} lies in a straight wall, so it makes two walls out of one.`, ar: `الركن ${W(i)} على حائط مستقيم، فيقسم الحائط إلى اثنين.` }, fixes: less([i]) });
@@ -36,7 +36,7 @@ export function examine(r: Room): Flaw[] {
     if (gap > 0 && gap < both - 1 && over > 50) { const t = Math.max(70, Math.floor(gap / 2)); say({ key: `back${i}-${j}`, level: "warn", wall: i, text: { en: `Walls ${W(i)} and ${W(j)} are ${Math.round(gap)} mm apart, but together ${both} mm thick. They overlap.`, ar: `بين الحائطين ${W(i)} و${W(j)} ${Math.round(gap)} مم، وسمكهما معًا ${both} مم، فهما متداخلان.` }, fixes: gap >= 140 ? [{ label: { en: `Make both ${t} mm thick`, ar: `اجعل كلًا منهما ${t} مم` }, room: ownWall(ownWall(r, i, { t }), j, { t }) }] : [] }); } }
   if (out.some((f) => f.level === "stop")) return out; // the rest only makes sense for a real outline
   // heights
-  if (r.h < 2200) say({ key: "low", level: "warn", text: { en: `The ceiling is ${m(r.h)} high. Most people want at least 2.40 m.`, ar: `ارتفاع السقف ${mAr(r.h)}. المعتاد ٢٫٤٠ م على الأقل.` }, fixes: [{ label: { en: "Make it 2.40 m", ar: "اجعله ٢٫٤٠ م" }, room: refit({ ...r, h: 2400 }) }] });
+  if (r.h < 2200) say({ key: "low", level: "warn", text: { en: `The ceiling is ${m(r.h)} high. Most people want at least 2.40 m.`, ar: `ارتفاع السقف ${mAr(r.h)}. المعتاد 2.40 م على الأقل.` }, fixes: [{ label: { en: "Make it 2.40 m", ar: "اجعله 2.40 م" }, room: refit({ ...r, h: 2400 }) }] });
   if (r.roof && r.roof.kind !== "flat") { const b = bounds(r.pts), c: P2 = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2], y = r.roof.kind === "slope" ? Infinity : Math.min(headroom(r, r.pts), inside(r.pts, c) ? ceilingAt(r, c) : Infinity); if (y < 2100) { const drop = Math.max(20, r.h - 2300); say({ key: "roof", level: "warn", text: { en: `Under the lowered ceiling only ${m(y)} is left.`, ar: `تحت السقف الساقط يتبقى ${mAr(y)} فقط.` }, fixes: r.h >= 2400 ? [{ label: { en: `Lower it by ${Math.round(drop / 10)} cm only`, ar: `أنزله ${Math.round(drop / 10)} سم فقط` }, room: { ...r, roof: { ...r.roof, drop } } }] : [] }); } }
   // openings
   const name = (o: Opening) => openKinds[o.kind].label;

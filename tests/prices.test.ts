@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"; import { test } from "node:test";
 import { templates } from "../src/components/pro/furniture.ts"; import { newPiece } from "../src/components/pro/project.ts";
-import { amount, importPrices, priceCsv, priceList, readTable } from "../src/components/pro/pricelist.ts"; import { cutList, sheetPlan } from "../src/components/pro/workshop.ts";
+import { amount, importPrices, libraryWares, priceCsv, priceList, readTable } from "../src/components/pro/pricelist.ts"; import { wares } from "../src/components/pro/library/wares.ts"; import { cutList, sheetPlan } from "../src/components/pro/workshop.ts";
 import { costs, priceDefaults, type Prices } from "../src/components/pro/costing.ts";
 const en = (l: { en: string }) => l.en, none: Prices = { ...priceDefaults, unit: {} };
 test("the list has a line for everything any piece can ask for, and no price of its own", () => {
@@ -19,3 +19,5 @@ test("a sheet with its own size is laid out and counted on that size", () => {
   const rows = cutList([newPiece([], "wardrobe", "w")]), s = sheetPlan(rows)[0], key = `sheet:${s.m}:${s.t}`, big = sheetPlan(rows, {}, { sizes: { [key]: [3050, 2070] } }).find((x) => x.m === s.m && x.t === s.t)!;
   assert.equal(big.size.l, 3050); assert.ok(big.sheets.length + big.tooBig.length < s.sheets.length + s.tooBig.length); for (const x of big.sheets) for (const q of x.laid) assert.ok(q.x + q.l <= 3050 && q.y + q.w <= 2070);
 });
+
+test("the hardware written down beside the library is what its pieces ask for today", () => { assert.deepEqual(libraryWares(), wares, "run node scripts/library.mjs"); });

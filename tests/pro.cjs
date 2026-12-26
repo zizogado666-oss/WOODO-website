@@ -173,7 +173,7 @@ const seed = () => { if (localStorage.getItem("woodo-pro/last")) return; const i
       await type(p, panel.getByLabel("Labour hours"), "10"); await p.waitForTimeout(300); // 10 typed hours replace the estimate
       const n = await panel.locator("tbody input").count(), qty = (await panel.locator("tbody tr td:nth-child(2)").allInnerTexts()).map(parseFloat);
       for (let i = 0; i < n; i++) await type(p, panel.locator("tbody input").nth(i), "777");
-      await type(p, panel.getByLabel("Profit margin"), "50"); await p.waitForTimeout(200);
+      await p.keyboard.press("Control+,"); await p.click("[data-section=cost]"); await p.click("[data-place=profit]"); await type(p, p.locator("[data-profit] input").first(), "50"); await p.keyboard.press("Escape"); await p.waitForSelector("[data-settings]", { state: "detached" }); await p.waitForTimeout(300);
       const total = async (l) => +(await panel.locator("p", { hasText: l }).last().locator("span").last().innerText()).replace(/,/g, "");
       const cost = await total("Cost to make"), expect = qty.reduce((a, b) => a + b, 0) * 777;
       ok("the total adds up", Math.abs(cost - expect) < 80, `${cost} ${expect}`);

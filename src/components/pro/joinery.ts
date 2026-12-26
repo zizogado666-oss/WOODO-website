@@ -11,7 +11,7 @@ export const travel = (deep: number) => (RUNNERS.find((r) => r <= deep - 10) ?? 
 export function drawer(k: Kit, id: string, face: { x: number; y: number; w: number; h: number; t: number }, x0: number, x1: number, y0: number, y1: number, z: number, deep: number, face_: Partial<Part>) {
   const run = RUNNERS.find((r) => r <= deep - 10), out = (run ?? 250) * 0.75, moves = { slide: [0, 0, out] as V3 }, look = drawn(face_);
   k.add(`${id}-face`, "Drawer front", "واجهة درج", "front", [face.w, face.h, face.t], [face.x, face.y, z + face.t / 2 + (face.t > 0 ? 2 : 0)], look.shape === "flute" || look.shape === "reed" || look.shape === "vee" ? 1 : 0, ["x-", "x+", "y-", "y+"], { ...look, slide: [0, 0, out] });
-  if (!run) return k.stop("Too shallow for drawer runners. They need at least 260 mm inside.", "العمق لا يكفي لمجاري الأدراج. تحتاج ٢٦٠ مم على الأقل من الداخل.");
+  if (!run) return k.stop("Too shallow for drawer runners. They need at least 260 mm inside.", "العمق لا يكفي لمجاري الأدراج. تحتاج 260 مم على الأقل من الداخل.");
   const lv = fittings.now, under = lv === "premium" || lv === "luxury", bw = x1 - x0 - (under ? UNDER - 2 * BOX : 2 * SLIDE), bh = y1 - y0 - 6, cx = (x0 + x1) / 2, cz = z - run / 2, cy = y0 + 6 + bh / 2;
   if (bh < 50) return k.stop("The drawers are too low to hold a box. Use fewer drawers or a taller space.", "الأدراج منخفضة جدًا. قلّل عددها أو زد الارتفاع.");
   for (const [s, a] of [["l", -1], ["r", 1]] as const) k.add(`${id}-side-${s}`, "Drawer side", "جنب درج", "inner", [BOX, bh, run], [cx + a * (bw / 2 - BOX / 2), cy, cz], 2, ["y+"], moves);
@@ -43,17 +43,17 @@ export function handle(k: Kit, id: string, style: string, x: number, y: number, 
     k.need(style === "bar" && L === 160 ? "bar" : `bar-${Math.round(L)}`, `Bar handle, ${Math.round(L)} mm`, `مقبض طولي ${Math.round(L)} مم`, 1);
   } else if (style === "knob" || (style === "cup" && upright)) {
     metal("", "Knob", "مقبض دائري", [28, 28, 14], [x, y, z + 21], { ...rod(2), pose: "knob" }); metal("-a", "Knob stem", "ساق مقبض", [12, 12, 16], [x, y, z + 7], { ...rod(2), ...small, pose: "post" });
-    k.need("knob", "Knob, 28 mm", "مقبض دائري ٢٨ مم", 1);
+    k.need("knob", "Knob, 28 mm", "مقبض دائري 28 مم", 1);
   } else if (style === "tee") {
     metal("", "T-knob", "مقبض حرف T", upright ? [10, 56, 10] : [56, 10, 10], [x, y, z + 28], rod(upright ? 1 : 0)); metal("-a", "Knob stem", "ساق مقبض", [9, 9, 24], [x, y, z + 12], { ...rod(2), ...small, pose: "post" });
-    k.need("tee", "T-knob, 56 mm", "مقبض حرف T، ٥٦ مم", 1);
+    k.need("tee", "T-knob, 56 mm", "مقبض حرف T، 56 مم", 1);
   } else if (style === "cup") {
     metal("", "Cup pull", "مقبض نصف دائرة", [96, 40, 26], [x, y, z + 13], { shape: "ware", pose: "cup" });
-    k.need("cup", "Cup pull, 96 mm", "مقبض نصف دائرة ٩٦ مم", 1);
+    k.need("cup", "Cup pull, 96 mm", "مقبض نصف دائرة 96 مم", 1);
   } else if (style === "tab") {
     metal("", "Leather strap", "سير جلد", [130, 24, 3], [x, y, z + 1.6], { shape: "bend", k: -16, fixed: { m: "leather", f: "raw" }, ...(upright ? { tilt: [0, 0, 90] as V3 } : {}) });
     for (const [n, a] of [["a", -1], ["b", 1]] as const) metal(`-${n}`, "Strap screw", "برغي السير", [11, 11, 5], [x + (upright ? 0 : a * 56), y + (upright ? a * 56 : 0), z + 4.4], { ...rod(2), ...small });
-    k.need("strap-pull", "Leather strap handle, 130 mm", "مقبض سير جلد ١٣٠ مم", 1);
+    k.need("strap-pull", "Leather strap handle, 130 mm", "مقبض سير جلد 130 مم", 1);
   } else if (style === "edge") { // a folded plate over the edge that opens
     if (!s) upright = false; // a pull-out opens towards you, so its edge pull goes on top
     const L = Math.round(Math.min(160, (upright ? fh : fw) * 0.6)), away = (fh - L) / 2 - 20, up = front.pos[1] + Math.max(-away, Math.min(away, y - front.pos[1])), X = front.pos[0] + (s * fw) / 2, Y = front.pos[1] + fh / 2;
@@ -72,7 +72,7 @@ export function handle(k: Kit, id: string, style: string, x: number, y: number, 
 export const hingesFor = (h: number) => (h <= 900 ? 2 : h <= 1600 ? 3 : h <= 2000 ? 4 : 5);
 
 /* ---------- Door and drawer faces ---------- */
-export const FLUTED: Partial<Part> = { shape: "flute", note: { en: "Fluted face, 20 mm pitch", ar: "وجه مضلع، كل ٢٠ مم" } };
+export const FLUTED: Partial<Part> = { shape: "flute", note: { en: "Fluted face, 20 mm pitch", ar: "وجه مضلع، كل 20 مم" } };
 const RAILS: Record<string, number> = { shaker: 65, slim: 18, raised: 70, louvre: 55, alu: 20, champagne: 20 }, OPEN = ["shaker", "slim", "alu", "champagne"], alu = (f: string) => f === "alu" || f === "champagne", str = (v: unknown) => v as string;
 export const PANES: Record<string, { m: string; en: string; ar: string; t: number }> = { clear: { m: "glass", en: "Clear glass", ar: "زجاج شفاف", t: 4 }, reeded: { m: "glass-flute", en: "Fluted glass", ar: "زجاج مضلع", t: 4 }, smoke: { m: "glass-smoke", en: "Smoked glass", ar: "زجاج مدخن", t: 4 }, bronze: { m: "glass-bronze", en: "Bronze glass", ar: "زجاج برونز", t: 4 }, frost: { m: "glass-frost", en: "Frosted glass", ar: "زجاج مصنفر", t: 4 }, mirror: { m: "mirror", en: "Mirror", ar: "مرآة", t: 4 }, cane: { m: "cane", en: "Woven cane", ar: "خيزران منسوج", t: 3 } };
 /** The choice of door and drawer face. */
@@ -86,12 +86,12 @@ export const seeThrough = (p: P) => OPEN.includes(str(p.frame)) && (alu(str(p.fr
 export const faced = (p: P): Partial<Part> => {
   if (p.flute) return FLUTED;
   const f = str(p.frame), k = RAILS[f] ?? 0, pane = PANES[str(p.fill)] ?? (alu(f) ? PANES.smoke : null);
-  if (f === "vee") return { shape: "vee", k: 100, note: { en: "V-grooves every 100 mm, 3 mm deep", ar: "خطوط غائرة كل ١٠٠ مم بعمق ٣ مم" } };
-  if (f === "ribbed") return { shape: "reed", k: 12, note: { en: "Ribbed face, 12 mm pitch", ar: "وجه بأضلاع كل ١٢ مم" } };
-  if (f === "scallop") return { shape: "reed", k: -32, note: { en: "Hollowed face, 32 mm pitch", ar: "وجه بتجاويف كل ٣٢ مم" } };
+  if (f === "vee") return { shape: "vee", k: 100, note: { en: "V-grooves every 100 mm, 3 mm deep", ar: "خطوط غائرة كل 100 مم بعمق 3 مم" } };
+  if (f === "ribbed") return { shape: "reed", k: 12, note: { en: "Ribbed face, 12 mm pitch", ar: "وجه بأضلاع كل 12 مم" } };
+  if (f === "scallop") return { shape: "reed", k: -32, note: { en: "Hollowed face, 32 mm pitch", ar: "وجه بتجاويف كل 32 مم" } };
   if (f === "raised") return { shape: "raised", k, note: { en: `Frame ${k} mm, raised centre panel`, ar: `إطار ${k} مم وحشوة بارزة` } };
-  if (f === "louvre") return { shape: "louvre", k, note: { en: `Frame ${k} mm, sloping slats every 34 mm`, ar: `إطار ${k} مم وشرائح مائلة كل ٣٤ مم` } };
-  if (k && pane && OPEN.includes(f)) return { shape: "frame", k, note: alu(f) ? { en: `Aluminium frame, ${k} mm, made to size`, ar: `إطار ألومنيوم ${k} مم حسب المقاس` } : { en: `Open frame, ${k} mm, with an 8 mm rebate`, ar: `إطار مفتوح ${k} مم بمجرى ٨ مم` }, pane: { look: { m: pane.m, f: "raw" }, name: pane, t: pane.t }, ...(alu(f) ? { pose: "mitre", fixed: { m: f === "alu" ? "alu-black" : "champagne", f: "raw" } } : {}) };
+  if (f === "louvre") return { shape: "louvre", k, note: { en: `Frame ${k} mm, sloping slats every 34 mm`, ar: `إطار ${k} مم وشرائح مائلة كل 34 مم` } };
+  if (k && pane && OPEN.includes(f)) return { shape: "frame", k, note: alu(f) ? { en: `Aluminium frame, ${k} mm, made to size`, ar: `إطار ألومنيوم ${k} مم حسب المقاس` } : { en: `Open frame, ${k} mm, with an 8 mm rebate`, ar: `إطار مفتوح ${k} مم بمجرى 8 مم` }, pane: { look: { m: pane.m, f: "raw" }, name: pane, t: pane.t }, ...(alu(f) ? { pose: "mitre", fixed: { m: f === "alu" ? "alu-black" : "champagne", f: "raw" } } : {}) };
   return k ? { shape: "shaker", k, note: { en: `Framed face, ${k} mm frame, centre 6 mm deep`, ar: `واجهة بإطار ${k} مم وعمق 6 مم` } } : {};
 };
 /** Drawers keep a solid front: glass and louvres are for doors. */

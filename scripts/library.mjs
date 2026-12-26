@@ -31,5 +31,6 @@ else {
   const ok = (l) => l.filter((x) => x.row.usable).length, tally = { products: rows.length, usable: ok(rows), models: ok(distinct), strict: ok(strict), pictures: rows.filter((x) => x.row.picture).length };
   writeFileSync(new URL("../docs/library-manifest.json", import.meta.url), `{\n"about": "Written by scripts/library.mjs from the shapes themselves. models: products whose line drawing from three sides, with size and colour taken out, differs from every other. strict: the same after every setting a person can change on a cabinet counts as one model.",\n"tally": ${JSON.stringify(tally)},\n"products": [\n${rows.map((x) => JSON.stringify(x.row)).join(",\n")}\n]\n}\n`);
   writeFileSync(new URL("library/tally.ts", B), `/* Written by scripts/library.mjs. Do not edit. */\nexport const tally = ${JSON.stringify(tally)};\nexport const variantOf: Record<string, string> = ${JSON.stringify(Object.fromEntries(rows.flatMap((x) => (x.row.variantOf ? [[x.row.id, x.row.variantOf]] : []))))};\n`);
+  const { libraryWares } = await import(new URL("pricelist.ts", B)); writeFileSync(new URL("library/wares.ts", B), `/* Written by scripts/library.mjs. Do not edit. */\nexport const wares: [string, string, string][] = ${JSON.stringify(libraryWares()).replaceAll("],[", "],\n[")};\n`);
   console.log(tally); for (const f of flaws) console.log(f);
 }

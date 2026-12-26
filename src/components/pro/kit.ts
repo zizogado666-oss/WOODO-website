@@ -86,7 +86,7 @@ export class Kit implements Build {
     this.parts.push({ key, name: { en, ar }, role, shape: "box", size, pos, grain, band, ...x });
     if (!pane) return;
     const [w, h, d] = size, hole = Math.max(4, 2 * Math.min(x.k ?? 0, w / 3, h / 3) - 16); // it sits 8 mm into the rebate on every side
-    this.parts.push({ key: `${key}-pane`, name: pane.name, role: "glass", shape: "box", size: [Math.max(1, w - hole), Math.max(1, h - hole), pane.t], pos: [pos[0], pos[1], pos[2] - d / 2 + 6 + pane.t / 2], grain: 1, fixed: pane.look, swing: x.swing, slide: x.slide, tilt: x.tilt, note: { en: "Sits in an 8 mm rebate", ar: "يستقر في مجرى ٨ مم" } });
+    this.parts.push({ key: `${key}-pane`, name: pane.name, role: "glass", shape: "box", size: [Math.max(1, w - hole), Math.max(1, h - hole), pane.t], pos: [pos[0], pos[1], pos[2] - d / 2 + 6 + pane.t / 2], grain: 1, fixed: pane.look, swing: x.swing, slide: x.slide, tilt: x.tilt, note: { en: "Sits in an 8 mm rebate", ar: "يستقر في مجرى 8 مم" } });
   }
   need(key: string, en: string, ar: string, qty: number, per?: "m") {
     if (qty <= 0) return;

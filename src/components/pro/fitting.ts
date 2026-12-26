@@ -54,13 +54,13 @@ export function fitInto(a: Appliance, host: Item, items: Item[], r: Room | null,
   if (p.h < tallNeed) return no(`${A.en} needs a cabinet at least ${cm(tallNeed)} high. ${name} is ${cm(p.h)}.`, `${A.ar} يحتاج وحدة ارتفاعها ${cmA(tallNeed)} على الأقل. ${name} ارتفاعها ${cmA(p.h)}.`, id);
   if ((a.slot === "micro" || a.slot === "warm") && zone === "tall" && !["tower", "duo"].includes(kind)) return a.slot === "warm" ? no("A warming drawer goes under an oven. Put the oven in first.", "درج التسخين مكانه تحت الفرن. ضع الفرن أولًا.", id) : no("In a tall unit the microwave goes above an oven. Put the oven in first.", "في العمود الطويل يوضع الميكروويف فوق الفرن. ضع الفرن أولًا.", id);
   const second = kind === "duo" ? appliance(p.app2 as unknown as string) : undefined; if (second && second.slot !== a.slot && (a.slot === "micro" || a.slot === "warm")) return no(`This unit already holds ${second.label.en.toLowerCase()} with its oven. Take that out first.`, `هذه الوحدة فيها ${second.label.ar} مع الفرن. أخرجه أولًا.`, id);
-  if (a.slot === "oven" && zone === "tall" && a.w[0] > 700) return no("Tall units hold 60 cm ovens. Put this one into a base unit.", "الأعمدة الطويلة تحمل أفران ٦٠ سم. ضع هذا في وحدة سفلية.", id);
+  if (a.slot === "oven" && zone === "tall" && a.w[0] > 700) return no("Tall units hold 60 cm ovens. Put this one into a base unit.", "الأعمدة الطويلة تحمل أفران 60 سم. ضع هذا في وحدة سفلية.", id);
 
   const w = p.w, want = widthFor(a, t), free = a.slot === "hob" || a.slot === "sink", sinkHere = over?.slot === "sink", others = items.filter((i) => i.id !== id && i.id !== drop);
   if (a.slot === "sink" && (kind === "dish" || kind === "wine")) return no("The machine here needs all of this space. Put the sink in the unit beside it.", "الجهاز هنا يحتاج هذا المكان كله. ضع الحوض في الوحدة المجاورة.", id);
   if (a.slot === "sink" && kind === "oven") return no("Water and wiring do not go over an oven. Put the sink in another unit.", "لا يوضع حوض ماء فوق فرن. ضع الحوض في وحدة أخرى.", id);
   if (a.slot === "hob" && (kind === "dish" || kind === "wine")) return no("A hob may not sit over this machine. Choose the unit beside it.", "لا يوضع بوتاجاز فوق هذا الجهاز. اختر الوحدة المجاورة.", id);
-  if (a.slot === "hob" && kind === "oven" && a.w[0] > w - 2 * t) return no(`${A.en} needs ${cm(a.w[0])} between the sides, and this oven unit has ${cm(w - 2 * t)}. Use a 60 cm hob.`, `${A.ar} يحتاج ${cmA(a.w[0])} بين الجنبين وهذه الوحدة فيها ${cmA(w - 2 * t)}. استخدم بوتاجاز ٦٠ سم.`, id);
+  if (a.slot === "hob" && kind === "oven" && a.w[0] > w - 2 * t) return no(`${A.en} needs ${cm(a.w[0])} between the sides, and this oven unit has ${cm(w - 2 * t)}. Use a 60 cm hob.`, `${A.ar} يحتاج ${cmA(a.w[0])} بين الجنبين وهذه الوحدة فيها ${cmA(w - 2 * t)}. استخدم بوتاجاز 60 سم.`, id);
 
   /** What the cabinet becomes at a given width. */
   const main = (width: number, keep: string): Raw => {
@@ -154,7 +154,7 @@ const wallName = (n: number) => ({ en: `${cm(n)} wall`, ar: `حائط ${cmA(n)}`
 /** One corner unit, made to measure and joined to what stands beside it. `j` is the wall that starts at the corner. */
 export function makeCorner(kind: CornerKind, j: number, zone: Zone | "robe", items: Item[], r: Room, names: Names, fresh: (tpl: string, raw: Raw) => Piece = (tpl, raw) => newPiece(items, tpl, names(template(tpl)!.label), raw)): Verdict {
   const walls = wallsOf(r), A = walls[j], B = walls[(j + walls.length - 1) % walls.length]; if (!A) return no("Choose a corner first.", "اختر ركنًا أولًا.");
-  if (!squareCorners(r).includes(j)) return no("This corner is not a right angle that points outwards. Corner units are made for 90° corners.", "هذا الركن ليس زاوية قائمة خارجية. وحدات الركن تُصنع لزوايا ٩٠ درجة.");
+  if (!squareCorners(r).includes(j)) return no("This corner is not a right angle that points outwards. Corner units are made for 90° corners.", "هذا الركن ليس زاوية قائمة خارجية. وحدات الركن تُصنع لزوايا 90 درجة.");
   const like = items.find((i): i is Piece => zoneOf(i) === (zone === "robe" ? null : zone) && i.kind === "piece" && ["unit", "elbow"].includes(genOf(i))), look = (it: Piece): Piece => { if (!like) return it; const p = paramsOf(like) as unknown as Raw, raw = { ...it.raw }; for (const k of ["bh", "t", "handle", "flute", "frame"]) if (p[k] !== undefined) raw[k] = p[k]; if (genOf(like) === "unit") { raw.h = p.h; raw[genOf(it) === "elbow" ? "leg" : "d"] = p.d; } else { raw.h = p.h; raw[genOf(it) === "elbow" ? "leg" : "d"] = p.leg; } return { ...it, raw, looks: like.looks }; };
   const blind = kind.startsWith("blind"), sizes = blind ? [1100, 1000] : zone === "wall" ? [600, 650] : zone === "robe" ? [1200, 1100, 1000] : [900, 850, 800]; let why: Verdict | null = null;
   for (const size of sizes) {

@@ -93,10 +93,10 @@ export function badShape(pts: P2[]): L | null {
   if (pts.length < 3) return { en: "A room needs at least three corners.", ar: "الغرفة تحتاج ثلاثة أركان على الأقل." };
   for (let i = 0; i < pts.length; i++) {
     const a = pts[i], b = pts[(i + 1) % pts.length];
-    if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 200) return { en: "Two corners are less than 20 cm apart.", ar: "ركنان بينهما أقل من ٢٠ سم." };
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 200) return { en: "Two corners are less than 20 cm apart.", ar: "ركنان بينهما أقل من 20 سم." };
     for (let j = i + 2; j < pts.length; j++) if ((j + 1) % pts.length !== i && cuts(a, b, pts[j], pts[(j + 1) % pts.length])) return { en: "Two walls cross each other.", ar: "حائطان يتقاطعان." };
   }
-  return area(pts) < 1e6 ? { en: "The floor is smaller than 1 m².", ar: "مساحة الأرضية أقل من ١ م²." } : null;
+  return area(pts) < 1e6 ? { en: "The floor is smaller than 1 m².", ar: "مساحة الأرضية أقل من 1 م²." } : null;
 }
 /** Moves a wall outwards by `by` mm, keeping its neighbours straight. This is what dragging a wall on the plan does. */
 export function pushWall(pts: P2[], i: number, by: number): P2[] {

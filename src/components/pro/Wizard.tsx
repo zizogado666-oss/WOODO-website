@@ -110,7 +110,7 @@ export default function Wizard({ setup, tall, items: had, unit, onUnit, onClose,
         </div>)}
 
         {at === "size" && beside(plan(true), <div className="grid gap-5">
-          {title({ en: "How big is it?", ar: "ما مقاسها؟" }, { en: "Drag walls and corners on the plan, or type the inside sizes. A sum such as 320+45 works too.", ar: "اسحب الحوائط والأركان على المسقط أو اكتب المقاسات الداخلية. يمكنك كتابة عملية مثل ٣٢٠+٤٥." })}
+          {title({ en: "How big is it?", ar: "ما مقاسها؟" }, { en: "Drag walls and corners on the plan, or type the inside sizes. A sum such as 320+45 works too.", ar: "اسحب الحوائط والأركان على المسقط أو اكتب المقاسات الداخلية. يمكنك كتابة عملية مثل 320+45." })}
           <div className="grid gap-2">
             <Choice label={t({ en: "Units", ar: "الوحدة" })} value={unit} of={units.map((u) => [u, t(unitName[u])])} onChange={onUnit} />
             <Length label={t({ en: "Length", ar: "الطول" })} value={w} min={900} max={30000} onChange={(v) => size(v as number, d)} />

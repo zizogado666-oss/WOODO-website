@@ -1,12 +1,11 @@
 "use client";
 import type { Demo } from "./demos";
 import Examples from "./Examples";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useRef, useState } from "react";
 import type { L } from "@/lib/i18n";
 import Modal from "../Modal";
-import { Choice, Icon, IconButton, useT, type IconName } from "./bits";
+import { Icon, IconButton, useT, type IconName } from "./bits";
 import { STAGES, type Client, type Project, type Stage_ } from "./project";
-import type { Stage } from "./stage";
 import ProjectList from "./ProjectList";
 
 export const Head = ({ title, onClose }: { title: string; onClose: () => void }) => { const t = useT(); return <div className="flex items-center justify-between border-b border-(--line) py-2 ps-5 pe-2"><h2 className="font-display text-[20px]">{title}</h2><IconButton icon="close" label={t({ en: "Close", ar: "إغلاق" })} onClick={onClose} /></div>; };

@@ -33,7 +33,7 @@ export function Ask({ commands, products, read, onAsk, onClose }: { commands: Co
 const HOW: { title: L; of: [L, L, string?][] }[] = [
   { title: { en: "Start", ar: "البداية" }, of: [
     [{ en: "Start from a room", ar: "البدء من غرفة" }, { en: "Choose the room, type its sizes, add doors and windows, then let the studio suggest a layout or add pieces yourself.", ar: "اختر الغرفة واكتب مقاساتها وأضف الأبواب والشبابيك، ثم دع الاستوديو يقترح توزيعًا أو أضف القطع بنفسك." }, "room"],
-    [{ en: "Tell the studio in words", ar: "اطلب من الاستوديو بالكلام" }, { en: "Press Ctrl+K and type, for example, “Create a 3 meter wardrobe with sliding doors”.", ar: "اضغط Ctrl+K واكتب مثلًا «أضف دولاب ٣ متر بأبواب جرارة»." }, "find"],
+    [{ en: "Tell the studio in words", ar: "اطلب من الاستوديو بالكلام" }, { en: "Press Ctrl+K and type, for example, “Create a 3 meter wardrobe with sliding doors”.", ar: "اضغط Ctrl+K واكتب مثلًا «أضف دولاب 3 متر بأبواب جرارة»." }, "find"],
     [{ en: "Open an earlier project", ar: "فتح مشروع سابق" }, { en: "Projects keeps every design saved in this browser, with its versions.", ar: "«المشاريع» تحفظ كل التصاميم في هذا المتصفح مع نسخها." }, "projects"]] },
   { title: { en: "Change a design", ar: "تعديل التصميم" }, of: [
     [{ en: "Change a size", ar: "تغيير المقاس" }, { en: "Choose a piece and type over a measurement in the drawing, or use the panel on the right.", ar: "اختر قطعة واكتب فوق المقاس داخل الرسم أو استخدم اللوحة الجانبية." }, "p-right"],

@@ -40,7 +40,7 @@ export default function Lights({ items, ids, room, onTry, onRoom, onNote, spare,
           <div className="flex items-center justify-between"><strong className="font-medium">{t({ en: `Circuit ${c.ring}`, ar: `دائرة ${c.ring}` })}</strong>{room && <Check label={t({ en: "On", ar: "تعمل" })} value={!l?.off?.includes(c.ring)} onChange={() => flip(c.ring)} />}</div>
           <p className="text-(--dim)">{t({ en: `${c.runs} ${c.runs === 1 ? "light" : "lights"}${c.mm ? `, ${(c.mm / 1000).toFixed(1)} m of strip` : ""}, ${c.watts.toFixed(0)} W`, ar: `${c.runs} إضاءة${c.mm ? `، ${(c.mm / 1000).toFixed(1)} م شريط` : ""}، ${c.watts.toFixed(0)} وات` })}</p>
           <p className="text-(--dim)">{c.ctrl.map((x) => t(controls[x])).join(t({ en: ", ", ar: "، " }))}</p>
-          {c.drivers.length > 0 && <p>{t({ en: `Driver: ${c.drivers.map((d) => `${d.qty > 1 ? `${d.qty} × ` : ""}${d.w} W, 24 V`).join(" and ")}`, ar: `المحول: ${c.drivers.map((d) => `${d.qty > 1 ? `${d.qty} × ` : ""}${d.w} وات، ٢٤ فولت`).join(" و")}` })}</p>}
+          {c.drivers.length > 0 && <p>{t({ en: `Driver: ${c.drivers.map((d) => `${d.qty > 1 ? `${d.qty} × ` : ""}${d.w} W, 24 V`).join(" and ")}`, ar: `المحول: ${c.drivers.map((d) => `${d.qty > 1 ? `${d.qty} × ` : ""}${d.w} وات، 24 فولت`).join(" و")}` })}</p>}
           {c.mixed && <p className="text-(--alert)">{t({ en: "Lights on this circuit ask for different switches. Give them one switch, or separate circuits.", ar: "إضاءات هذه الدائرة تطلب مفاتيح مختلفة. اختر مفتاحًا واحدًا أو افصل الدوائر." })}</p>}
         </li>)}</ul>
         <Num label={t({ en: "Driver kept in reserve, %", ar: "نسبة الاحتياطي في المحول %" })} value={spare} min={0} max={60} onChange={onSpare} />

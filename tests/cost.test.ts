@@ -6,6 +6,7 @@ import { hoursOf, setRule, shopDefaults, steps } from "../src/components/pro/mak
 import { newBoard, newPiece, type Item, type Piece } from "../src/components/pro/project.ts";
 import { importPrices, newPrice, priceCsv, priceList } from "../src/components/pro/pricelist.ts";
 import { newRoom, type Room } from "../src/components/pro/room.ts";
+import { rebase } from "../src/components/pro/money.ts";
 import { actual, assumptions, doubles, effect, gapOf, moved, pricesOn, readSnap, roomFacts, snapOf, stages_, sums, type Paid } from "../src/components/pro/roomcost.ts";
 import { roomOf } from "../src/components/pro/rooms.ts";
 import { design } from "../src/components/pro/auto.ts";
@@ -94,4 +95,18 @@ test("the old single price for delivery and installation keeps its total", async
   const box = new Map<string, string>(); (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v), removeItem: (k: string) => box.delete(k) }; const { loadPrices, savePrices } = await import("../src/components/pro/store.ts");
   box.set("woodo-pro/prices", JSON.stringify({ unit: { delivery: { v: 700, on } }, waste: 20 })); const p = loadPrices(), c = costs({ items: [piece("kbase")], hours: 1 }, p); near(c.direct, 700); assert.ok(line(c, "labour:site")!.each === 0); const { "labour:site": _, ...unit } = p.unit; void _; savePrices({ ...p, unit }); assert.equal(loadPrices().unit["labour:site"], undefined);
   savePrices({ ...p, cur: "SAR", rates: { USD: { rate: 3.75, on } }, wastes: { stone: 12 }, base: "make", skip: ["waste"], extras: [{ id: "a", name: "Rent", by: "hour", block: "overhead" }], scope: { shell: true }, day: 9 }); const q = loadPrices(); assert.deepEqual([q.cur, q.rates!.USD.rate, q.wastes, q.base, q.skip, q.extras!.length, q.scope, q.day], ["SAR", 3.75, { stone: 12 }, "make", ["waste"], 1, { bought: true, decor: false, shell: true }, 9]);
+});
+
+test("changing the currency of the totals converts what was typed and keeps what each price was given in", () => {
+  const p: Prices = { ...priceDefaults, unit: { a: { v: 100, on: "2026-01-01", was: [{ v: 80, on: "2025-01-01" }] }, b: { v: 3, on: "2026-01-01", cur: "USD" }, c: { v: 7, on: "2026-01-01", cur: "EUR" } } as Prices["unit"], rates: { USD: { rate: 50, on: "2026-01-01" }, EUR: { rate: 55, on: "2026-01-01" } } };
+  const q = rebase(p, "USD", 0.02, "2026-02-01"), v = (x: Prices, k: string) => eachOf(x.unit[k], x)!; assert.equal(q.cur, "USD"); for (const k of ["a", "b", "c"]) assert.ok(Math.abs(v(q, k) - v(p, k) * 0.02) < 1e-9, k); assert.equal(q.unit.a.cur, "EGP"); assert.equal(q.unit.a.was![0].cur, "EGP"); assert.equal(q.unit.b.cur, undefined);
+  const back = rebase(q, "EGP", 50, "2026-02-02"); for (const k of ["a", "b", "c"]) assert.ok(Math.abs(v(back, k) - v(p, k)) < 1e-9, `${k} back`); assert.equal(back.cur, undefined); assert.equal(rebase(p, "EGP", 9, "x"), p);
+});
+test("a full backup brings back what is gone, keeps what is here, and never replaces a project", async () => {
+  const { backupAll, readWhole, restoreAll } = await import("../src/components/pro/store.ts"), box = new Map<string, string>(), P = "woodo-pro/p/", names = () => [...box.keys()].filter((k) => k.startsWith(P)).map((k) => JSON.parse(box.get(k)!).name).sort();
+  (globalThis as { localStorage?: unknown }).localStorage = new Proxy({ getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, String(v)), removeItem: (k: string) => void box.delete(k), key: (i: number) => [...box.keys()][i] ?? null, get length() { return box.size; } }, { ownKeys: () => [...box.keys()], getOwnPropertyDescriptor: (_, k) => ({ configurable: true, enumerable: true, value: box.get(String(k)) }) });
+  const one = (id: string, name: string, w = 600) => box.set(P + id, JSON.stringify({ v: 1, id, name, unit: "cm", updated: 1, hours: 0, versions: [], items: [newPiece([], "kbase", "Base", { w })] })); one("a", "One"); one("b", "Two"); box.set("woodo-pro/prices", JSON.stringify({ ...priceDefaults, margin: 33 }));
+  const w = readWhole(backupAll())!; assert.equal(w.projects, 2); box.delete(P + "a"); one("b", "Two changed", 900); box.set("woodo-pro/prices", JSON.stringify({ ...priceDefaults, margin: 10 })); const r = restoreAll(w, false, (n) => `${n}, back`);
+  assert.deepEqual([r.added, r.copied, r.failed], [1, 1, 0]); assert.deepEqual(names(), ["One", "Two changed", "Two, back"]); assert.equal(JSON.parse(box.get("woodo-pro/prices")!).margin, 10, "prices stay unless asked"); restoreAll(w, true, (n) => n); assert.equal(JSON.parse(box.get("woodo-pro/prices")!).margin, 33);
+  assert.equal(readWhole("{}"), null); assert.equal(readWhole("not a file"), null);
 });

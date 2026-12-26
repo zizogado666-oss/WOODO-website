@@ -134,7 +134,7 @@ function lay(r: Room, had: Item[], plan: { shape: Shape; walls: number[]; corner
       const best = all.sort((a, b) => b.v - a.v).slice(0, 60).find((x) => !faults(x.it, items, r).length); // the nearest spot to the worktop that nothing spoils
       if (best) { add(best.it); isle = true; break out; }
     }
-    if (!isle) { short++; notes.push(plan.shape === "island" ? { en: "No island: this room cannot keep 1 m to the cabinets and 80 cm to the walls.", ar: "بلا جزيرة: الغرفة لا تترك مترًا أمام الوحدات و٨٠ سم عند الجدران." } : { en: "No peninsula: this room cannot keep 1 m clear beside one.", ar: "بلا شبه جزيرة: الغرفة لا تترك مترًا خاليًا بجوارها." }); }
+    if (!isle) { short++; notes.push(plan.shape === "island" ? { en: "No island: this room cannot keep 1 m to the cabinets and 80 cm to the walls.", ar: "بلا جزيرة: الغرفة لا تترك مترًا أمام الوحدات و80 سم عند الجدران." } : { en: "No peninsula: this room cannot keep 1 m clear beside one.", ar: "بلا شبه جزيرة: الغرفة لا تترك مترًا خاليًا بجوارها." }); }
   }
   const mine = items.filter((i) => !had.includes(i) && zoneOf(i) === "base").map((i) => i.id); items = retop(had, items, [...mine, ...items.filter((i) => zoneOf(i) === "base" && genOf(i) !== "cabinet").map((i) => i.id)]);
   const run = items.filter((i) => zoneOf(i) === "base").reduce((n, i) => n + (genOf(i) === "elbow" ? 1200 : paramsOf(i).w), 0), walls = plan.walls.length;

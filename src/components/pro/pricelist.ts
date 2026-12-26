@@ -9,6 +9,7 @@ import { allMaterials, customs, finish, type Look } from "./materials.ts";
 import { costs, FOAM, jobs, PER as UNITS, type Price, type Prices, type Way } from "./costing.ts";
 import { fixingLines, machines, OPS, stations } from "./making.ts";
 import { csv, hardware } from "./workshop.ts";
+import { wares } from "./library/wares.ts";
 
 /* The owner's price list: a line for everything the studio can use. Every price starts empty and is typed or brought in by the owner. */
 export type Kind = "sheet" | "wood" | "edge" | "stone" | "ware" | "light" | "app" | "bought" | "finish" | "work" | "room" | "own";
@@ -17,6 +18,8 @@ export type Item_ = { key: string; kind: Kind; name: L; per: L; /** Used by the 
 const THICK = [3, 6, 9, 12, 16, 18, 20, 25], PER = UNITS;
 const kindOf = (key: string): Kind => { const k = key.split(":")[0]; return k === "ware" ? (key.startsWith("ware:app:") ? "app" : /^ware:(led-|light:|lamp:)/.test(key) ? "light" : "ware") : ({ sheet: "sheet", solid: "wood", band: "edge", finish: "finish", labour: "work", op: "work", machine: "work", scrap: "work", pack: "work", delivery: "work", item: "bought", own: "own", floor: "room", wall: "room", ceil: "room", skirt: "room", open: "room" } as Record<string, Kind>)[k] ?? "stone"; };
 const PER_BY = { hour: PER.hour, day: PER.day, floor: PER.m2, board: PER.m2, job: PER.order, piece: PER.each, count: PER.each, make: PER.pct, work: PER.pct };
+/** Whatever hardware any piece in the library asks for, with every choice it offers for handles and doors. It builds each piece eight times, which takes seconds, so scripts/library.mjs writes the answer down in library/wares.ts and a test compares the two. */
+export const libraryWares = () => hardware(templates.filter((t) => !t.prop).flatMap((t) => ([{}, { handle: "knob" }, { handle: "none" }, { sliding: true }, { inside: "trays" }, { fittings: "essential" }, { fittings: "premium" }, { fittings: "luxury" }] as Raw[]).map((raw) => newPiece([], t.id, t.id, raw)))).filter((w) => !w.key.startsWith("app:")).map((w): [string, string, string] => [w.key, w.name.en, w.name.ar]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
 let known: Omit<Item_, "used">[] | null = null, knew = "";
 function all() {
   const mine = customs.map((c) => c.id + c.name + c.kind).join(); if (known && knew === mine) return known; knew = mine; const materials = allMaterials(), out: Omit<Item_, "used">[] = [], add = (key: string, name: L, per: L) => out.push({ key, kind: kindOf(key), name, per });
@@ -27,9 +30,7 @@ function all() {
   for (const m of materials) if (m.kind === "metal") add(`metal:${m.id}`, { en: `Metal work, ${m.label.en}`, ar: `شغل معادن، ${m.label.ar}` }, PER.kg);
   for (const m of materials) if (m.kind === "other" && !["led", "leaf", "screen"].includes(m.id)) add(`other:${m.id}`, m.label, PER.m2);
   add("foam", FOAM, PER.m3);
-  // Hardware: whatever any piece in the catalogue asks for, with every choice it offers for handles and doors
-  const tries = templates.filter((t) => !t.prop).flatMap((t) => ([{}, { handle: "knob" }, { handle: "none" }, { sliding: true }, { inside: "trays" }, { fittings: "essential" }, { fittings: "premium" }, { fittings: "luxury" }] as Raw[]).map((raw) => newPiece([], t.id, t.id, raw)));
-  for (const w of hardware(tries)) if (!w.key.startsWith("app:")) add(`ware:${w.key}`, w.name, PER.each);
+  for (const [key, en, ar] of wares) add(`ware:${key}`, { en, ar }, PER.each);
   for (const w of fixingLines()) add(`ware:${w.key}`, w.name, PER.each);
   for (const w of lightLines()) add(`ware:${w.key}`, w.name, w.per ? PER.m : PER.each);
   for (const a of appliances) add(`ware:app:${a.id}`, a.label, PER.each);
@@ -59,7 +60,7 @@ export function readTable(text: string): string[][] {
   for (let i = 0; i < src.length; i++) { const c = src[i]; if (quoted) { if (c === '"' && src[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') quoted = false; else cell += c; } else if (c === '"') quoted = true; else if (c === sep) { rows[rows.length - 1].push(cell); cell = ""; } else if (c === "\n") { rows[rows.length - 1].push(cell); cell = ""; rows.push([]); } else if (c !== "\r") cell += c; }
   rows[rows.length - 1].push(cell); return rows.filter((r) => r.some((x) => x.trim()));
 }
-/** A typed number, or null. "1,250.5" and "١٢٥٠" are fine; words and negatives are not. */
+/** A typed number, or null. "1,250.5" and "1250" are fine; words and negatives are not. */
 export function amount(v: string): number | null { const s = v.trim().replace(/[٠-٩]/g, (d) => `${"٠١٢٣٤٥٦٧٨٩".indexOf(d)}`).replace(/٫/g, ".").replace(/[,٬\s]/g, ""); if (!/^\d+(\.\d+)?$/.test(s)) return null; const n = Number(s); return Number.isFinite(n) && n < 1e9 ? n : null; }
 export type Import = { prices: Prices; set: number; same: number; bad: { line: number; why: L }[] };
 /** Reads prices from a table. Lines it cannot read are reported and change nothing; prices missing from the table are kept. */

@@ -103,7 +103,7 @@ const cabinet: Gen = {
         drawer(k, `b${i}-dr${j}`, { x: (e0 + e1) / 2, y: (top + bot) / 2, w: e1 - e0 - gap, h: tile - gap, t }, x0, x1, Math.max(bot + 12, y0 + t + 5), Math.min(top - 25, yt - 10), zf, cd, faced(p));
         handle(k, `b${i}-dr${j}-h`, p.handle, (e0 + e1) / 2, (top + bot) / 2, d / 2, false, { slide: [0, 0, travel(cd)] });
       }
-      if (only && !alone && !["auto", "empty"].includes(own)) k.warn(`The drawers of bay ${i + 1} leave no room for what was chosen for it. Use fewer or lower drawers.`, `أدراج القسم ${(i + 1).toLocaleString("ar-EG")} لا تترك مكانًا لما اخترته له. استخدم أدراجًا أقل أو أقصر.`);
+      if (only && !alone && !["auto", "empty"].includes(own)) k.warn(`The drawers of bay ${i + 1} leave no room for what was chosen for it. Use fewer or lower drawers.`, `أدراج القسم ${(i + 1).toLocaleString("en")} لا تترك مكانًا لما اخترته له. استخدم أدراجًا أقل أو أقصر.`);
       const roof = (n && !only && !under) || (loft && (!n || under)) ? low - t / 2 : yt;
       if (n && !only) k.add(`b${i}-deck`, under ? "Fixed shelf over drawers" : "Fixed shelf under drawers", under ? "رف ثابت فوق الأدراج" : "رف ثابت تحت الأدراج", "body", [bay, t, cd], [cx, under ? f0 : low, cz], 0, ["z+"]);
       if (loft && (!n || under)) { // short cupboards with doors of their own, up to the ceiling
@@ -116,7 +116,7 @@ const cabinet: Gen = {
         const y = roof - 300;
         k.add(`b${i}-hat`, "Shelf", "رف", "body", [bay - 2, t, cd - 20], [cx, y, cz - 10], 0, ["z+"]); k.need("pin", "Shelf pin", "حامل رف", 4);
         k.add(`b${i}-rail`, "Hanging rail", "ماسورة تعليق", "metal", [bay - 4, 25, 25], [cx, y - 60, cz], 0, undefined, { shape: "cyl", axis: 0 }); k.need("rail", "Hanging rail with ends", "ماسورة تعليق بأطرافها", 1);
-        if (cd < 520) k.warn("Clothes on hangers need about 550 mm inside depth.", "الملابس المعلقة تحتاج عمقًا داخليًا حوالي ٥٥٠ مم.");
+        if (cd < 520) k.warn("Clothes on hangers need about 550 mm inside depth.", "الملابس المعلقة تحتاج عمقًا داخليًا حوالي 550 مم.");
       } else if (!only) {
         const g = (room - p.shelves * t) / (p.shelves + 1), sd = cd - (p.doors && !bare ? 20 : 0);
         for (let s = 1; s <= p.shelves; s++) k.add(`b${i}-shelf${s}`, "Shelf", "رف", "body", [bay - 2, t, sd], [cx, yb + s * g + (s - 0.5) * t, cz - (cd - sd) / 2], 0, ["z+"]);
@@ -216,7 +216,7 @@ const table: Gen = {
           handle(k, `dr${i}-h`, p.handle, e0 + tile / 2, ay, plane + 2 + p.at, false, { slide: [0, 0, travel(deep)] });
         }
       }
-      if (h >= 700 && H - ah < 600) k.warn(`${mm(H - ah)} of knee room. Most people need about 620 mm.`, `المساحة للركبة ${mmAr(H - ah)}. معظم الناس يحتاجون حوالي ٦٢٠ مم.`);
+      if (h >= 700 && H - ah < 600) k.warn(`${mm(H - ah)} of knee room. Most people need about 620 mm.`, `المساحة للركبة ${mmAr(H - ah)}. معظم الناس يحتاجون حوالي 620 مم.`);
     }
     if (p.shelf) { k.add("shelf", "Lower shelf", "رف سفلي", "body", [long, 18, short + leg], [0, Math.min(p.sh, H - ah - 30), 0], 0, ["z-", "z+"]); checkSag(k, long, short + leg, 18, lookOf(looks, "body")); }
     return k;
@@ -295,10 +295,10 @@ const bed: Gen = {
       k.add("beam", "Centre beam", "كمرة وسطى", "inner", [40, 90, len0], [0, sy - 45, 0], 2);
       for (const b of [-1, 1]) k.add(`prop-${b}`, "Centre leg", "رجل وسطى", "inner", [50, sy - 90, 50], [0, (sy - 90) / 2, b * d * 0.22], 1);
     }
-    if (pitch - 80 > 75) k.warn(`${mm(pitch - 80)} between slats. Most mattress makers ask for less than 75 mm.`, `المسافة بين الشرائح ${mmAr(pitch - 80)}. معظم شركات المراتب تطلب أقل من ٧٥ مم.`);
+    if (pitch - 80 > 75) k.warn(`${mm(pitch - 80)} between slats. Most mattress makers ask for less than 75 mm.`, `المسافة بين الشرائح ${mmAr(pitch - 80)}. معظم شركات المراتب تطلب أقل من 75 مم.`);
     k.need("bedbolt", "Bed corner bracket", "زاوية ربط سرير", 4);
     const store = p.under as unknown as string; if (store !== "none") { // the legs give way to a closed box
-      if (clear < 180) k.stop("Storage needs at least 180 mm under the side rails.", "التخزين يحتاج ١٨٠ مم على الأقل تحت الجنب."); k.parts = k.parts.filter((q) => !/^(leg-|prop-)/.test(q.key)); const lid = clear - 2, foot = len0 / 2 + t / 2;
+      if (clear < 180) k.stop("Storage needs at least 180 mm under the side rails.", "التخزين يحتاج 180 مم على الأقل تحت الجنب."); k.parts = k.parts.filter((q) => !/^(leg-|prop-)/.test(q.key)); const lid = clear - 2, foot = len0 / 2 + t / 2;
       for (const [s, a] of [["l", -1], ["r", 1]] as const) k.add(`box-${s}`, "Storage side", "جنب الصندوق", "body", [t, lid - 30, len0], [a * (W / 2 - t / 2), 30 + (lid - 30) / 2, 0], 2); k.add("box-head", "Storage end", "طرف الصندوق", "inner", [W - 2 * t, lid - 30, 18], [0, 30 + (lid - 30) / 2, -len0 / 2 + 9], 0); k.add("box-floor", "Storage floor", "أرضية الصندوق", "inner", [W - 2 * t, 15, len0 - 18 - (store === "lift" ? t : 0)], [0, 37.5, store === "lift" ? 9 - t / 2 : 9], 2);
       for (const [e, z] of [["b", -len0 * 0.35], ["f", len0 * 0.35]] as const) for (const a of [-1, 1]) k.add(`pad-${e}${a}`, "Floor block", "قاعدة ارتكاز", "inner", [80, 28, 80], [a * w * 0.36, 14, z], 0);
       if (store === "drawers") { const n = w > 1100 ? 2 : 1, one = (W - 2 * t - (n - 1) * 18) / n; for (let i = 1; i < n; i++) k.add(`box-mid${i}`, "Storage divider", "فاصل الصندوق", "inner", [18, lid - 46, 700], [0, 46 + (lid - 46) / 2, len0 / 2 - 350], 2); for (let i = 0; i < n; i++) { const a0 = -W / 2 + t + i * (one + 18), x = (n === 1 ? 0 : i ? 1 : -1) * (n === 1 ? 0 : W / 4); drawer(k, `chest${i}`, { x, y: 30 + (lid - 30) / 2, w: W / n - 3, h: lid - 33, t: t - 2 }, a0, a0 + one, 50, lid - 12, foot - t / 2, 660, {}); handle(k, `chest${i}-h`, p.handle as unknown as string, x, lid - 60, foot + t / 2, false, { slide: [0, 0, travel(660)] }); } }
@@ -322,7 +322,7 @@ const frame: Gen = {
     for (const [s, y] of [["b", face / 2], ["t", h - face / 2]] as const) k.add(`rail-${s}`, "Rail", "عارضة إطار", "body", [iw, face, d], [0, y, 0], 0);
     if (p.fill !== "none") {
       const glass = p.fill === "mirror", t = glass ? 4 : 9;
-      k.add("fill", glass ? "Mirror" : "Panel", glass ? "مرآة" : "لوح", glass ? "glass" : "back", [iw + 16, ih + 16, t], [0, h / 2, -d / 2 + t + 2], 1, undefined, { note: { en: "Sits in an 8 mm rebate", ar: "يستقر في مجرى ٨ مم" } });
+      k.add("fill", glass ? "Mirror" : "Panel", glass ? "مرآة" : "لوح", glass ? "glass" : "back", [iw + 16, ih + 16, t], [0, h / 2, -d / 2 + t + 2], 1, undefined, { note: { en: "Sits in an 8 mm rebate", ar: "يستقر في مجرى 8 مم" } });
       if (glass) k.need(`glass`, "Glass or mirror, cut to size", "زجاج أو مرآة مقصوص", 1);
     }
     k.need("hook", "Heavy wall hook", "خطاف حائط قوي", 2);

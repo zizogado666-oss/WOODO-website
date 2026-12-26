@@ -16,7 +16,7 @@ export default function LibraryCheck({ cat, onCat, onClose }: { cat: Catalogue; 
   // A few at a time, so the window stays quick
   useEffect(() => { if (done >= ID.length) return; const id = setTimeout(() => { const end = performance.now() + 12, add: Record<string, Report> = {}; for (let i = done; i < ID.length; i++) { add[ID[i]] = inspect(ID[i]); if (performance.now() > end) break; } setSeen((s) => ({ ...s, ...add })); }); return () => clearTimeout(id); }, [done]);
   const sort = (id: string): Show => (cat.off.includes(id) ? "off" : cat.ok.includes(id) ? "ok" : "wait"), count = useMemo(() => { const n = { wait: 0, flaw: 0, ok: 0, off: 0 }; for (const id of ID) { n[sort(id)]++; if (seen[id]?.flaws.length) n.flaw++; } return n; }, [cat, seen]); // eslint-disable-line react-hooks/exhaustive-deps
-  const list = ours.filter((e) => (show === "flaw" ? seen[e.id]?.flaws.length : sort(e.id) === show)), clear = list.filter((e) => seen[e.id] && !seen[e.id].flaws.length).slice(0, more), n = (x: number) => x.toLocaleString(t({ en: "en", ar: "ar-EG" }));
+  const list = ours.filter((e) => (show === "flaw" ? seen[e.id]?.flaws.length : sort(e.id) === show)), clear = list.filter((e) => seen[e.id] && !seen[e.id].flaws.length).slice(0, more), n = (x: number) => x.toLocaleString("en");
   const put = (ids: string[], to: Show) => onCat({ ...cat, ok: [...cat.ok.filter((x) => !ids.includes(x)), ...(to === "ok" ? ids : [])], off: [...cat.off.filter((x) => !ids.includes(x)), ...(to === "off" ? ids : [])] });
   const names: [Show, string][] = [["wait", t({ en: "To check", ar: "للفحص" })], ["flaw", t({ en: "With remarks", ar: "عليها ملاحظات" })], ["ok", t({ en: "Approved", ar: "معتمدة" })], ["off", t({ en: "Rejected", ar: "مرفوضة" })]];
   return (
