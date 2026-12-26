@@ -25,7 +25,7 @@ export function design(r: Room, styleId: string, keep: Item[], names: (l: L) => 
   return { room: best!.room, items: best!.items };
 }
 /** What each kind of piece is worth to a layout, so that a room without a wardrobe loses to one with it. */
-const LEAD: Record<string, number> = { bed: 30, sofa: 25, table: 7, cabinet: 7, lounge: 3, chair: 2, slatted: 3, lamp: 1, rug: 2, fixture: 6, unit: 6, elbow: 9, worktop: 1 };
+const LEAD: Record<string, number> = { bed: 30, sofa: 25, table: 7, cabinet: 7, lounge: 3, chair: 2, slatted: 3, lamp: 1, rug: 2, fixture: 6, shower: 14, tub: 14, wc: 12, vanity: 14, basin: 8, sprays: 3, glowmirror: 5, bathware: 1, unit: 6, elbow: 9, worktop: 1 };
 const worth = (items: Item[]) => { const had = new Set<string>(); return items.reduce((n, i) => { if (i.kind !== "piece") return n; const v = LEAD[template(i.tpl)!.gen] ?? 0, k = had.has(i.tpl) ? 0.3 : 1; had.add(i.tpl); return n + v * k; }, 0); };
 /** Seats that stand at a desk or table and mean nothing without it. */
 const drawnUp = (it: Item, items: Item[]) => (it.kind === "piece" && ["table", "corner", "station"].includes(template(it.tpl)!.gen) ? items.filter((x) => x.kind === "piece" && ["chair", "swivel"].includes(template(x.tpl)!.gen) && Math.hypot(x.pos[0] - it.pos[0], x.pos[2] - it.pos[2]) < Math.max(sizeOf(it)[0], sizeOf(it)[2]) / 2 + 650) : []);
@@ -34,10 +34,10 @@ function lay(r: Room, styleId: string, keep: Item[], names: (l: L) => string, se
   for (const step of recipes[r.kind ?? r.type] ?? recipes[r.type] ?? recipes.custom) step(p, seed);
   accents(p, seed);
   for (let i = 0; i < 4; i++) { // a layout nobody can walk through is no layout: the piece that closes the way goes
-    const { lost } = walk(p.items, room); if (!lost.length) break; const mine = p.items.filter((x) => !keep.includes(x) && x.kind === "piece" && !["bed", "sofa"].includes(template(x.tpl)!.gen) && ["cabinet", "table", "lounge", "sofa", "chair", "plant"].includes(template(x.tpl)!.gen) && lost.includes(x)); const gone = mine[0] ?? p.items.filter((x) => !keep.includes(x) && x.kind === "piece" && ["club", "lounge", "bench", "side"].includes(x.tpl)).pop(); if (!gone) break; const with_ = [...riders(gone, p.items), ...drawnUp(gone, p.items)]; p.items = p.items.filter((x) => x !== gone && !with_.includes(x));
+    const { lost } = walk(p.items, p.r); if (!lost.length) break; const mine = p.items.filter((x) => !keep.includes(x) && x.kind === "piece" && !["bed", "sofa"].includes(template(x.tpl)!.gen) && ["cabinet", "vanity", "table", "lounge", "sofa", "chair", "plant"].includes(template(x.tpl)!.gen) && lost.includes(x) && !(p.r.type === "bathroom" && template(x.tpl)!.gen === "vanity")); const gone = mine[0] ?? (p.r.type === "bathroom" ? p.items.filter((x) => !keep.includes(x) && x.kind === "piece" && template(x.tpl)!.gen === "cabinet").pop() : undefined) ?? p.items.filter((x) => !keep.includes(x) && x.kind === "piece" && ["club", "lounge", "bench", "side"].includes(x.tpl)).pop(); if (!gone) break; const with_ = [...riders(gone, p.items), ...drawnUp(gone, p.items)]; p.items = p.items.filter((x) => x !== gone && !with_.includes(x));
   }
   if (s.accent && !isWet(r)) { const a = p.gen("bed")[0] ?? p.items.find((i) => i.kind === "piece" && ["tv", "floattv", "reception"].includes(i.tpl)) ?? p.items[0], w = a && nearestBack(room, a); return { room: { ...room, accent: { wall: w ? w.w.i : longest(room), look: s.accent } }, items: p.items }; }
-  return { room, items: p.items };
+  return { room: p.r, items: p.items };
 }
 /** Three ideas that differ in plan, pieces and materials, not only in colour. */
 export function concepts(r: Room, keep: Item[], names: (l: L) => string, seed = 0, first?: string): Concept[] {

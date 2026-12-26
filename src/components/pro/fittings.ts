@@ -93,7 +93,7 @@ export function fitOut({ parts, ware }: Pick<Build, "parts" | "ware">, count: (h
     if (hinged && p.role === "front" && p.swing && !p.swing.up && p.size[2] < 40) {
       const { x } = p.swing, s = Math.sign(x - p.pos[0]) || 1, h = p.size[1], n = count(h), back = p.pos[2] - p.size[2] / 2, off = (q: Part) => Math.abs(q.pos[0] - x), post = posts.filter((q) => q.size[1] > h / 2 && off(q) < 45 && Math.abs(q.pos[1] - p.pos[1]) < q.size[1] / 2).sort((a, b) => off(a) - off(b))[0];
       if (!post || Math.abs(x - p.pos[0]) < 90) continue;
-      const face = post.pos[0] - (s * post.size[0]) / 2; add(p, "cups", "Hinge", "مفصلة", "cups", [38, h, 24], [x - s * 22.5, p.pos[1], back - 12], { k: s * n, swing: p.swing }); add(p, "arms", "Hinge plate", "قاعدة مفصلة", "arms", [15, h, 62], [face - s * 7.5, p.pos[1], back - 33], { k: s * n });
+      const lo = p.pos[1] - h / 2, span = Math.min(h, post.pos[1] + post.size[1] / 2 + Math.max(0, Math.min(100, h / 4) - 40) - lo), mid = lo + span / 2, face = post.pos[0] - (s * post.size[0]) / 2; add(p, "cups", "Hinge", "مفصلة", "cups", [38, span, 24], [x - s * 22.5, mid, back - 12], { k: s * n, swing: p.swing }); add(p, "arms", "Hinge plate", "قاعدة مفصلة", "arms", [15, span, 62], [face - s * 7.5, mid, back - 33], { k: s * n });
     } else if (p.name.en === "Hanging rail" && p.axis === 0) add(p, "sockets", "Rail socket", "حامل ماسورة", "sockets", [p.size[0] + 3.4, 46, 46], p.pos, { swing: p.swing, slide: p.slide });
     else if (p.name.en === "Shelf" && p.role === "body" && p.shape === "box" && !p.slide && p.size[0] > 120 && p.size[1] < 45) add(p, "pins", "Shelf pin", "حامل رف", "pins", [p.size[0] + 1.6, 5, p.size[2]], [p.pos[0], p.pos[1] - p.size[1] / 2 - 2.5, p.pos[2]], {});
   }

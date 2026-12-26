@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Matrix4, Path, PlaneGeometry, Shape, SphereGeometry, Vector2, Vector3 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { cast, outline } from "./cast.ts";
 import { bar, fitting, turned } from "./fittings.ts";
 import { snipped, type Edge, type Mitre, type Part, type V3 } from "./kit.ts";
 
@@ -245,7 +246,7 @@ export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "h
     }
     case "slab": {
       const s = new Shape([new Vector2(-w / 2, -d / 2), new Vector2(w / 2, -d / 2), new Vector2(w / 2, d / 2), new Vector2(-w / 2, d / 2)]);
-      for (const [x, z, a, b] of p.holes ?? []) s.holes.push(new Path([new Vector2(x - a / 2, -z - b / 2), new Vector2(x - a / 2, -z + b / 2), new Vector2(x + a / 2, -z + b / 2), new Vector2(x + a / 2, -z - b / 2)])); // drawn flat, so front and back change places
+      for (const [x, z, a, b] of p.holes ?? []) s.holes.push(new Path(p.pose ? outline(p.pose, a, b).map(([u, v]) => new Vector2(x + u, -z - v)) : [new Vector2(x - a / 2, -z - b / 2), new Vector2(x - a / 2, -z + b / 2), new Vector2(x + a / 2, -z + b / 2), new Vector2(x + a / 2, -z - b / 2)])); // drawn flat, so front and back change places
       g = eased(s, h, 0.5, p.edge?.r); break;
     }
     case "taper": g = taper(p.size, k); break;
@@ -256,6 +257,7 @@ export function form(p: Pick<Part, "shape" | "axis" | "size" | "k" | "pose" | "h
     case "leaf": g = p.pose?.startsWith("wood-") ? timber(p.size, p.pose.slice(5)) : leaves(p.size, k, p.pose ?? "fig", seed); break;
     case "figure": g = figure(p.size, p.pose ?? "stand"); break;
     case "ware": g = fitting(p); break;
+    case "cast": g = cast(p); break;
     default: { if (p.edge || p.mitre?.length) { g = shaped(p.size, p.edge ?? { r: 0.8, n: 1 }); break; } const broad = p.role === "top" || p.role === "leg", low = Math.min(w, h, d); g = new RoundedBoxGeometry(w, h, d, broad ? 2 : 1, Math.min(broad ? 2.4 : p.role === "front" ? 1.6 : 1.1, low / 4)); }
   }
   for (const a of Object.keys(g.attributes)) if (a !== "position" && a !== "normal") g.deleteAttribute(a);

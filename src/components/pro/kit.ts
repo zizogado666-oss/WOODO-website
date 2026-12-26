@@ -13,7 +13,7 @@ export type Edge = { r: number; n: number; c?: number };
 export type Mitre = { end: Side; long: Side };
 export type Part = {
   key: string; name: L; role: Role;
-  shape: "box" | "cyl" | "flute" | "taper" | "bend" | "soft" | "ball" | "drape" | "leaf" | "figure" | "shaker" | "slab" | "frame" | "raised" | "vee" | "reed" | "louvre" | "snip" | "ware"; axis?: 0 | 1 | 2; // axis: the direction a cylinder runs in
+  shape: "box" | "cyl" | "flute" | "taper" | "bend" | "soft" | "ball" | "drape" | "leaf" | "figure" | "shaker" | "slab" | "frame" | "raised" | "vee" | "reed" | "louvre" | "snip" | "ware" | "cast"; axis?: 0 | 1 | 2; // axis: the direction a cylinder runs in
   k?: number; // taper: size at the foot against the top. bend: how far the middle sits back, mm. soft: corner radius, mm. leaf: number of leaves. shaker, frame, raised, louvre: width of the rails, mm. vee, reed: distance between the lines, mm
   tilt?: V3; // degrees, about the part's own centre
   swing?: { x: number; z: number; a: number; /** A flap: it turns about a level line, and x is the height of that line. */ up?: boolean }; slide?: V3; // how a door turns (about an upright line) or a drawer travels
@@ -22,7 +22,7 @@ export type Part = {
   glow?: number; // light it gives when the lamps are on
   /** A light that shines somewhere: which way, how strong (lumens for the whole part), and its colour in kelvin or as #rrggbb. `half` makes it a strip: half its length, as a direction. `wide` is the beam of a spot, in degrees. */
   lamp?: { dir: V3; lm: number; k: number | string; half?: V3; wide?: number; /** What to buy and how it is wired. */ fit?: { tape: string; chan: string; cover: string; ctrl: string; ring: number; w: number; full: number; mm: number; volts?: number } };
-  pose?: string; // figure, leaf: which one. cyl: knob or post. frame: mitre. ware: which fitting, see fittings.ts
+  pose?: string; // figure, leaf: which one. slab: the outline of its openings when they are not square, see cast.ts. cyl: knob or post. frame: mitre. ware: which fitting, see fittings.ts. cast: the form in words, see cast.ts
   mesh?: number; // a 3D file the person brought in is drawn in place of this box
   holes?: [number, number, number, number][]; // slab: openings cut through it, each x, z, width and depth from its middle
   /** snip: a level board without its front corner on the left (-1) or the right (1). `cut` is how much goes along x and along z, in a straight line or a curve. */ snip?: { side: 1 | -1; cut: [number, number]; round?: boolean };

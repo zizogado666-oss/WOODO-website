@@ -1,10 +1,11 @@
 import type { L } from "@/lib/i18n";
 import { template, templates, type V3 } from "./furniture.ts";
 import { isProp, make, newPiece, resize, sizeOf, turn, worldBox, type Item, type Piece } from "./project.ts";
+import { bathRules } from "./bathcheck.ts";
 import { kitchenRules } from "./rules.ts";
 import { retop } from "./tops.ts";
 import { ceilingAt, headroom } from "./ceiling.ts";
-import { along, bounds, inside, isDoor, isGlass, isWay, isWindow, openKinds, wallsOf, type Opening, type P2, type Room, type Wall } from "./room.ts";
+import { along, bounds, inside, isBlind, isDoor, isGlass, isWay, isWindow, openKinds, wallsOf, type Opening, type P2, type Room, type Wall } from "./room.ts";
 
 /* Where things may stand. Footprints are true rectangles seen from above, turned as the piece is turned, so an angled chair is judged as it stands. */
 export type Foot = { pts: P2[]; lo: number; hi: number };
@@ -23,8 +24,13 @@ export function footOf(it: Item): Fine {
 }
 /** True when two convex outlines overlap by more than `slack` mm. */
 export function meet(a: P2[], b: P2[], slack = 2): boolean {
+  // Most things are nowhere near each other, and their upright boxes say so at once
+  let ax = Infinity, aX = -Infinity, az = Infinity, aZ = -Infinity, bx = Infinity, bX = -Infinity, bz = Infinity, bZ = -Infinity;
+  for (const [x, z] of a) { if (x < ax) ax = x; if (x > aX) aX = x; if (z < az) az = z; if (z > aZ) aZ = z; } for (const [x, z] of b) { if (x < bx) bx = x; if (x > bX) bX = x; if (z < bz) bz = z; if (z > bZ) bZ = z; }
+  if (ax > bX - slack || bx > aX - slack || az > bZ - slack || bz > aZ - slack) return false;
   for (const q of [a, b]) for (let i = 0; i < q.length; i++) {
-    const [x, z] = q[i], [X, Z] = q[(i + 1) % q.length], l = Math.hypot(X - x, Z - z) || 1, n: P2 = [(Z - z) / l, (x - X) / l], span = (p: P2[]) => { const v = p.map((c) => c[0] * n[0] + c[1] * n[1]); return [Math.min(...v), Math.max(...v)]; }, [a0, a1] = span(a), [b0, b1] = span(b);
+    const [x, z] = q[i], [X, Z] = q[(i + 1) % q.length], l = Math.hypot(X - x, Z - z) || 1, nx = (Z - z) / l, nz = (x - X) / l; if (!nx || !nz) continue; // upright edges were answered by the boxes
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity; for (const c of a) { const v = c[0] * nx + c[1] * nz; if (v < a0) a0 = v; if (v > a1) a1 = v; } for (const c of b) { const v = c[0] * nx + c[1] * nz; if (v < b0) b0 = v; if (v > b1) b1 = v; }
     if (a0 > b1 - slack || b0 > a1 - slack) return false;
   }
   return true;
@@ -43,11 +49,13 @@ const zoneRect = (w: Wall, at: number, wide: number, deep: number, off = 0): P2[
 /** How high something may stand before it hides a window. A sofa in front of a window down to the floor hides nothing that matters. */
 const coverAt = (o: Opening) => Math.max(o.sill + 60, o.sill < 100 ? 950 : 0);
 export const doorZone = (r: Room, o: Opening): Foot => { const leaf = o.kind === "double" ? o.w / 2 : o.w; return { pts: zoneRect(wallsOf(r)[o.wall], o.at, o.w - 10, isDoor(o) && o.swing === "in" ? leaf : 600), lo: 0, hi: o.h }; };
+/** A door that needs floor to swing over: a front, or the glass of a shower. */
+const opens = (it: Item, p: { swing?: unknown; role: string; key: string }) => !!p.swing && (p.role === "front" || (gen(it) === "shower" && p.key === "door"));
 /** How far a piece needs open space in front of it: for its doors to swing or its drawers to run, with room to stand. */
 export function reachOf(it: Item): number {
   const parts = make(it).parts; let n = 0;
   if (gen(it) === "unit" && make(it).p?.kind === ("dish" as unknown as number)) return 600; // its door folds down
-  for (const p of parts) if (p.swing && p.role === "front") n = Math.max(n, Math.min(p.size[p.swing.up ? 1 : 0], 650)); else if (p.slide && p.slide[2]) n = Math.max(n, Math.min(p.slide[2] + 150, 600)); else if (p.slide) n = Math.max(n, 450);
+  for (const p of parts) if (opens(it, p)) n = Math.max(n, Math.min(p.size[p.swing!.up ? 1 : 0], 650)); else if (p.slide && p.slide[2]) n = Math.max(n, Math.min(p.slide[2] + 150, 600)); else if (p.slide) n = Math.max(n, 450);
   return n;
 }
 export function frontZone(it: Item, deep: number): Foot { const m = make(it), b = m.box, p = m.p;
@@ -60,10 +68,14 @@ export function frontZone(it: Item, deep: number): Foot { const m = make(it), b 
 function inWay(it: Item, x: Item, deep: number): boolean {
   if (soft(x) || on(x) === "top" || on(x) === "ceiling" || ["chair", "pouf", "person"].includes(gen(x))) return false;
   const f = footOf(x), hits = (z: Foot) => level(f, z) && meet(f.pts, z.pts); if (!hits(frontZone(it, deep))) return false;
-  const fronts = gen(it) === "elbow" ? [] : make(it).parts.filter((p) => p.role === "front" && (p.swing || p.slide)), end = make(it).box.max[2];
+  const fronts = gen(it) === "elbow" ? [] : make(it).parts.filter((p) => opens(it, p) || (p.role === "front" && p.slide)), end = make(it).box.max[2];
   return !fronts.length || fronts.some((p) => hits(flatten(it, [p.pos[0] - p.size[0] / 2 + 20, p.pos[1] - p.size[1] / 2, end + 5], [p.pos[0] + p.size[0] / 2 - 20, p.pos[1] + p.size[1] / 2, end + deep])));
 }
 const cornersIn = (r: Room, f: Foot, slack = 4) => { const c: P2 = [f.pts.reduce((n, p) => n + p[0], 0) / 4, f.pts.reduce((n, p) => n + p[1], 0) / 4]; const pull = (p: P2): P2 => { const l = Math.hypot(p[0] - c[0], p[1] - c[1]) || 1, k = Math.max(0, l - slack) / l; return [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k]; }; return f.pts.map(pull).every((p) => inside(r.pts, p)) && !r.pts.some((p) => insideOf(f.pts, p, slack)); };
+/** Whether an outline lies wholly inside the walls. */
+export const cornersFit = (r: Room, pts: P2[], slack = 4) => cornersIn(r, { pts, lo: 0, hi: 1 }, slack);
+/** The floor a piece needs in front of it to open, or null when it opens nothing. */
+export const frontOf = (it: Item): P2[] | null => { const n = reachOf(it); return n ? frontZone(it, n).pts : null; };
 const insideOf = (q: P2[], p: P2, slack: number) => meet(q, [[p[0] - slack, p[1] - slack], [p[0] + slack, p[1] - slack], [p[0] + slack, p[1] + slack], [p[0] - slack, p[1] + slack]], slack * 2);
 
 export type Fault = { kind: "out" | "tall" | "door" | "window" | "front" | "over"; other?: Item; open?: Opening };
@@ -77,7 +89,7 @@ export function faults(it: Item, items: Item[], r: Room, first = false): Fault[]
   if (f.hi > 60) for (const o of r.open) {
     const z = doorZone(r, o);
     if (isWay(o)) { if (level(f, z) && meet(f.pts, z.pts)) out.push({ kind: "door", open: o }); }
-    else if (f.hi > coverAt(o) && f.lo < o.sill + o.h - 60 && meet(f.pts, zoneRect(wallsOf(r)[o.wall], o.at, o.w - 60, 200)) && gen(it) !== "plant" && gen(it) !== "lamp" && gen(it) !== "person" && on(it) !== "top") out.push({ kind: "window", open: o });
+    else if (!(isBlind(o) || (isGlass(o) && o.sill > 900)) || !["shower", "sprays", "bathware"].includes(gen(it))) if (f.hi > coverAt(o) && f.lo < o.sill + o.h - 60 && meet(f.pts, zoneRect(wallsOf(r)[o.wall], o.at, o.w - 60, 200)) && gen(it) !== "plant" && gen(it) !== "lamp" && gen(it) !== "person" && on(it) !== "top") out.push({ kind: "window", open: o });
   }
   if (first && out.length) return out;
   for (const x of items) if (x.id !== it.id && overlap(it, x)) { out.push({ kind: "over", other: x }); if (first) return out; }
@@ -109,7 +121,7 @@ export function backTo(it: Item, w: Wall, at: number, gap = 0): Item {
 export function nearestWall(r: Room, p: P2): { w: Wall; at: number; far: number } {
   return wallsOf(r).map((w) => { const t = Math.min(w.len, Math.max(0, (p[0] - w.a[0]) * w.dir[0] + (p[1] - w.a[1]) * w.dir[1])), q = along(w, t); return { w, at: t, far: Math.hypot(p[0] - q[0], p[1] - q[1]) }; }).sort((a, b) => a.far - b.far)[0];
 }
-const WALLISH = ["cabinet", "bed", "slatted", "panelling", "frame", "wallShelf", "art", "curtain", "corner", "unit", "elbow"];
+const WALLISH = ["cabinet", "vanity", "wc", "basin", "shower", "cistern", "bed", "slatted", "panelling", "frame", "wallShelf", "art", "curtain", "corner", "unit", "elbow"];
 export const likesWall = (it: Item) => on(it) === "wall" || WALLISH.includes(gen(it)) || (it.kind === "piece" && ["console", "desk", "dressing", "sofa3", "sofa2", "sectional", "tvset", "radiator", "fridge", "toilet", "bath", "ac", "outlet", "walllamp"].includes(it.tpl));
 /** Corners of the room where two walls meet at a right angle and point outwards. Each is named by the wall that starts there. */
 export const squareCorners = (r: Room): number[] => { const w = wallsOf(r); return w.filter((b, j) => { const a = w[(j + w.length - 1) % w.length]; return a.dir[0] * b.dir[1] - a.dir[1] * b.dir[0] > 0.9998; }).map((b) => b.i); };
@@ -218,13 +230,13 @@ export function walk(items: Item[], r: Room): { lost: Item[]; share: number } {
   if (!queue.length) return { lost: doors.length && open ? solid.map((s) => s.it).slice(0, 1) : [], share: 0 };
   let got = queue.length;
   while (queue.length) { const n = queue.pop()!, i = n % nx; for (const m of [i > 0 ? n - 1 : -1, i < nx - 1 ? n + 1 : -1, n - nx, n + nx]) if (m >= 0 && m < free.length && free[m] === 1) { free[m] = 2; got++; queue.push(m); } }
-  const lost = solid.filter(({ it, f }) => { if (gen(it) === "plant" || gen(it) === "lamp" || gen(it) === "fixture" || gen(it) === "slatted" || gen(it) === "panelling") return false; for (let n = 0; n < free.length; n++) if (free[n] === 2 && distTo(f.pts, at(n % nx, Math.floor(n / nx))) < R + 260) return false; return true; }).map((s) => s.it);
+  const lost = solid.filter(({ it, f }) => { if (gen(it) === "plant" || gen(it) === "lamp" || ["fixture", "bathware", "cistern", "tap"].includes(gen(it)) || gen(it) === "slatted" || gen(it) === "panelling") return false; for (let n = 0; n < free.length; n++) if (free[n] === 2 && distTo(f.pts, at(n % nx, Math.floor(n / nx))) < R + 260) return false; return true; }).map((s) => s.it);
   return { lost, share: open ? got / open : 0 };
 }
 
 /* ---------- The checker ---------- */
-export type Fix = { label: L; safe?: boolean; run: (items: Item[]) => Item[] | null };
-export type Finding = { key: string; level: "stop" | "warn" | "idea"; items: Item[]; text: L; fixes: Fix[] };
+export type Fix = { label: L; safe?: boolean; run: (items: Item[]) => Item[] | null; /** For a cure that changes the room itself. */ room?: (items: Item[]) => Room };
+export type Finding = { key: string; level: "stop" | "warn" | "idea"; items: Item[]; text: L; fixes: Fix[]; /** Advice from planning guides, not a rule of any code. */ guide?: true };
 const swap = (items: Item[], it: Item) => items.map((i) => (i.id === it.id ? it : i));
 const cmText = (mm: number) => `${Math.max(1, Math.round(mm / 10))} cm`, cmAr = (mm: number) => `${Math.max(1, Math.round(mm / 10))} سم`;
 const moveFix = (it: Item, r: Room, label: L = { en: "Move it to a free place", ar: "انقلها لمكان فارغ" }, avoid?: number): Fix => ({ label, safe: true, run: (items) => { const now = items.find((i) => i.id === it.id); if (!now || now.locked) return null; const x = findPlace(now, items, r, avoid); if (!x) return null; const with_ = riders(now, items), by = [x.pos[0] - now.pos[0], x.pos[2] - now.pos[2]]; return x.rot[1] === now.rot[1] ? swap(items, x).map((i) => (with_.some((q) => q.id === i.id) ? { ...i, pos: [i.pos[0] + by[0], i.pos[1], i.pos[2] + by[1]] } : i)) : swap(items, x); } });
@@ -265,7 +277,7 @@ export function check(items: Item[], r: Room, okay: string[] = []): Finding[] {
   const used = shown.filter((i) => !soft(i) && !["wall", "ceiling", "top"].includes(on(i) ?? "")).reduce((n, i) => { const s = sizeOf(i); return n + s[0] * s[2]; }, 0) / floor;
   if (used > 0.48) say("full", "idea", [], `Furniture covers ${Math.round(used * 100)}% of the floor. Under 45% feels easier to live in.`, `الأثاث يغطي ${Math.round(used * 100)}% من الأرضية. أقل من ٤٥% أكثر راحة.`);
   for (const b of beds) if (sizeOf(b)[0] > 1500) { const box = make(b).box, sideClear = [-1, 1].map((s) => { const z = flatten(b, [s < 0 ? box.min[0] - 600 : box.max[0] + 5, 0, -200], [s < 0 ? box.min[0] - 5 : box.max[0] + 600, 1000, box.max[2]]); return cornersIn(r, z, 60) && !shown.some((i) => i.id !== b.id && !soft(i) && gen(i) !== "lamp" && level(footOf(i), z) && meet(footOf(i).pts, z.pts)); }); if (!sideClear.some(Boolean)) say(`bed:${b.id}`, "warn", [b], `Neither side of ${b.name} has 60 cm to get in.`, `لا توجد ٦٠ سم على أي من جانبي ${b.name}.`, [moveFix(b, r)]); }
-  kitchenRules(shown, r, say);
+  kitchenRules(shown, r, say); const before = out.length; bathRules(shown, r, say); for (const f of out.slice(before)) f.guide = true;
   return out.sort((a, b) => ["stop", "warn", "idea"].indexOf(a.level) - ["stop", "warn", "idea"].indexOf(b.level));
 }
 /** From a point to the nearest edge of an outline. */

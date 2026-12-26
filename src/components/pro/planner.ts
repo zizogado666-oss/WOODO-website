@@ -7,6 +7,8 @@ import { isTop, zoneOf } from "./tops.ts";
 import type { Look } from "./materials.ts";
 import { make, newPiece, sizeOf, turn, type Item, type Piece } from "./project.ts";
 import { area, along, bounds, isGlass, isWindow, wallsOf, type P2, type Room, type Wall } from "./room.ts";
+import { bathing } from "./bath.ts";
+import { dressed, resurface } from "./bathlook.ts";
 import { isWet, kindOf } from "./rooms.ts";
 import { styleOf, type Style } from "./styles.ts";
 
@@ -16,16 +18,17 @@ import { styleOf, type Style } from "./styles.ts";
 /* ---------- Dressing a piece in a style ---------- */
 const WOOD: Record<string, true> = { cabinet: true, table: true, bed: true, slatted: true, frame: true, wallShelf: true, chair: true, lounge: true, corner: true, panelling: true };
 export function dress(it: Item, s: Style): Item {
-  if (it.kind !== "piece" || it.locked) return it;
+  if (it.kind !== "piece" || it.locked) return it; const bath = dressed(it, s.id); if (bath) return { ...it, looks: bath };
   const t = template(it.tpl)!, solid: Look = s.fin === "paint" ? { m: s.solid, f: "paint", c: s.front?.paint ?? "#e4e0d6" } : { m: s.solid, f: s.fin }, sheet: Look = s.fin === "paint" ? { ...solid, m: "mdf" } : { m: s.sheet, f: s.fin }, metal: Look = { m: s.metal, f: "raw" }, looks: Looks = { ...it.looks };
   if (WOOD[t.gen]) {
-    const box = t.gen === "cabinet" || t.gen === "corner";
+    const box = ["cabinet", "vanity", "corner"].includes(t.gen);
     looks.body = t.gen === "slatted" ? { m: sheet.m === "mdf" ? "oak-mdf" : s.sheet, f: s.fin === "paint" ? "matt" : s.fin } : t.gen === "panelling" ? { m: "mdf", f: "paint", c: s.wall } : box ? sheet : solid; looks.leg = solid; looks.metal = metal; delete looks.top;
-    if (box) { delete looks.front; if (it.raw.doors === 0 || ["bookcase", "shelving", "closet", "display"].includes(t.id)) looks.back = looks.body; if (s.front?.paint && t.gen === "cabinet") looks.front = { m: "mdf", f: "paint", c: s.front.paint }; if (t.id === "display") looks.front = { m: "glass", f: "raw" }; }
+    if (box) { delete looks.front; if (it.raw.doors === 0 || ["bookcase", "shelving", "closet", "display"].includes(t.id)) looks.back = looks.body; if (s.front?.paint && ["cabinet", "vanity"].includes(t.gen)) looks.front = { m: "mdf", f: "paint", c: s.front.paint }; if (t.id === "display") looks.front = { m: "glass", f: "raw" }; }
     if (s.top && ["coffeeround", "coffeeoval", "island", "console", "pedestal"].includes(t.id)) looks.top = { m: s.top, f: "raw" };
     if (["chair", "lounge", "bed"].includes(t.gen)) looks.soft = t.gen === "bed" ? { m: "linen", f: "raw", c: s.seat.c } : t.gen === "chair" ? s.second : s.seat;
     if (t.gen === "bed") { looks.accent = { m: "cotton", f: "raw", c: "#efe9dd" }; looks.back = s.second; }
-  } else if (t.gen === "unit" || t.gen === "elbow") { looks.metal = metal; if (t.group === "bedroom") looks.body = sheet; else looks.front = s.front?.paint ? { m: "mdf", f: "paint", c: s.front.paint } : sheet; }
+  } else if (t.gen === "fitting") looks.metal = metal;
+  else if (t.gen === "unit" || t.gen === "elbow") { looks.metal = metal; if (t.group === "bedroom") looks.body = sheet; else looks.front = s.front?.paint ? { m: "mdf", f: "paint", c: s.front.paint } : sheet; }
   else if (t.gen === "worktop") looks.top = { m: s.top ?? (s.solid.startsWith("walnut") ? "granite" : "marble"), f: "raw" };
   else if (t.gen === "sofa" || t.gen === "pouf") { looks.soft = t.id === "club" || t.gen === "pouf" ? s.second : s.seat; looks.accent = t.id === "club" ? s.seat : s.second; looks.leg = solid; }
   else if (t.gen === "rug") { looks.soft = { m: "wool", f: "raw", c: s.rug[0] }; looks.accent = { m: "wool", f: "raw", c: s.rug[1] }; }
@@ -38,13 +41,14 @@ export function dress(it: Item, s: Style): Item {
 /** The way a style shapes the pieces themselves: legs, handles, fluting. */
 export const shaped = (tpl: string, s: Style, raw: Raw): Raw => {
   const t = template(tpl)!, has = (k: string) => defsOf(t).some((d) => d.key === k), out: Raw = { ...raw };
-  if (t.gen === "cabinet" && !raw.handle) { out.handle = s.handle; if (s.front?.flute && !["bookcase", "shelving", "closet", "divider"].includes(tpl)) out.flute = true; if (["taper", "round"].includes(s.legs)) out.round = true; }
+  if (t.group === "bath") return out; // a bathroom piece is chosen for its style, not reshaped by it
+  if (["cabinet", "vanity"].includes(t.gen) && !raw.handle) { out.handle = s.handle; if (s.front?.flute && !["bookcase", "shelving", "closet", "divider"].includes(tpl)) out.flute = true; if (["taper", "round"].includes(s.legs)) out.round = true; }
   if ((t.gen === "unit" || t.gen === "elbow") && !raw.handle) { out.handle = s.handle; if (s.front?.flute) out.flute = true; }
   if (t.gen === "table" && has("legs") && !["post"].includes(t.set.legs as string) && !raw.legs) { out.legs = s.legs; if (s.legs === "frame") out.leg = 45; }
   if (t.gen === "lamp" && !raw.shade) out.shade = s.shade;
   return out;
 };
-export const restyleRoom = (r: Room, s: Style): Room => ({ ...r, style: s.id, walls: { m: "plaster", f: "raw", c: s.wall }, floor: isWet(r) && !["stone"].includes(sortOf(s.floor)) ? { m: "tile", f: "raw", c: s.rug[1] } : s.floor, accent: s.accent && !isWet(r) ? { wall: r.accent?.wall ?? longest(r), look: s.accent } : null, light: { ...r.light, preset: s.sky, lamps: ["hotel", "evening", "night", "sunset"].includes(s.sky) } });
+export const restyleRoom = (r: Room, s: Style): Room => (r.type === "bathroom" ? resurface({ ...r, accent: null, light: { ...r.light, preset: s.sky, lamps: true } }, s.id) : { ...r, style: s.id, walls: { m: "plaster", f: "raw", c: s.wall }, floor: isWet(r) && !["stone"].includes(sortOf(s.floor)) ? { m: "tile", f: "raw", c: s.rug[1] } : s.floor, accent: s.accent && !isWet(r) ? { wall: r.accent?.wall ?? longest(r), look: s.accent } : null, light: { ...r.light, preset: s.sky, lamps: ["hotel", "evening", "night", "sunset"].includes(s.sky) } });
 const sortOf = (l: Look) => (["travertine", "marble", "tile", "concrete", "marble-dark", "granite"].includes(l.m) ? "stone" : "wood");
 export const longest = (r: Room) => wallsOf(r).sort((a, b) => clearness(r, b) - clearness(r, a))[0].i;
 /** How good a wall is for a big piece: long, with few holes in it. */
@@ -162,10 +166,7 @@ export const cooking = (shape?: Want["shape"]): Step => (p, v) => {
   if (p.has("island") || p.items.some((i) => zoneOf(i))) return; const big = area(p.r.pts) > 15e6, plan = (s: Want["shape"]) => kitchenFor(p.r, p.items, { ...usual, shape: s }, p.names, v), k = (shape && plan(shape)) || plan(big && v % 3 === 0 ? "island" : "auto"); if (!k) return; p.items = k.items;
   const x = p.items.find((i) => i.kind === "piece" && i.tpl === "island"); if (x) { const wide = sizeOf(x)[0], n = Math.floor(wide / 600); for (const side of [-1, 1]) { let put = 0; for (let i = 0; i < n; i++) if (p.by(x, "barstool", ((i + 0.5) / n - 0.5) * wide * 0.9, side * (sizeOf(x)[2] / 2 + 230), { rot: side < 0 ? 0 : 180 })) put++; if (put) break; } for (const q of [-0.25, 0.25]) p.by(x, p.s.shade === "globe" ? "globe" : "pendant", q * wide, 0, { up: p.r.h - 900, raw: { h: 900, w: 260 } }); }
 };
-export const washing: Step = (p, v) => {
-  const v1 = p.has("vanity") ? null : p.wall("vanity", { widths: [1400, 1200, 1000, 800], up: 350 }); if (v1) { p.top(v1, "sink", 0, { back: -0.03 }); p.above(v1, "mirror", 1050, { raw: { w: Math.min(900, sizeOf(v1)[0] * 0.8), h: 1000, face: 40 } }); for (const k of [-1, 1]) p.above(v1, "walllamp", 1500, { x: k * (sizeOf(v1)[0] * 0.4 + 170) }); }
-  if (!p.has("toilet")) p.wall("toilet", { from: "corner", far: v1 ? [v1.pos[0], v1.pos[2]] : undefined }); if (!p.has("bath")) p.wall("bath", { widths: [1800, 1700, 1500], from: "corner" }); if (v % 2) p.wall("float", { widths: [900, 600] });
-};
+export const washing: Step = bathing();
 export const storeWall = (tpl: string, widths: number[]): Step => (p) => { if (p.has(tpl)) return; const it = p.wall(tpl, { widths }); if (!it || !p.s.much) return; p.top(it, "vase", -0.8); p.top(it, "tablelamp", 0.85); if (p.s.much) p.above(it, "art", footOf(it).hi + 350, { raw: { w: Math.min(1100, sizeOf(it)[0] * 0.5), h: 750 } }); };
 export const receive: Step = (p) => { if (!p.has("reception")) { const w = wallsOf(p.r).sort((a, b) => clearness(p.r, b) - clearness(p.r, a))[0], at = along(w, w.len / 2, 1500), it = { ...p.new("reception", { w: Math.min(2600, w.len * 0.5) }), pos: [at[0], 0, at[1]] as V3, rot: [0, w.rot, 0] as V3 }; if (!faults(it, p.items, p.r).some((f) => f.kind !== "front")) { p.take(it); p.by(it, p.s.chair, 0, -700, { rot: 0 }); p.top(it, "vase", 0.85); } } if (!p.gen("sofa").length) { p.wall("sofa2"); p.wall("club"); } };
 export const arriving: Step = (p) => { storeWall("console", [1400, 1200, 1000])(p, 0); p.wall("shoes", { widths: [1200, 900, 600], from: "corner" }); if (!p.has("mirror")) p.wall("mirror", { raw: { w: 700 } }); p.wall("bench", { widths: [1200, 900], from: "corner" }); };

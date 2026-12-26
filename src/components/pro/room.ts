@@ -8,23 +8,29 @@ export type P2 = [number, number];
 export type OpenKind = "door" | "double" | "slide" | "pocket" | "fold" | "balcony" | "window" | "small" | "wide" | "full" | "corner" | "bathwin" | "arch" | "hole" | "niche";
 /** A hole in a wall. `at` is its middle, measured along the inside of the wall from the wall's first corner. */
 export type Opening = { id: string; kind: OpenKind; wall: number; at: number; w: number; h: number; sill: number; hinge: "left" | "right"; swing: "in" | "out";
-  /** Width of the frame, mm. Left out: the usual one. */ frame?: number; /** What the frame and the leaves are made of. */ look?: Look; glass?: Pane; /** How many leaves or panes it is divided into. */ panes?: number; /** Depth of a niche, and whether light is hidden in its top. */ deep?: number; lit?: true; /** Runs up to the end (1) or the start (-1) of its wall and meets its partner round the corner. */ join?: 1 | -1; pair?: string };
+  /** Width of the frame, mm. Left out: the usual one. */ frame?: number; /** What the frame and the leaves are made of. */ look?: Look; glass?: Pane; /** How many leaves or panes it is divided into. */ panes?: number; /** Depth of a niche, and whether light is hidden in its top. */ deep?: number; lit?: true; use?: Use; /** Runs up to the end (1) or the start (-1) of its wall and meets its partner round the corner. */ join?: 1 | -1; pair?: string };
 export type Pane = "clear" | "frost" | "bronze" | "reeded" | "none";
 export type Skirt = "none" | "low" | "tall";
 export type Light = { preset: string; turn: number | null; lamps: boolean; warmth: number; bright: number; /** Dimmer for all fitted lighting, 0 to 1. Left out: full. */ leds?: number; /** Lighting circuits that are switched off. */ off?: number[]; /** The kind of light chosen last, see moods.ts. */ mood?: string };
 /** A light that belongs to the room and not to a piece. It hangs at `p` and shines towards `a`. spot: a round downlight. strip: a thin line of light. panel: a flat ceiling panel. globe: a glowing ball. box: a softbox that only reflections show.
  *  `lm` lumens, `k` kelvin or `c` a colour, `beam` degrees, `len` × `wid` of a strip, a panel or a softbox, `turn` which way its length runs, `w` its power in watts if known, `bare` a strip without its diffuser. */
 export type LampKind = "spot" | "strip" | "panel" | "globe" | "box";
-export type RoomLamp = { id: string; kind: LampKind; p: V3; a: V3; lm: number; k: number; c?: string; beam: number; len?: number; wid?: number; turn?: number; w?: number; bare?: true; off?: true; /** Set by a mood; a light the person has touched is their own. */ auto?: true };
+export type RoomLamp = { id: string; kind: LampKind; p: V3; a: V3; lm: number; k: number; c?: string; beam: number; len?: number; wid?: number; turn?: number; w?: number; bare?: true; off?: true; /** Protection from water to ask for when buying, as in IP44. */ ip?: number; /** Set by a mood; a light the person has touched is their own. */ auto?: true };
 /** What makes one wall differ from the others: its surface, how high it stands and how thick it is. */
 export type OwnWall = { look?: Look; h?: number; t?: number };
 /** The ceiling. flat: at the height of the room. slope: falls to `low` at wall `wall`. gable: rises to `high` along the middle. frame: a lowered border `m` wide. island: a lowered panel, `m` away from the walls. full: a second ceiling over the whole room. coffer and beams: `n` rows, `m` wide. `drop`: how far it comes down. `cove`: light hidden behind its edge, by default in the colour of the room's lamps. */
 export type RoofKind = "flat" | "slope" | "gable" | "frame" | "island" | "full" | "coffer" | "beams" | "slats";
 export type Roof = { kind: RoofKind; drop: number; m: number; n: number; low: number; high: number; wall: number; cove: boolean; look?: Look; /** Colour of the hidden light in kelvin, and lumens for each metre. */ k?: number; lm?: number };
+/** What a part of a bathroom is for. The bathroom planner sets it, and a style then knows which of its surfaces to put there. */
+export type Use = "wet" | "half" | "splash" | "pan" | "niche";
+const USES: Use[] = ["wet", "half", "splash", "pan", "niche"], readUse = (v: unknown): { use?: Use } => (USES.includes(v as Use) ? { use: v as Use } : {});
 /** A part of the floor with its own surface, or a raised platform. Seen from above it is a rectangle round `x`, `z`. */
-export type Zone = { id: string; x: number; z: number; w: number; d: number; up: number; look: Look };
+export type Zone = { id: string; x: number; z: number; w: number; d: number; up: number; look: Look; use?: Use };
+/** A part of a wall with its own surface: the tiles of a shower, a half-height covering, a splashback. `at` is its middle along the wall, `y` its lower edge. */
+export type Patch = { id: string; wall: number; at: number; w: number; y: number; h: number; look: Look; use?: Use };
 export type Room = {
-  /** The exact kind of room, see rooms.ts; `type` is the family it belongs to. */ kind?: string; /** By wall number. */ each?: (OwnWall | null)[]; roof?: Roof; zones?: Zone[]; /** Height of the floor above that of the project, and how thick it is built. */ level?: number; slab?: number;
+  /** The exact kind of room, see rooms.ts; `type` is the family it belongs to. */ kind?: string; /** By wall number. */ each?: (OwnWall | null)[]; roof?: Roof; zones?: Zone[]; patches?: Patch[]; /** Height of the floor above that of the project, and how thick it is built. */ level?: number; slab?: number;
+  /** Planning figures changed for this room, by name, see bathcheck.ts. */ guide?: Record<string, number>;
   type: string; style: string; pts: P2[]; h: number; wall: number; open: Opening[];
   floor: Look; walls: Look; accent: { wall: number; look: Look } | null; ceiling: Look; skirt: Skirt; light: Light; lamps?: RoomLamp[];
 };
@@ -103,7 +109,7 @@ export function sizeTo(pts: P2[], w: number, d: number): P2[] {
 
 /** Everything that is counted by wall number follows its wall when a corner is added or taken away. */
 const renumber = (r: Room, pts: P2[], move: (wall: number, at: number) => [number, number]): Room =>
-  refit({ ...r, pts, open: r.open.map((o) => { const [wall, at] = move(o.wall, o.at); return { ...o, wall, at }; }), accent: r.accent && { ...r.accent, wall: move(r.accent.wall, 0)[0] }, ...(r.each ? { each: pts.map((_, j) => { const i = r.pts.findIndex((_, i) => move(i, 0)[0] === j || move(i, 1e9)[0] === j); return r.each![i] ?? null; }) } : {}), ...(r.roof ? { roof: { ...r.roof, wall: move(r.roof.wall, 0)[0] } } : {}) });
+  refit({ ...r, pts, open: r.open.map((o) => { const [wall, at] = move(o.wall, o.at); return { ...o, wall, at }; }), accent: r.accent && { ...r.accent, wall: move(r.accent.wall, 0)[0] }, ...(r.patches ? { patches: r.patches.map((q) => { const [wall, at] = move(q.wall, q.at); return { ...q, wall, at }; }) } : {}), ...(r.each ? { each: pts.map((_, j) => { const i = r.pts.findIndex((_, i) => move(i, 0)[0] === j || move(i, 1e9)[0] === j); return r.each![i] ?? null; }) } : {}), ...(r.roof ? { roof: { ...r.roof, wall: move(r.roof.wall, 0)[0] } } : {}) });
 /** Puts a new corner in the middle of a wall. */
 export function addCorner(r: Room, i: number): Room {
   const w = wallsOf(r)[i], mid = along(w, w.len / 2).map(Math.round) as P2;
@@ -175,8 +181,22 @@ export const dropOpening = (r: Room, o: Opening): Room => ({ ...r, open: r.open.
 export function refit(r: Room): Room {
   const open: Opening[] = [];
   for (const o of r.open) { const f = fitOpening({ ...r, open }, o); if (f) open.push(f); }
-  return { ...r, open };
+  const patches = r.patches?.map((q) => fitPatch(r, q)).filter((q) => q !== null); return { ...r, open, ...(patches ? { patches } : {}) };
 }
+/** Keeps a covering on its wall. Null when nothing of it is left. */
+function fitPatch(r: Room, q: Patch): Patch | null {
+  const w = wallsOf(r)[q.wall]; if (!w) return null; const a = Math.max(0, q.at - q.w / 2), b = Math.min(w.len, q.at + q.w / 2), y = Math.max(0, q.y), top = Math.min(r.h, q.y + q.h); if (b - a < 20 || top - y < 20) return null;
+  return a === q.at - q.w / 2 && b === q.at + q.w / 2 && y === q.y && top === q.y + q.h ? q : { ...q, at: Math.round((a + b) / 2), w: Math.round(b - a), y: Math.round(y), h: Math.round(top - y) };
+}
+/** What of a covering can be seen, as rectangles [from, to, low, high]: openings are left free, and where two lie on one another the later one wins. */
+export function shownOf(r: Room, q: Patch): [number, number, number, number][] {
+  const over = (r.patches ?? []).slice((r.patches ?? []).findIndex((x) => x.id === q.id) + 1), gaps = [...r.open.filter((o) => o.wall === q.wall).map((o): [number, number, number, number] => [o.at - o.w / 2, o.at + o.w / 2, o.sill, o.sill + o.h]), ...over.filter((x) => x.wall === q.wall).map((x): [number, number, number, number] => [x.at - x.w / 2, x.at + x.w / 2, x.y, x.y + x.h])];
+  let left: [number, number, number, number][] = [[q.at - q.w / 2, q.at + q.w / 2, q.y, q.y + q.h]];
+  for (const [a, b, c, d] of gaps) left = left.flatMap(([x0, x1, y0, y1]) => (a >= x1 || b <= x0 || c >= y1 || d <= y0 ? [[x0, x1, y0, y1]] : [[x0, Math.max(x0, a), y0, y1], [Math.min(x1, b), x1, y0, y1], [Math.max(x0, a), Math.min(x1, b), y0, Math.max(y0, c)], [Math.max(x0, a), Math.min(x1, b), Math.min(y1, d), y1]]) as [number, number, number, number][]).filter(([x0, x1, y0, y1]) => x1 - x0 > 0.5 && y1 - y0 > 0.5);
+  return left;
+}
+/** What covers a wall at one place. */
+export const lookAt = (r: Room, wall: number, at: number, y: number): Look => [...(r.patches ?? [])].reverse().find((q) => q.wall === wall && Math.abs(at - q.at) <= q.w / 2 && y >= q.y && y <= q.y + q.h)?.look ?? lookOfWall(r, wall);
 
 /* ---------- Light ---------- */
 /** `up` and the colours describe the sky; `lamps` says whether lamps start switched on. */
@@ -216,7 +236,7 @@ export const MAX_LAMPS = 40;
 const KINDS: LampKind[] = ["spot", "strip", "panel", "globe", "box"], point = (v: unknown): V3 | null => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x)) ? (v.map((x) => num(x, -4e4, 4e4, 0)) as V3) : null);
 export function readLamp(v: unknown): RoomLamp | null {
   const o = v as RoomLamp; if (!o || typeof o !== "object" || !KINDS.includes(o.kind)) return null; const p = point(o.p), a = point(o.a); if (!p || !a) return null;
-  return { id: typeof o.id === "string" ? o.id.slice(0, 16) : id(), kind: o.kind, p, a, lm: num(o.lm, 0, 20000, 500), k: num(o.k, 1800, 8000, 3000), beam: num(o.beam, 8, 140, 40), ...(typeof o.c === "string" && /^#[0-9a-f]{6}$/i.test(o.c) ? { c: o.c } : {}), ...(o.len !== undefined ? { len: num(o.len, 20, 12000, 1000) } : {}), ...(o.wid !== undefined ? { wid: num(o.wid, 4, 4000, 100) } : {}), ...(o.turn !== undefined ? { turn: num(o.turn, -360, 360, 0) } : {}), ...(typeof o.w === "number" ? { w: num(o.w, 0, 2000, 0) } : {}), ...(o.bare === true ? { bare: true } : {}), ...(o.off === true ? { off: true } : {}), ...(o.auto === true ? { auto: true } : {}) };
+  return { id: typeof o.id === "string" ? o.id.slice(0, 16) : id(), kind: o.kind, p, a, lm: num(o.lm, 0, 20000, 500), k: num(o.k, 1800, 8000, 3000), beam: num(o.beam, 8, 140, 40), ...(typeof o.c === "string" && /^#[0-9a-f]{6}$/i.test(o.c) ? { c: o.c } : {}), ...(o.len !== undefined ? { len: num(o.len, 20, 12000, 1000) } : {}), ...(o.wid !== undefined ? { wid: num(o.wid, 4, 4000, 100) } : {}), ...(o.turn !== undefined ? { turn: num(o.turn, -360, 360, 0) } : {}), ...(typeof o.w === "number" ? { w: num(o.w, 0, 2000, 0) } : {}), ...(o.bare === true ? { bare: true } : {}), ...(o.off === true ? { off: true } : {}), ...([20, 44, 54, 65, 67].includes(o.ip!) ? { ip: o.ip } : {}), ...(o.auto === true ? { auto: true } : {}) };
 }
 /** The way a light's length and width lie: along its length, across it, and where it shines. A light that shines straight down lies flat under the ceiling. */
 export function lampAxes(l: RoomLamp): [V3, V3, V3] {
@@ -226,19 +246,21 @@ export function lampAxes(l: RoomLamp): [V3, V3, V3] {
 const PANES: Pane[] = ["clear", "frost", "bronze", "reeded", "none"], ROOFS: RoofKind[] = ["flat", "slope", "gable", "frame", "island", "full", "coffer", "beams", "slats"];
 export const roofStart: Roof = { kind: "flat", drop: 200, m: 500, n: 4, low: 2200, high: 3600, wall: 0, cove: true };
 function readRoof(v: unknown, walls: number): Roof | null { const o = v as Roof, d = roofStart; if (!o || typeof o !== "object" || !ROOFS.includes(o.kind)) return null; return { kind: o.kind, drop: num(o.drop, 20, 1200, d.drop), m: num(o.m, 20, 4000, d.m), n: Math.round(num(o.n, 1, 60, d.n)), low: num(o.low, 800, 8000, d.low), high: num(o.high, 1800, 9000, d.high), wall: Math.round(num(o.wall, 0, walls - 1, 0)), cove: o.cove === true, ...(readLook(o.look) ? { look: readLook(o.look)! } : {}), ...(typeof o.k === "number" ? { k: num(o.k, 1800, 8000, 3000) } : {}), ...(typeof o.lm === "number" ? { lm: num(o.lm, 50, 4000, 700) } : {}) }; }
-const readZone = (v: unknown): Zone | null => { const o = v as Zone, look = readLook(o?.look); return look ? { id: typeof o.id === "string" ? o.id.slice(0, 12) : id(), x: num(o.x, -3e4, 3e4, 0), z: num(o.z, -3e4, 3e4, 0), w: num(o.w, 100, 3e4, 1000), d: num(o.d, 100, 3e4, 1000), up: num(o.up, 0, 1200, 0), look } : null; };
+const readZone = (v: unknown): Zone | null => { const o = v as Zone, look = readLook(o?.look); return look ? { id: typeof o.id === "string" ? o.id.slice(0, 12) : id(), x: num(o.x, -3e4, 3e4, 0), z: num(o.z, -3e4, 3e4, 0), w: num(o.w, 100, 3e4, 1000), d: num(o.d, 100, 3e4, 1000), up: num(o.up, 0, 1200, 0), look, ...readUse(o.use) } : null; };
+const readPatch = (v: unknown): Patch | null => { const o = v as Patch, look = readLook(o?.look); return look ? { id: typeof o.id === "string" ? o.id.slice(0, 12) : id(), wall: Math.round(num(o.wall, 0, 59, 0)), at: num(o.at, 0, 6e4, 0), w: num(o.w, 20, 6e4, 1000), y: num(o.y, 0, 8000, 0), h: num(o.h, 20, 8000, 2100), look, ...readUse(o.use) } : null; };
 const readOwn = (v: unknown): OwnWall | null => { const o = v as OwnWall; if (!o || typeof o !== "object") return null; const look = readLook(o.look), out: OwnWall = { ...(look ? { look } : {}), ...(typeof o.h === "number" ? { h: num(o.h, 300, 8000, 2800) } : {}), ...(typeof o.t === "number" ? { t: num(o.t, 50, 600, 150) } : {}) }; return Object.keys(out).length ? out : null; };
 export function readRoom(v: unknown): Room | null {
   const o = v as Room, d = newRoom(); if (!o || typeof o !== "object" || !Array.isArray(o.pts)) return null;
   const pts = o.pts.slice(0, 60).filter((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)).map((p): P2 => [num(p[0], -3e4, 3e4, 0), num(p[1], -3e4, 3e4, 0)]);
   if (badShape(pts)) return null;
   const clean = (x: unknown, or: Look): Look => readLook(x) ?? or, l = (o.light ?? {}) as Light;
-  const open = (Array.isArray(o.open) ? o.open.slice(0, 80) : []).filter((x) => x && x.kind in openKinds).map((x): Opening => ({ id: typeof x.id === "string" ? x.id.slice(0, 12) : id(), kind: x.kind, wall: Math.round(num(x.wall, 0, pts.length - 1, 0)), at: num(x.at, 0, 6e4, 0), w: num(x.w, 50, 1e4, 900), h: num(x.h, 50, 6000, 2100), sill: num(x.sill, 0, 3000, 0), hinge: x.hinge === "right" ? "right" : "left", swing: x.swing === "out" ? "out" : "in", ...(x.frame !== undefined ? { frame: num(x.frame, 15, 200, 52) } : {}), ...(readLook(x.look) ? { look: readLook(x.look)! } : {}), ...(PANES.includes(x.glass!) ? { glass: x.glass } : {}), ...(x.panes !== undefined ? { panes: Math.round(num(x.panes, 1, 12, 2)) } : {}), ...(x.deep !== undefined ? { deep: num(x.deep, 30, 500, 110) } : {}), ...(x.lit === true ? { lit: true as const } : {}), ...(x.join === 1 || x.join === -1 ? { join: x.join } : {}), ...(typeof x.pair === "string" ? { pair: x.pair.slice(0, 12) } : {}) }));
+  const open = (Array.isArray(o.open) ? o.open.slice(0, 80) : []).filter((x) => x && x.kind in openKinds).map((x): Opening => ({ id: typeof x.id === "string" ? x.id.slice(0, 12) : id(), kind: x.kind, wall: Math.round(num(x.wall, 0, pts.length - 1, 0)), at: num(x.at, 0, 6e4, 0), w: num(x.w, 50, 1e4, 900), h: num(x.h, 50, 6000, 2100), sill: num(x.sill, 0, 3000, 0), hinge: x.hinge === "right" ? "right" : "left", swing: x.swing === "out" ? "out" : "in", ...(x.frame !== undefined ? { frame: num(x.frame, 15, 200, 52) } : {}), ...(readLook(x.look) ? { look: readLook(x.look)! } : {}), ...(PANES.includes(x.glass!) ? { glass: x.glass } : {}), ...(x.panes !== undefined ? { panes: Math.round(num(x.panes, 1, 12, 2)) } : {}), ...(x.deep !== undefined ? { deep: num(x.deep, 30, 500, 110) } : {}), ...(x.lit === true ? { lit: true as const } : {}), ...readUse(x.use), ...(x.join === 1 || x.join === -1 ? { join: x.join } : {}), ...(typeof x.pair === "string" ? { pair: x.pair.slice(0, 12) } : {}) }));
   return refit({
     type: roomType(String(o.type)).id, style: String(o.style ?? "warm").slice(0, 20), pts, h: num(o.h, 1800, 8000, 2800), wall: num(o.wall, 50, 600, 150), open, floor: clean(o.floor, d.floor), walls: clean(o.walls, d.walls), ceiling: clean(o.ceiling, d.ceiling),
     accent: o.accent && Number.isInteger(o.accent.wall) && o.accent.wall >= 0 && o.accent.wall < pts.length ? { wall: o.accent.wall, look: clean(o.accent.look, d.walls) } : null, skirt: o.skirt === "none" || o.skirt === "tall" ? o.skirt : "low",
     light: { preset: skyOf(String(l.preset)).id, turn: typeof l.turn === "number" && Number.isFinite(l.turn) ? num(l.turn, 0, 360, 0) : null, lamps: l.lamps === true, warmth: num(l.warmth, -1, 1, 0), bright: num(l.bright, -1, 1, 0), ...(typeof l.leds === "number" ? { leds: num(l.leds, 0, 1, 1) } : {}), ...(Array.isArray(l.off) ? { off: [1, 2, 3, 4, 5, 6].filter((n) => (l.off as unknown[]).includes(n)) } : {}), ...(typeof l.mood === "string" ? { mood: l.mood.slice(0, 20) } : {}) },
-    ...(typeof o.kind === "string" ? { kind: o.kind.slice(0, 24) } : {}), ...(Array.isArray(o.each) && o.each.some(readOwn) ? { each: pts.map((_, i) => readOwn(o.each![i])) } : {}), ...(readRoof(o.roof, pts.length) ? { roof: readRoof(o.roof, pts.length)! } : {}), ...(Array.isArray(o.zones) ? { zones: o.zones.slice(0, 20).map(readZone).filter((x) => x !== null) } : {}), ...(typeof o.level === "number" ? { level: num(o.level, -5000, 30000, 0) } : {}), ...(typeof o.slab === "number" ? { slab: num(o.slab, 10, 1000, 60) } : {}),
+    ...(typeof o.kind === "string" ? { kind: o.kind.slice(0, 24) } : {}), ...(Array.isArray(o.each) && o.each.some(readOwn) ? { each: pts.map((_, i) => readOwn(o.each![i])) } : {}), ...(readRoof(o.roof, pts.length) ? { roof: readRoof(o.roof, pts.length)! } : {}), ...(Array.isArray(o.zones) ? { zones: o.zones.slice(0, 20).map(readZone).filter((x) => x !== null) } : {}), ...(Array.isArray(o.patches) ? { patches: o.patches.slice(0, 60).map(readPatch).filter((x) => x !== null) } : {}), ...(typeof o.level === "number" ? { level: num(o.level, -5000, 30000, 0) } : {}), ...(typeof o.slab === "number" ? { slab: num(o.slab, 10, 1000, 60) } : {}),
+    ...(o.guide && typeof o.guide === "object" ? { guide: Object.fromEntries(Object.entries(o.guide).filter(([k, v]) => /^[a-zA-Z]{2,12}$/.test(k) && typeof v === "number" && Number.isFinite(v)).slice(0, 20).map(([k, v]) => [k, num(v, 0, 5000, 0)])) } : {}),
     ...(Array.isArray(o.lamps) ? { lamps: o.lamps.slice(0, MAX_LAMPS).map(readLamp).filter((x) => x !== null) } : {}),
   });
 }

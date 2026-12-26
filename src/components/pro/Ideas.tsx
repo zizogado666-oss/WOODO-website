@@ -65,9 +65,9 @@ export function FindingCard({ f, room, items, onTry, onIgnore, onShow, onNote }:
   const t = useT();
   return (
     <li className="grid gap-2 border-t border-(--line) py-3 first:border-0" data-finding={f.key}>
-      <p className={`leading-snug ${f.level === "stop" ? "text-(--alert)" : ""}`}>{t(f.text)}{f.level === "idea" && <span className="block text-[13px] text-(--dim)">{t({ en: "A suggestion, not a rule", ar: "اقتراح وليس قاعدة" })}</span>}</p>
+      <p className={`leading-snug ${f.level === "stop" ? "text-(--alert)" : ""}`}>{t(f.text)}{f.guide ? <span className="block text-[13px] text-(--dim)">{t({ en: "Design guidance, not a check of building, plumbing or electrical rules", ar: "إرشاد تصميمي وليس فحصًا لاشتراطات البناء أو السباكة أو الكهرباء" })}</span> : f.level === "idea" && <span className="block text-[13px] text-(--dim)">{t({ en: "A suggestion, not a rule", ar: "اقتراح وليس قاعدة" })}</span>}</p>
       <div className="flex flex-wrap gap-1.5">
-        {f.fixes.map((x) => <button key={x.label.en} type="button" className="pro-b pro-line" onClick={() => { const next = x.run(items); if (next) onTry({ items: next, room }, t(x.label)); else onNote(t({ en: "There is no free place where that would fit.", ar: "لا يوجد مكان فارغ يناسب ذلك." })); }}>{t(x.label)}</button>)}
+        {f.fixes.map((x) => <button key={x.label.en} type="button" className="pro-b pro-line" onClick={() => { const next = x.run(items); if (next) onTry({ items: next, room: x.room ? x.room(next) : room }, t(x.label)); else onNote(t({ en: "There is no free place where that would fit.", ar: "لا يوجد مكان فارغ يناسب ذلك." })); }}>{t(x.label)}</button>)}
         {f.items.length > 0 && <button type="button" className="pro-b" onClick={() => onShow(f.items)}>{t({ en: "Show me", ar: "أرني" })}</button>}
         <button type="button" className="pro-b text-(--dim)" onClick={() => onIgnore(f.key)}>{f.level === "idea" ? t({ en: "Ignore", ar: "تجاهل" }) : t({ en: "Keep it anyway", ar: "أبقه كما هو" })}</button>
       </div>

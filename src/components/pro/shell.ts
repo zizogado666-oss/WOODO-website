@@ -4,7 +4,7 @@ import type { Look } from "./materials.ts";
 import { kelvin } from "./rays.ts";
 import { picture } from "./skin.ts";
 import { ceilingAt, faces, half, lampsOf, slabs, topOf } from "./ceiling.ts";
-import { inside, isDoor, isGlass, isWay, lampAxes, lookOfWall, runOn, skyOf, sunTurn, thickOf, wallsOf, type Opening, type P2, type Pane, type Room, type Wall } from "./room.ts";
+import { inside, isDoor, isGlass, isWay, lampAxes, lookAt, lookOfWall, runOn, shownOf, skyOf, sunTurn, thickOf, wallsOf, type Opening, type P2, type Pane, type Room, type Wall } from "./room.ts";
 import { stamp, surface } from "./wood.ts";
 
 /* The room itself: floor, walls with real openings, frames, doors, ceiling, and the sky outside.
@@ -12,6 +12,8 @@ import { stamp, surface } from "./wood.ts";
 const ghost = new MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: DoubleSide });
 /** What scripts/studio-skies.cjs measured: the average light of each view, and where its sun stands. Most of its own cast is taken out, or green grass would turn the ceiling green. */
 const VIEWS: Record<string, { mean: [number, number, number]; sun: number }> = { garden: { mean: [0.358, 0.542, 0.581], sun: 0.6 }, park: { mean: [0.136, 0.149, 0.156], sun: 0.6 }, bay: { mean: [0.095, 0.074, 0.104], sun: 0.84 } };
+/** How far a covering stands out of its wall, mm. Real tiles take about 10 mm, which the plaster beside them takes too. */
+const SKIN = 2;
 /** Where a wall is cut open to look in from above: dark, as in a drawn section, or it would shine in the colour of the sky. */
 const CUT: Look = { m: "plaster", f: "raw", c: "#4d3b2a" }, FRAME: Look = { m: "mdf", f: "paint", c: "#f1ede5" }, STEEL: Look = { m: "steel", f: "raw" }, RUBBER: Look = { m: "steel", f: "raw", c: "#1b1b1b" }, PULL: Look = { m: "brass", f: "raw" }, PANES: Record<Exclude<Pane, "none">, string> = { clear: "glass", frost: "glass-frost", bronze: "glass-bronze", reeded: "glass-flute" };
 const flat2 = (pts: P2[], hole?: P2[]) => { const s = new Shape(); pts.forEach(([x, z], i) => (i ? s.lineTo(x, -z) : s.moveTo(x, -z))); if (hole) { const h = new Path(); hole.forEach(([x, z], i) => (i ? h.lineTo(x, -z) : h.moveTo(x, -z))); s.holes.push(h); } return s; };
@@ -51,7 +53,7 @@ export function createShell() {
       if (!isWay(o)) outside(o.w, o.at); return;
     }
     if (o.kind === "niche") { // a pocket in the wall: its back and four sides, in their own tile or stone
-      const deep = o.deep ?? 110, look = own ?? lookOfWall(r, w.i), t = o.frame ?? 8, end = Math.max(T, deep + 20), side = (sx: number, sy: number, sz: number, x: number, y: number, z: number, axes: number[]) => { const m = add(new BoxGeometry(sx, sy, sz).translate(x, y, z), look, w.i, g, "", [x, y, z], axes); m.userData = { open: o.id }; };
+      const deep = o.deep ?? 110, look = own ?? lookAt(r, w.i, o.at, mid), t = o.frame ?? 8, end = Math.max(T, deep + 20), side = (sx: number, sy: number, sz: number, x: number, y: number, z: number, axes: number[]) => { const m = add(new BoxGeometry(sx, sy, sz).translate(x, y, z), look, w.i, g, "", [x, y, z], axes); m.userData = { open: o.id }; };
       side(o.w, o.h, end - deep, o.at, mid, deep + (end - deep) / 2, [0, 1, 2]); for (const k of [-1, 1]) { side(t, o.h, deep + 1, o.at + k * (o.w / 2 - t / 2), mid, deep / 2 - 0.5, [2, 1, 0]); side(o.w - 2 * t, t, deep + 1, o.at, mid + k * (o.h / 2 - t / 2), deep / 2 - 0.5, [0, 2, 1]); } return;
     }
     if (isGlass(o)) {
@@ -120,10 +122,12 @@ export function createShell() {
       if (start) { s.lineTo(back, start.sill + start.h); s.lineTo(start.w, start.sill + start.h); s.lineTo(start.w, start.sill); if (start.sill >= 1) s.lineTo(back, start.sill); } s.closePath();
       for (const o of open) if (o.sill >= 1 && !o.join) { const h = new Path(); h.moveTo(o.at - o.w / 2, o.sill); h.lineTo(o.at + o.w / 2, o.sill); h.lineTo(o.at + o.w / 2, o.sill + o.h); h.lineTo(o.at - o.w / 2, o.sill + o.h); h.closePath(); s.holes.push(h); }
       add(new ExtrudeGeometry(s, { depth: T, bevelEnabled: false }), lookOfWall(r, w.i), w.i, g, "", [w.i * 700, 0, 0], [0, 1, 2]).userData = { wall: w.i };
+      const cover = (r.patches ?? []).filter((q) => q.wall === w.i); for (const q of cover) for (const [x0, x1, y0, y1] of shownOf(r, q)) { const m = add(new BoxGeometry(x1 - x0, y1 - y0, SKIN).translate((x0 + x1) / 2, (y0 + y1) / 2, -SKIN / 2), q.look, w.i, g, "", [w.i * 700, 0, 0], [0, 1, 2]); m.castShadow = false; m.userData = { wall: w.i, patch: q.id }; }
       const rim = [[back, top[0][1]], ...top.slice(1, -1), [far, top[top.length - 1][1]]]; for (let k = 1; k < rim.length; k++) { const [x, y] = rim[k - 1], [X, Y] = rim[k], l = Math.hypot(X - x, Y - y), cap = add(new PlaneGeometry(l, T).rotateX(-Math.PI / 2).applyMatrix4(new Matrix4().makeRotationZ(Math.atan2(Y - y, X - x))).translate((x + X) / 2, (y + Y) / 2 + 1, T / 2), CUT, w.i, g); cap.castShadow = false; cap.userData = { wall: w.i }; }
       if (r.skirt !== "none") {
         const h = r.skirt === "tall" ? 140 : 80; let from = 0;
-        for (const o of [...open.filter((x) => x.sill < h), null]) { const to = o ? o.at - o.w / 2 - (isDoor(o) ? 60 : 0) : w.len; if (to - from > 30) { const k = new BoxGeometry(to - from, h, 15); k.translate((from + to) / 2, h / 2, -7.5); add(k, FRAME, w.i, g, "", [0, 0, 0], [1, 0, 2]); } if (o) from = o.at + o.w / 2 + (isDoor(o) ? 60 : 0); }
+        const tiled = cover.filter((q) => q.y < h).map((q) => ({ ...q, sill: 0, kind: "hole" as const })), breaks = [...open.filter((x) => x.sill < h), ...tiled].sort((a, c) => a.at - a.w / 2 - (c.at - c.w / 2)); // no skirting where the tiles come down to the floor
+        for (const o of [...breaks, null]) { const to = o ? o.at - o.w / 2 - ("hinge" in o && isDoor(o) ? 60 : 0) : w.len; if (to - from > 30) { const k = new BoxGeometry(to - from, h, 15); k.translate((from + to) / 2, h / 2, -7.5); add(k, FRAME, w.i, g, "", [0, 0, 0], [1, 0, 2]); } if (o) from = Math.max(from, o.at + o.w / 2 + ("hinge" in o && isDoor(o) ? 60 : 0)); }
       }
       for (const o of open) opening(r, w, o, g);
     }
@@ -150,7 +154,7 @@ export function createShell() {
     set(r: Room | null) {
       if (r === room) return; const was = room;
       if (!r) { clear(); room = null; dome.visible = false; last = ""; return; }
-      if (was && (["pts", "h", "wall", "open", "floor", "walls", "accent", "ceiling", "skirt", "style", "each", "roof", "zones", "slab"] as const).every((k) => was[k] === r[k])) { room = r; if (was.lamps !== r.lamps) lamps(r); if (was.light.preset !== r.light.preset || was.light.turn !== r.light.turn) sky(r); return; }
+      if (was && (["pts", "h", "wall", "open", "floor", "walls", "accent", "ceiling", "skirt", "style", "each", "roof", "zones", "patches", "slab"] as const).every((k) => was[k] === r[k])) { room = r; if (was.lamps !== r.lamps) lamps(r); if (was.light.preset !== r.light.preset || was.light.turn !== r.light.turn) sky(r); return; }
       build(r); last = "";
     },
     swing,

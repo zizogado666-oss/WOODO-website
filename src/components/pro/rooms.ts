@@ -52,7 +52,7 @@ const rows: Record<Group, Row[]> = {
   ],
   bath: [
     ["bathroom", "Standard bathroom", "حمام", "bathroom", 3000, 2600, 2700, "door:3:.2 bathwin:1", "med japandi minimal"],
-    ["smallbath", "Small bathroom", "حمام صغير", "bathroom", 2300, 1800, 2600, "door:3:.65 bathwin:1", "minimal scandi warm"],
+    ["smallbath", "Small bathroom", "حمام صغير", "bathroom", 2300, 1800, 2600, "door:2:.78 bathwin:1", "minimal scandi warm"],
     ["masterbath", "Master bathroom", "حمام رئيسي", "bathroom", 3900, 3200, 2800, "door:3:.18 window:1", "luxury quiet organic"],
     ["guestbath", "Guest bathroom", "حمام ضيوف", "bathroom", 1900, 1600, 2600, "door:2", "deco minimal egypt"],
     ["luxbath", "Luxury bathroom", "حمام فاخر", "bathroom", 5000, 4000, 3000, "double:3:.2 full:1", "luxury dark classic"],
@@ -60,6 +60,13 @@ const rows: Record<Group, Row[]> = {
     ["doublebath", "Double vanity bathroom", "حمام بحوضين", "bathroom", 3400, 2700, 2700, "door:3:.2 bathwin:1", "warm neo contemporary"],
     ["tubbath", "Bathroom with bathtub", "حمام ببانيو", "bathroom", 3200, 2600, 2700, "door:3:.2 window:1", "classic organic med"],
     ["ensuite", "Ensuite bathroom", "حمام ملحق بغرفة النوم", "bathroom", 2800, 2200, 2700, "slide:3:.3 bathwin:1", "hotel quiet scandi"],
+    ["compactbath", "Compact apartment bathroom", "حمام شقة صغير", "bathroom", 2200, 1700, 2600, "door:2:.8 bathwin:1", "scandi neutral minimal"],
+    ["narrowbath", "Narrow bathroom", "حمام ضيق", "bathroom", 3200, 1500, 2700, "door:3 bathwin:1", "japandi mono contemporary"],
+    ["squarebath", "Square bathroom", "حمام مربع", "bathroom", 2500, 2500, 2700, "door:3:.2 bathwin:1", "warm wabi mid"],
+    ["rectbath", "Rectangular bathroom", "حمام مستطيل", "bathroom", 3500, 2100, 2700, "door:2:.82 bathwin:1", "organic industrial quiet"],
+    ["longbath", "Long bathroom", "حمام طويل", "bathroom", 4900, 1900, 2700, "door:3:.35 bathwin:1", "mono neutral hotel"],
+    ["hotelbath", "Hotel bathroom", "حمام فندق", "bathroom", 3300, 2400, 2700, "door:2:.82", "hotel dark luxury"],
+    ["spabath", "Modern spa bathroom", "حمام سبا حديث", "bathroom", 5200, 3900, 2900, "double:3:.24 full:1", "spa wabi organic"],
     ["accessbath", "Accessible bathroom", "حمام لكراسي متحركة", "bathroom", 3200, 2800, 2700, "slide:3:.3 bathwin:1", "minimal contemporary scandi"],
   ],
   store: [

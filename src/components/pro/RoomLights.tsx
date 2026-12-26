@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { Check, Choice, Icon, IconButton, Length, Num, Section, useSay, useT } from "./bits";
 import { TINTS } from "./glow";
+import { IPS } from "./lights";
 import { coves, lampId, lampKinds, LM_PER_W, newLamp } from "./moods";
 import { Slide } from "./RoomPanel";
 import { bounds, inside, MAX_LAMPS, wallsOf, type LampKind, type Room, type RoomLamp } from "./room";
@@ -41,6 +42,7 @@ export default function RoomLights({ room, onRoom, chosen, onChosen, onNote }: P
       {l.kind !== "spot" && l.kind !== "globe" && <Num label={t({ en: "Turned, degrees", ar: "الدوران بالدرجات" })} value={l.turn ?? 0} min={-360} max={360} step={15} onChange={(turn) => put({ turn }, "turn")} />}
       <Num label={t({ en: "Power, W", ar: "القدرة، وات" })} value={watts(l)} min={0} max={2000} onChange={(w) => put({ w }, "w")} />
       {l.w === undefined && <p className="text-[13px] text-(--dim)">{t({ en: `Estimated from the light at ${LM_PER_W} lm per watt. Type the figure from the packet if you have it.`, ar: `تقدير على أساس ${LM_PER_W} لومن لكل وات. اكتب الرقم المدون على العبوة إن وجد.` })}</p>}
+      <Choice label={t({ en: "Protection from water to ask for", ar: "درجة الحماية من الماء المطلوبة" })} value={`${l.ip ?? 0}`} of={IPS.map(([v, en, ar]) => [v, t({ en, ar })])} onChange={(v) => put({ ip: +v || undefined })} />
       <h4 className="mt-1 font-medium">{t({ en: "Where it is", ar: "مكانها" })}</h4>
       <Length label={t({ en: "From the left of the plan", ar: "من يسار المسقط" })} value={l.p[0] - b.x0} min={CLEAR / 2} max={b.x1 - b.x0 - CLEAR / 2} onChange={(v) => shift(0, (v as number) + b.x0)} />
       <Length label={t({ en: "From the back of the plan", ar: "من أعلى المسقط" })} value={l.p[2] - b.z0} min={CLEAR / 2} max={b.z1 - b.z0 - CLEAR / 2} onChange={(v) => shift(2, (v as number) + b.z0)} />

@@ -9,6 +9,10 @@ import { kitchenGens } from "./cabinetry.ts";
 import { madeGens, propGens } from "./props.ts";
 import { familyGens } from "./families.ts";
 import { goodsGens, POWER } from "./goods.ts";
+import { bathGens } from "./bathkit.ts";
+import { sanitaryGens } from "./sanitary.ts";
+import { vanityOf } from "./vanity.ts";
+import { bathRows } from "./bathroom.ts";
 import { rows } from "./more.ts";
 import { fitLights, lightDefs, lightGens, PLACES, strip } from "./lights.ts";
 import { evaluate } from "./units.ts";
@@ -324,7 +328,7 @@ const frame: Gen = {
   },
 };
 
-const gens = { cabinet, table, wallShelf, slatted, bed, frame, ...kitchenGens, ...madeGens, ...lightGens, ...propGens, ...familyGens, ...goodsGens };
+const gens = { cabinet, vanity: vanityOf(cabinet), table, wallShelf, slatted, bed, frame, ...kitchenGens, ...madeGens, ...lightGens, ...propGens, ...familyGens, ...goodsGens, ...sanitaryGens, ...bathGens };
 export type GenId = keyof typeof gens;
 
 export type Group = "living" | "bedroom" | "dining" | "office" | "kitchen" | "appliance" | "wall" | "seat" | "light" | "decor" | "build" | "people" | "hall" | "kids" | "bath" | "shop" | "free" | "power";
@@ -423,7 +427,7 @@ export const templates: Template[] = [
   // Fitted lights. The strips inside cabinets are options of the cabinet itself.
   T("ledbar", "LED light bar", "شريط إضاءة ليد", "light", "bar", { w: 1000 }), { ...T("puck", "Cabinet spotlight", "سبوت وحدات", "light", "fitting", { kind: "puck", w: 65, lms: 250, watt: 3, beam: 70, ctrl: "hand" }), on: "ceiling" }, { ...T("downlight", "Ceiling spotlight", "سبوت سقف", "light", "fitting", { kind: "down" }), on: "ceiling" },
   { ...T("track", "Track with spotlights", "تراك بسبوتات", "light", "fitting", { kind: "track", w: 1500, n: 3, lms: 700, watt: 9, beam: 30 }), on: "ceiling" }, { ...T("magnet", "Magnetic track", "تراك مغناطيسي", "light", "fitting", { kind: "magnet", w: 2000, n: 4, lms: 450, watt: 6, beam: 60 }), on: "ceiling" }, { ...T("linear", "Hanging linear light", "إضاءة طولية معلقة", "light", "fitting", { kind: "linear", w: 1400, lms: 2200, watt: 24 }), on: "ceiling" },
-  { ...T("ledpanel", "Ceiling panel light", "بانل سقف", "light", "fitting", { kind: "panel", w: 600, lms: 3600, watt: 36, tone: "4000" }), on: "ceiling" }, { ...T("mirrorlight", "Mirror light", "إضاءة مرآة", "light", "fitting", { kind: "mirror", w: 600, lms: 900, watt: 9 }), on: "wall", up: 1950 }, { ...T("picturelight", "Picture light", "إضاءة لوحة", "light", "fitting", { kind: "picture", w: 400, lms: 400, watt: 5 }), on: "wall", up: 1900 },
+  { ...T("ledpanel", "Ceiling panel light", "بانل سقف", "light", "fitting", { kind: "panel", w: 600, lms: 3600, watt: 36, tone: "4000" }), on: "ceiling" }, { ...T("mirrorlight", "Mirror light", "إضاءة مرآة", "light", "fitting", { kind: "mirror", w: 600, lms: 900, watt: 9 }), on: "wall", up: 1950 }, { ...T("bathlamp", "Wall light, opal tube", "أبليك أنبوب زجاج أبيض", "light", "fitting", { kind: "wand", w: 60, tall: 380, lms: 450, watt: 5, ip: "44" }, { metal: { m: "brass", f: "raw" } }), on: "wall", up: 1450 }, { ...T("bathorb", "Wall light, opal ball", "أبليك كرة زجاج بيضاء", "light", "fitting", { kind: "orb", w: 150, lms: 450, watt: 5, ip: "44" }, { metal: { m: "brass", f: "raw" } }), on: "wall", up: 1650 }, { ...T("picturelight", "Picture light", "إضاءة لوحة", "light", "fitting", { kind: "picture", w: 400, lms: 400, watt: 5 }), on: "wall", up: 1900 },
 
   ...([
     ["sofa3", "Three-seat sofa", "كنبة ثلاثية", "seat", "sofa", {}, { soft: { m: "linen", f: "raw" }, accent: { m: "velvet", f: "raw", c: "#8a5a3c" } }],
@@ -473,7 +477,7 @@ export const templates: Template[] = [
     ["glasswall", "Glass partition", "قاطع زجاج", "build", "fixture", { w: 2800, h: 2600, d: 50, kind: "glasswall" }, { glass: { m: "glass", f: "raw" }, metal: { m: "alu-black", f: "raw" } }],
     ["person", "Person", "شخص", "people", "person", {}, { body: { m: "ceramic", f: "raw", c: "#b8ab9a" } }],
   ] as [string, string, string, Group, GenId, Template["set"], Looks, Template["on"]?, number?][]).map(([id, en, ar, g, gen, set, looks, on, up]): Template => ({ ...T(id, en, ar, g, gen, set, looks), prop: true, on, up, old: ["hob", "oven"].includes(id) })),
-  ...rows.map(([id, en, ar, g, gen, set, look, x]): Template => ({ ...T(id, en, ar, g as Group, gen as GenId, set, look), ...x })),
+  ...[...rows, ...bathRows].map(([id, en, ar, g, gen, set, look, x]): Template => ({ ...T(id, en, ar, g as Group, gen as GenId, set, look), ...x })),
   ...POWER.map(([kind, en, ar, up]): Template => ({ ...T(`e-${kind}`, en, ar, "power", "power", { kind }), prop: true, ...(up ? { on: "wall" as const, up } : ["tower", "pad", "gromm"].includes(kind) ? { on: "top" as const } : {}) })),
   { ...T("model", "My 3D model", "نموذجي ثلاثي الأبعاد", "decor", "model", {}), prop: true, old: true },
   ...appliances.map((a): Template => ({ ...T(`app-${a.id}`, a.label.en, a.label.ar, "appliance", "loose", { app: a.id }), prop: true, ...(a.slot === "hob" || a.slot === "sink" ? { on: "top" as const } : a.slot === "hood" ? { on: "wall" as const, up: 1500 } : {}) })),

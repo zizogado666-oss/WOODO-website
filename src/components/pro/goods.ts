@@ -3,12 +3,13 @@ import type { Look } from "./materials.ts";
 
 /* Bought things for the scene: freestanding appliances, electrical parts, office chairs and more seats.
    They carry no brand. Their sizes are typical ones nobody has confirmed, and the studio says so. They are never cut or priced. */
-const str = (v: unknown) => v as string, WHITE: Look = { m: "ceramic", f: "raw", c: "#f1efea" }, STEEL: Look = { m: "stainless", f: "raw" }, BLACK: Look = { m: "screen", f: "raw" }, IRON: Look = { m: "steel", f: "raw" }, GLASS: Look = { m: "glass-smoke", f: "raw" };
-type More = Partial<Part>;
-const cyl = (axis: 0 | 1 | 2 = 1): More => ({ shape: "cyl", axis }), soft = (k: number, x: More = {}): More => ({ shape: "soft", k, ...x }), taper = (k: number, x: More = {}): More => ({ shape: "taper", axis: 1, k, ...x });
+export const str = (v: unknown) => v as string;
+const WHITE: Look = { m: "ceramic", f: "raw", c: "#f1efea" }, STEEL: Look = { m: "stainless", f: "raw" }, BLACK: Look = { m: "screen", f: "raw" }, IRON: Look = { m: "steel", f: "raw" }, GLASS: Look = { m: "glass-smoke", f: "raw" };
+export type More = Partial<Part>;
+export const cyl = (axis: 0 | 1 | 2 = 1): More => ({ shape: "cyl", axis }), soft = (k: number, x: More = {}): More => ({ shape: "soft", k, ...x }), taper = (k: number, x: More = {}): More => ({ shape: "taper", axis: 1, k, ...x });
 const sides = [["l", -1], ["r", 1]] as const;
-const WHD = (w: [number, number, number], h: [number, number, number], d: [number, number, number]) => [len("w", "Width", "العرض", ...w), len("h", "Height", "الارتفاع", ...h), len("d", "Depth", "العمق", ...d)];
-const maker = (k: Kit) => (key: string, en: string, ar: string, role: Role, size: V3, pos: V3, x: More = {}) => k.add(key, en, ar, role, size, pos, 0, undefined, x);
+export const WHD = (w: [number, number, number], h: [number, number, number], d: [number, number, number]) => [len("w", "Width", "العرض", ...w), len("h", "Height", "الارتفاع", ...h), len("d", "Depth", "العمق", ...d)];
+export const maker = (k: Kit) => (key: string, en: string, ar: string, role: Role, size: V3, pos: V3, x: More = {}) => k.add(key, en, ar, role, size, pos, 0, undefined, x);
 
 /* ---------- Freestanding appliances ---------- */
 const MACHINES: [string, string, string][] = [["cooker", "Cooker", "بوتاجاز بفرن"], ["washer", "Washing machine", "غسالة"], ["dryer", "Dryer", "مجفف"], ["duo", "Fridge with two doors side by side", "ثلاجة بابين متجاورين"], ["french", "Fridge with French doors and drawers", "ثلاجة أبواب فرنسية وأدراج"], ["bar", "Small fridge", "ثلاجة صغيرة"], ["glassfridge", "Glass-door fridge", "ثلاجة باب زجاج"], ["chimney", "Wall hood", "شفاط حائط"], ["isle", "Island hood", "شفاط جزيرة"], ["microwave", "Microwave", "ميكروويف"], ["espresso", "Coffee machine", "ماكينة قهوة"], ["kettle", "Kettle", "غلاية"], ["toaster", "Toaster", "محمصة"], ["mixer", "Stand mixer", "عجان"], ["blender", "Blender", "خلاط"], ["fryer", "Air fryer", "قلاية هوائية"], ["ricer", "Rice cooker", "حلة أرز كهربائية"], ["juicer", "Juicer", "عصارة"], ["chopper", "Food processor", "كبة"], ["purifier", "Water filter", "فلتر مياه"], ["icemaker", "Ice maker", "ماكينة ثلج"], ["dispenser", "Water dispenser", "مبرد مياه"], ["rack", "Dish rack", "مصفاة أطباق"]];
